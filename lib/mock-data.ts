@@ -1,4 +1,5 @@
 import type {
+  Asset,
   Loan,
   LoanPayment,
   Database,
@@ -56,6 +57,7 @@ import { DEFAULT_COMPETENCIES, blankReview, launchReviews, managerReviewed, self
 import { buildApplication, buildInterview, buildOpening, hiredApplication, movedApplication, offeredApplication, respondedApplication } from "./recruitment";
 import { buildCase, decidedCase, DEFAULT_OFFENSE_TYPES, explainedCase, explainedNotice, decisionNotice, hearingNotice, heardCase, issuedNte, nteNotice, preventiveCase, droppedCase } from "./discipline";
 import { issuePayslips } from "./payslips";
+import { buildCase as buildOffboardingCase, clearanceFor, coeText } from "./offboarding";
 import { seedAuditLog } from "./audit";
 import { assignmentId, DEFAULT_SCHEDULE_SETTINGS, leaveNotifications } from "./schedule";
 
@@ -750,6 +752,11 @@ export const seed: Database = {
   dependents: [],
   claim_types: [],
   claims: [],
+  resignations: [],
+  offboarding_cases: [],
+  clearance_items: [],
+  assets: [],
+  coe_requests: [],
   audit_log: [],
 };
 
@@ -1032,6 +1039,61 @@ export const seed: Database = {
   claim("e16", "ct-training", "2026-11-02", 8500, "AWS Certified Developer exam", "2026-11-04", { by: "e16", at: "2026-11-06", status: "cancelled" });
   claim("e16", "ct-medical", "2026-11-21", 3450, "Lab tests and follow-up consult, not covered by Maxicare", "2026-11-24");
   claim("e42", "ct-transport", "2026-11-25", 1280, "Taxi to and from the Northwind office for the quarterly review", "2026-11-26");
+}
+
+// ---- Offboarding (docs/offboarding.md) ----
+{
+  const asset = (id: string, kind: Asset["kind"], name: string, serial: string | null, value: number, employee_id: string | null, issued_on: string | null, returned_on: string | null = null) =>
+    seed.assets.push({ id, organization_id: ORG_ID, kind, name, serial, value, employee_id, issued_on, returned_on });
+  asset("ast-mbp-01", "laptop", "MacBook Pro 14 (M3)", "C02XK1LQMD6T", 98000, "e13", "2023-02-06");
+  asset("ast-id-e13", "id_card", "Company ID", "HLD-0013", 250, "e13", "2023-02-06");
+  asset("ast-ac-e13", "access_card", "Makati office access card", "AC-MNL-0413", 500, "e13", "2023-02-06");
+  asset("ast-mbp-02", "laptop", "MacBook Pro 14 (M3)", "C02XK2PRMD6T", 98000, "e16", "2023-07-17");
+  asset("ast-tp-01", "laptop", "ThinkPad T14 Gen 4", "PF4N2K8Q", 62000, "e42", "2024-03-11");
+  asset("ast-hs-01", "headset", "Jabra Evolve2 40", "JB-40-118237", 6500, "e42", "2024-03-11");
+  asset("ast-tp-02", "laptop", "ThinkPad T14 Gen 4", "PF4N2K9X", 62000, "e47", "2025-02-03");
+  asset("ast-hs-02", "headset", "Jabra Evolve2 40", "JB-40-120544", 6500, "e47", "2025-02-03");
+  asset("ast-id-e47", "id_card", "Company ID", "HLD-0047", 250, "e47", "2025-02-03");
+  asset("ast-ph-01", "phone", "iPhone 15", "F2LZK0QHN72J", 52000, "e10", "2024-10-01");
+  asset("ast-tp-03", "laptop", "ThinkPad T14 Gen 4", "PF4N3A1C", 62000, null, null, "2026-07-15"); // back from Jomar, in stock
+  asset("ast-hs-03", "headset", "Jabra Evolve2 40", "JB-40-099812", 6500, null, null);
+
+  // Liza resigned on Nov 25 and asks to leave Dec 12, short of the 30 days.
+  seed.resignations.push({ id: "rsg-e47", organization_id: ORG_ID, employee_id: "e47", letter_date: "2026-11-25", proposed_last_day: "2026-12-12", reason: "Moving to Davao with my family.", short_notice: true, status: "submitted", last_day: null, waiver_note: null, filed_at: at("2026-11-25", "18:20"), decided_by: null, decided_at: null });
+
+  // Carlo resigned on Nov 9; accepted with Dec 9 as his last day. His team and HR are clearing him.
+  seed.resignations.push({ id: "rsg-e13", organization_id: ORG_ID, employee_id: "e13", letter_date: "2026-11-09", proposed_last_day: "2026-12-09", reason: "Joining a startup.", short_notice: false, status: "accepted", last_day: "2026-12-09", waiver_note: null, filed_at: at("2026-11-09", "10:15"), decided_by: "e10", decided_at: at("2026-11-10", "09:30") });
+  const e13 = seed.employees.find((e) => e.id === "e13")!;
+  Object.assign(e13, { end_date: "2026-12-09", separation_reason: "resignation", separation_notice_date: "2026-11-09" });
+  seed.employment_events.push({ id: "ev-e13-sep-2026-12-09", employee_id: "e13", effective_date: "2026-12-09", kind: "separated", job_title: e13.job_title, department_id: e13.department_id, note: null });
+  const k13 = buildOffboardingCase(e13, "2026-12-09", "resignation", "rsg-e13", "obc-e13", ORG_ID, "e10", at("2026-11-10", "09:30"));
+  seed.offboarding_cases.push(k13);
+  let i = 0;
+  const items13 = clearanceFor(seed, e13, k13.id, ORG_ID, () => `cli-e13-${++i}`);
+  for (const it of items13) {
+    if (it.title.startsWith("Turn over")) Object.assign(it, { done_at: at("2026-11-24", "16:00"), done_by: "e06", note: "Handed the payments retry service to Arjun. Runbook updated." });
+    if (it.title === "Exit interview") Object.assign(it, { done_at: at("2026-11-26", "15:00"), done_by: "e10" });
+  }
+  k13.exit_interview = "Leaving for a startup role with more ownership. Liked the team and Priya's support; felt on-call was uneven across the platform team. Open to coming back.";
+  seed.clearance_items.push(...items13);
+
+  // Jomar left in July: cleared, paid and closed.
+  const e51 = seed.employees.find((e) => e.id === "e51")!;
+  const k51 = { ...buildOffboardingCase(e51, "2026-07-15", "resignation", null, "obc-e51", ORG_ID, "e10", at("2026-06-16", "10:00")), final_pay_released_on: "2026-08-07", final_pay_amount: 31862.4, form_2316_given_on: "2026-07-15", exit_interview: "Going back to school full time.", closed_at: at("2026-08-07", "16:00") };
+  seed.offboarding_cases.push(k51);
+  i = 0;
+  const items51 = clearanceFor({ ...seed, assets: [] }, e51, k51.id, ORG_ID, () => `cli-e51-${++i}`).map((it) => ({ ...it, done_at: at("2026-07-15", "17:00"), done_by: it.owner === "manager" ? "e45" : it.owner === "admin" ? "e04" : "e10" }));
+  items51.splice(items51.findIndex((x) => x.area === "finance"), 0, { ...items51[0], id: `cli-e51-${++i}`, area: "it", owner: "admin", title: "Return ThinkPad T14 Gen 4", asset_id: "ast-tp-03", sort: 99, done_by: "e04" });
+  seed.clearance_items.push(...items51);
+
+  // Certificates of employment: one issued, one due tomorrow, one for a former employee.
+  const coe = (id: string, employee_id: string, purpose: string, include_pay: boolean, requested: string, by: string) =>
+    seed.coe_requests.push({ id, organization_id: ORG_ID, employee_id, purpose, include_pay, requested_at: requested, requested_by: by, issued_at: null, issued_by: null, number: null, text: null });
+  coe("coe-e42", "e42", "a Japan tourist visa application", true, at("2026-10-05", "11:00"), "e42");
+  const r42 = seed.coe_requests[seed.coe_requests.length - 1];
+  Object.assign(r42, { issued_at: at("2026-10-06", "14:00"), issued_by: "e10", number: "COE-2026-0001", text: coeText(seed, r42, "COE-2026-0001", "2026-10-06", seed.employees.find((e) => e.id === "e10")!) });
+  coe("coe-e16", "e16", "a Pag-IBIG housing loan", true, at("2026-11-25", "09:40"), "e16");
+  coe("coe-e49", "e49", "a new job", false, at("2026-11-27", "08:30"), "e10");
 }
 
 // The previous period was finalized at its cutoff, which saved everyone's payslip.

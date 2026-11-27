@@ -824,6 +824,83 @@ export interface Claim {
   pay_item_id: string | null; // the reimbursement on the next payroll
 }
 
+// ---- Offboarding, clearance and COE (docs/offboarding.md) ----
+
+export interface Resignation {
+  id: string;
+  organization_id: string;
+  employee_id: string;
+  letter_date: string;
+  proposed_last_day: string;
+  reason: string | null;
+  short_notice: boolean; // the employee asks to leave before 30 days
+  status: "submitted" | "accepted" | "withdrawn";
+  last_day: string | null; // as accepted
+  waiver_note: string | null; // why a shorter notice was agreed
+  filed_at: string;
+  decided_by: string | null;
+  decided_at: string | null;
+}
+
+export interface OffboardingCase {
+  id: string;
+  organization_id: string;
+  employee_id: string;
+  last_day: string;
+  reason: SeparationReason;
+  resignation_id: string | null;
+  final_pay_due: string; // last day + 30 (LA 06-20)
+  final_pay_released_on: string | null;
+  final_pay_amount: number | null;
+  form_2316_given_on: string | null;
+  exit_interview: string | null;
+  created_by: string;
+  created_at: string;
+  closed_at: string | null;
+}
+
+export type ClearanceArea = "team" | "it" | "finance" | "admin" | "hr";
+export interface ClearanceItem {
+  id: string;
+  organization_id: string;
+  case_id: string;
+  area: ClearanceArea;
+  owner: "manager" | "hr" | "admin";
+  title: string;
+  asset_id: string | null;
+  sort: number;
+  done_at: string | null;
+  done_by: string | null;
+  note: string | null;
+}
+
+export type AssetKind = "laptop" | "phone" | "headset" | "id_card" | "access_card" | "other";
+export interface Asset {
+  id: string;
+  organization_id: string;
+  kind: AssetKind;
+  name: string;
+  serial: string | null;
+  value: number;
+  employee_id: string | null; // who has it now
+  issued_on: string | null;
+  returned_on: string | null; // the last return
+}
+
+export interface CoeRequest {
+  id: string;
+  organization_id: string;
+  employee_id: string;
+  purpose: string;
+  include_pay: boolean;
+  requested_at: string;
+  requested_by: string;
+  issued_at: string | null;
+  issued_by: string | null;
+  number: string | null;
+  text: string | null; // the certificate as issued
+}
+
 export interface Database {
   departments: Department[];
   locations: Location[];
@@ -873,5 +950,10 @@ export interface Database {
   dependents: Dependent[];
   claim_types: ClaimType[];
   claims: Claim[];
+  resignations: Resignation[];
+  offboarding_cases: OffboardingCase[];
+  clearance_items: ClearanceItem[];
+  assets: Asset[];
+  coe_requests: CoeRequest[];
   audit_log: AuditEntry[];
 }

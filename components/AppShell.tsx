@@ -11,6 +11,7 @@ import { caseAlerts, isOpen } from "@/lib/discipline";
 import { performanceAlerts } from "@/lib/performance";
 import { recruitmentAlerts } from "@/lib/recruitment";
 import { benefitAlerts, claimsToDecide } from "@/lib/benefits";
+import { offboardingAlerts } from "@/lib/offboarding";
 import { availableReports, viewerFor } from "@/lib/reports";
 import { Avatar, Icon } from "@/components/ui";
 import type { IconName } from "@/components/ui/Icon";
@@ -45,6 +46,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   const loanRequests = canManage ? db.loans.filter((l) => l.status === "requested" && l.employee_id !== me.id).length : 0;
   const pendingForMe = [...db.overtime_requests, ...db.correction_requests, ...db.leave_requests].filter((r) => r.status === "pending" && canApprove(db, me, r.employee_id)).length + claimsToDecide(db, me).length;
   const benefitsWaiting = canManage ? benefitAlerts(db, me, today()).length : 0;
+  const leavingTeam = !canManage && db.offboarding_cases.some((k) => !k.closed_at && db.employees.find((e) => e.id === k.employee_id)?.manager_id === me.id);
+  const offboardingWaiting = canManage || leavingTeam ? offboardingAlerts(db, me, today()).length : 0;
+  const myEmploymentItem: NavItem = { href: "/my-employment", label: "My employment", icon: "idcard" };
 
   const groups: { title: string; items: NavItem[] }[] = canManage
     ? [
@@ -57,6 +61,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           { href: "/discipline", label: "Discipline", icon: "scale", count: casesWaiting },
           { href: "/performance", label: "Performance", icon: "target", count: perfAlerts },
           { href: "/recruitment", label: "Recruitment", icon: "briefcase", count: hiringAlerts },
+          { href: "/offboarding", label: "Offboarding", icon: "door", count: offboardingWaiting },
           reportsItem,
         ] },
         { title: "Time and pay", items: [
@@ -77,6 +82,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           { href: "/my-documents", label: "My documents", icon: "file" },
           { href: "/my-reviews", label: "My reviews", icon: "target", count: myReviewsWaiting },
           ...myCasesItem,
+          myEmploymentItem,
           jobsItem,
         ] },
       ]
@@ -98,6 +104,8 @@ export function AppShell({ children }: { children: ReactNode }) {
           ...(isManager && !canSchedule ? [{ href: "/schedule", label: "Team schedule", icon: "shift" as IconName }] : []),
           ...(isManager ? [{ href: "/performance", label: "Team performance", icon: "target" as IconName, count: perfAlerts }] : []),
           ...(hiring ? [{ href: "/recruitment", label: "Hiring", icon: "briefcase" as IconName, count: hiringAlerts }] : []),
+          ...(leavingTeam ? [{ href: "/offboarding", label: "Team offboarding", icon: "door" as IconName, count: offboardingWaiting }] : []),
+          myEmploymentItem,
         ] },
         { title: "Company", items: [
           { href: "/employees", label: "Employees", icon: "users" },

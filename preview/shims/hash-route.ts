@@ -11,6 +11,7 @@ export function toHash(href: string): string {
   if (parts[0] === "performance" && parts[1]) return `#review-${parts[1]}`;
   if (parts[0] === "recruitment" && parts[1]) return `#opening-${parts[1]}`;
   if (parts[0] === "applications" && parts[1]) return `#application-${parts[1]}`;
+  if (parts[0] === "offboarding" && parts[1]) return `#offboarding-case-${parts[1]}`;
   if (parts[0] === "org-chart" && focus) return `#org-chart-${focus}`;
   if (parts[0] === "time" && parts[1] === "shift-codes") return "#shift-codes";
   if (parts[0] === "payroll" && parts[1] === "pay-types") return "#pay-types";
@@ -33,6 +34,7 @@ export function fromHash(hash: string): { path: string; query: string } {
   if ((m = h.match(/^review-(.+)$/))) return { path: `/performance/${m[1]}`, query: "" };
   if ((m = h.match(/^opening-(.+)$/))) return { path: `/recruitment/${m[1]}`, query: "" };
   if ((m = h.match(/^application-(.+)$/))) return { path: `/applications/${m[1]}`, query: "" };
+  if ((m = h.match(/^offboarding-case-(.+)$/))) return { path: `/offboarding/${m[1]}`, query: "" };
   if ((m = h.match(/^org-chart-(.+)$/))) return { path: "/org-chart", query: `focus=${m[1]}` };
   if (h === "shift-codes") return { path: "/time/shift-codes", query: "" };
   if (h === "pay-types") return { path: "/payroll/pay-types", query: "" };

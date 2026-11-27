@@ -124,6 +124,11 @@ These are the same rules as the web app:
 | `GET`, `POST /claim-types`, `PATCH /claim-types/{id}` | Claim types and limits | Read: anyone. Write: admin, HR |
 | `GET`, `POST /claims`, `GET /claims/{id}`, `POST /claims/{id}/decision`, `…/cancel` | Expense claims, paid with the next payroll once approved | The person; their approvers decide, never their own |
 | `GET /benefits/{employee_id}` | One person's coverage, dependents, claims, limits and allowances | The person, admin, HR |
+| `GET`, `POST /resignations`, `POST /resignations/{id}/accept`, `…/withdraw` | Resign with 30 days' notice; accepting records the separation and opens the case. See [offboarding.md](offboarding.md#api). | The person files and withdraws; their manager reads; admin, HR accept |
+| `GET`, `POST /offboarding`, `GET /offboarding/{id}`, `POST /offboarding/{id}/items/{item_id}` | Offboarding cases and clearance; the case closes when nothing is left | Admin, HR; the manager ticks Team items; the person reads theirs, without exit notes |
+| `POST /offboarding/{id}/final-pay`, `…/form-2316`, `…/exit-interview` | Final pay released (due 30 days after the last day), 2316 given, exit interview | Admin, HR |
+| `GET`, `POST /assets`, `PATCH /assets/{id}` | The asset register; moving an asset records the return | Admin, HR; people read what they hold |
+| `GET`, `POST /coe-requests`, `POST /coe-requests/{id}/issue` | Certificates of employment, due 3 days after the request | The person asks; admin, HR record and issue |
 | `GET`, `POST /openings`, `GET`, `PATCH /openings/{id}`, `POST /openings/{id}/approve` | Openings. See [recruitment.md](recruitment.md#api). | Read: anyone sees open roles without pay; admin, HR and the hiring manager see theirs. Write: admin, HR; managers request |
 | `GET`, `POST /applications`, `GET /applications/{id}`, `POST /applications/{id}/stage`, `…/interviews` | Applicants, stages and interviews | Admin, HR, the hiring manager; interviewers read theirs |
 | `POST /interviews/{id}/feedback` | Rating, recommendation and notes | The interviewer |

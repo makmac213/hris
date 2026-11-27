@@ -28,6 +28,10 @@ import {
   buildClaim, buildDependent, buildEnrollment, decidedClaim, enrollmentDeduction, validateClaim, validateClaimDecision, validateDependent, validateDependentDecision,
   validateEnrollment, type ClaimDecision, type ClaimInput, type DependentInput, type EnrollmentInput,
 } from "./benefits";
+import {
+  buildResignation, coeNumber, coeText, openCase, readyToClose, validateAccept, validateAsset, validateCoe, validateFinalPay, validateResignation, validateTick, validate2316,
+  validateWithdraw, type AcceptInput, type AssetInput, type ResignationInput,
+} from "./offboarding";
 import { buildDocument, probationPatch, returnedNotice, reviewed, validateDocument, validateReview, validateType, type NewDocumentInput, type ReviewInput } from "./documents";
 import type { ClaimType, HmoPlan, Competency, Goal, PerformanceReview, ReviewCycle, ReviewKind, DisciplinaryCase, OffenseType, DocumentType, Loan, LoanPayment, LoanSettings, ApprovalSettings, Client, Department, Location, ScheduleSettings, LeaveAdjustment, LeaveRequest, LeaveType, SeparationReason, AppRole, Compensation, CorrectionKind, CorrectionRequest, Database, Employee, EmployeePayrollSettings, OnboardingCase, OnboardingTask, OvertimeRequest, PayItem, PayItemType, PayrollSettings, ShiftCode, TimeRecord } from "./types";
 import { type AssignmentInput, assignmentId, checkAssignments, leaveNotifications, lockReason, scheduleFor, toAssignments, workDateFor as workDateForDb } from "./schedule";
@@ -451,10 +455,15 @@ export function regularize(id: string, on: string) {
   });
 }
 
-export function separateEmployee(id: string, lastDay: string, reason: SeparationReason, noticeDate: string | null) {
+/** Records the last day and reason, and opens the offboarding case with its clearance (docs/offboarding.md). */
+export function separateEmployee(id: string, lastDay: string, reason: SeparationReason, noticeDate: string | null, extra: Partial<Database> = {}, resignationId: string | null = null) {
   const e = db.employees.find((x) => x.id === id)!;
+  const { kase, items } = openCase(db, e, lastDay, reason, resignationId, currentUserId, caseNow(), ORG_ID, uid);
   commit({
     ...db,
+    ...extra,
+    offboarding_cases: [...db.offboarding_cases, kase],
+    clearance_items: [...db.clearance_items, ...items],
     employees: db.employees.map((x) => (x.id === id ? { ...x, end_date: lastDay, separation_reason: reason, separation_notice_date: noticeDate, status: lastDay < TODAY ? "offboarded" as const : x.status } : x)),
     employment_events: [...db.employment_events, { id: `ev-${id}-sep-${lastDay}`, employee_id: id, effective_date: lastDay, kind: "separated", job_title: e.job_title, department_id: e.department_id, note: null }],
   });
@@ -1061,5 +1070,123 @@ export function cancelClaim(actorId: string, id: string): Record<string, string>
   if (c.employee_id !== actorId) return { body: "Only the person who filed it cancels a claim." };
   if (c.status !== "submitted") return { body: "It's already decided." };
   commit({ ...db, claims: db.claims.map((x) => (x.id === id ? { ...x, status: "cancelled" as const, decided_at: caseNow() } : x)) });
+  return {};
+}
+
+// ---- Offboarding, clearance and COE (docs/offboarding.md) -------------------------------------
+
+export function fileResignation(actorId: string, input: ResignationInput): Record<string, string> {
+  const me = actorById(actorId);
+  const errors = validateResignation(db, me, input, TODAY);
+  if (failed(errors)) return errors;
+  commit({ ...db, resignations: [...db.resignations, buildResignation(me, input, uid("rsg"), ORG_ID, caseNow())] });
+  return {};
+}
+
+export function withdrawResignation(actorId: string, id: string): Record<string, string> {
+  const r = db.resignations.find((x) => x.id === id)!;
+  const errors = validateWithdraw(actorById(actorId), r);
+  if (failed(errors)) return errors;
+  commit({ ...db, resignations: db.resignations.map((x) => (x.id === id ? { ...x, status: "withdrawn" as const, decided_by: actorId, decided_at: caseNow() } : x)) });
+  return {};
+}
+
+/** Accepting records the separation and opens the case. */
+export function acceptResignation(actorId: string, id: string, input: AcceptInput): Record<string, string> {
+  const r = db.resignations.find((x) => x.id === id)!;
+  const errors = validateAccept(actorById(actorId), r, input);
+  if (failed(errors)) return errors;
+  const accepted = { ...r, status: "accepted" as const, last_day: input.last_day, waiver_note: input.waiver_note?.trim() || null, decided_by: actorId, decided_at: caseNow() };
+  separateEmployee(r.employee_id, input.last_day, "resignation", r.letter_date, { resignations: db.resignations.map((x) => (x.id === id ? accepted : x)) }, id);
+  return {};
+}
+
+/** A case for a separation recorded without one. */
+export function startOffboarding(actorId: string, employeeId: string): Record<string, string> & { id?: string } {
+  const actor = actorById(actorId);
+  if (!["admin", "hr"].includes(actor.role)) return { body: "Admin or HR starts a case." };
+  const e = db.employees.find((x) => x.id === employeeId);
+  if (!e?.end_date || !e.separation_reason) return { body: "Record the separation first." };
+  if (db.offboarding_cases.some((k) => k.employee_id === employeeId)) return { body: "They already have a case." };
+  const { kase, items } = openCase(db, e, e.end_date, e.separation_reason, null, actorId, caseNow(), ORG_ID, uid);
+  commit({ ...db, offboarding_cases: [...db.offboarding_cases, kase], clearance_items: [...db.clearance_items, ...items] });
+  return { id: kase.id };
+}
+
+/** Closes the case once nothing is left. */
+function commitCase(next: Database, caseId: string) {
+  const k = next.offboarding_cases.find((x) => x.id === caseId)!;
+  commit(readyToClose(next, k) ? { ...next, offboarding_cases: next.offboarding_cases.map((x) => (x.id === caseId ? { ...x, closed_at: caseNow() } : x)) } : next);
+}
+
+/** Tick or untick an item. A return item records the asset as returned (or back with them). */
+export function tickClearance(actorId: string, caseId: string, itemId: string, done: boolean, note: string | null = null): Record<string, string> {
+  const k = db.offboarding_cases.find((x) => x.id === caseId);
+  const item = db.clearance_items.find((x) => x.id === itemId);
+  const errors = validateTick(db, actorById(actorId), k, item, done);
+  if (failed(errors)) return errors;
+  const asset = item!.asset_id ? db.assets.find((a) => a.id === item!.asset_id) : undefined;
+  commitCase({
+    ...db,
+    clearance_items: db.clearance_items.map((x) => (x.id === itemId ? { ...x, done_at: done ? caseNow() : null, done_by: done ? actorId : null, note: done ? note?.trim() || null : null } : x)),
+    assets: asset ? db.assets.map((a) => (a.id === asset.id ? (done ? { ...a, employee_id: null, returned_on: TODAY } : { ...a, employee_id: k!.employee_id, returned_on: null }) : a)) : db.assets,
+  }, caseId);
+  return {};
+}
+
+export function recordFinalPay(actorId: string, caseId: string, input: { released_on: string; amount: number }): Record<string, string> {
+  const k = db.offboarding_cases.find((x) => x.id === caseId)!;
+  const errors = validateFinalPay(actorById(actorId), k, input, TODAY);
+  if (failed(errors)) return errors;
+  commitCase({ ...db, offboarding_cases: db.offboarding_cases.map((x) => (x.id === caseId ? { ...x, final_pay_released_on: input.released_on, final_pay_amount: Math.round(input.amount * 100) / 100 } : x)) }, caseId);
+  return {};
+}
+
+export function record2316(actorId: string, caseId: string, givenOn: string): Record<string, string> {
+  const k = db.offboarding_cases.find((x) => x.id === caseId)!;
+  const errors = validate2316(actorById(actorId), k, givenOn, TODAY);
+  if (failed(errors)) return errors;
+  commitCase({ ...db, offboarding_cases: db.offboarding_cases.map((x) => (x.id === caseId ? { ...x, form_2316_given_on: givenOn } : x)) }, caseId);
+  return {};
+}
+
+export function saveExitInterview(actorId: string, caseId: string, notes: string): Record<string, string> {
+  if (!["admin", "hr"].includes(actorById(actorId).role)) return { body: "Admin or HR keeps exit interview notes." };
+  if (notes.trim().length < 5) return { notes: "What they said." };
+  commit({ ...db, offboarding_cases: db.offboarding_cases.map((x) => (x.id === caseId ? { ...x, exit_interview: notes.trim() } : x)) });
+  return {};
+}
+
+/** Add or change an asset. Giving it to someone else, or to no one, records the return. */
+export function saveAsset(actorId: string, input: AssetInput & { id?: string }): Record<string, string> {
+  if (!["admin", "hr"].includes(actorById(actorId).role)) return { body: "Admin or HR keeps the register." };
+  const errors = validateAsset(db, input, input.id);
+  if (failed(errors)) return errors;
+  const old = input.id ? db.assets.find((a) => a.id === input.id) : undefined;
+  const holder = input.employee_id || null;
+  const moved = old && old.employee_id !== holder;
+  const row = {
+    id: old?.id ?? uid("ast"), organization_id: ORG_ID, kind: input.kind, name: input.name.trim(), serial: input.serial?.trim() || null, value: input.value,
+    employee_id: holder, issued_on: holder ? (moved || !old ? input.issued_on! : old.issued_on) : null,
+    returned_on: moved && old!.employee_id ? TODAY : old?.returned_on ?? null,
+  };
+  commit({ ...db, assets: old ? db.assets.map((a) => (a.id === old.id ? row : a)) : [...db.assets, row] });
+  return {};
+}
+
+export function requestCoe(actorId: string, employeeId: string, input: { purpose: string; include_pay?: boolean }): Record<string, string> {
+  const errors = validateCoe(db, actorById(actorId), employeeId, input);
+  if (failed(errors)) return errors;
+  commit({ ...db, coe_requests: [...db.coe_requests, { id: uid("coe"), organization_id: ORG_ID, employee_id: employeeId, purpose: input.purpose.trim(), include_pay: !!input.include_pay, requested_at: caseNow(), requested_by: actorId, issued_at: null, issued_by: null, number: null, text: null }] });
+  return {};
+}
+
+export function issueCoe(actorId: string, id: string): Record<string, string> {
+  const actor = actorById(actorId);
+  if (!["admin", "hr"].includes(actor.role)) return { body: "Admin or HR issues certificates." };
+  const r = db.coe_requests.find((x) => x.id === id)!;
+  if (r.issued_at) return { body: "Already issued." };
+  const number = coeNumber(db, TODAY.slice(0, 4));
+  commit({ ...db, coe_requests: db.coe_requests.map((x) => (x.id === id ? { ...x, issued_at: caseNow(), issued_by: actorId, number, text: coeText(db, r, number, TODAY, actor) } : x)) });
   return {};
 }

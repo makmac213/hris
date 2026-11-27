@@ -196,15 +196,15 @@ test("hiring in Manila starts probation; duplicate emails are refused", async ()
 });
 
 test("final pay preview and separation", async () => {
-  const preview = await call("GET", "/employees/e13/final-pay?last_day=2026-12-15&reason=redundancy&notice_date=2026-11-10", { as: "e10" });
+  const preview = await call("GET", "/employees/e16/final-pay?last_day=2026-12-15&reason=redundancy&notice_date=2026-11-10", { as: "e10" });
   assert.equal(preview.status, 200);
   assert.ok(preview.body.lines.some((l: { key: string }) => l.key === "separation"));
   assert.equal(preview.body.dueBy, "2027-01-14");
-  assert.equal((await call("GET", "/employees/e13/final-pay?last_day=2026-12-15&reason=redundancy", { as: "e08" })).status, 403);
-  const sep = await call("POST", "/employees/e13/separation", { as: "e10", body: { last_day: "2026-12-15", reason: "redundancy", notice_date: "2026-11-10" } });
+  assert.equal((await call("GET", "/employees/e16/final-pay?last_day=2026-12-15&reason=redundancy", { as: "e08" })).status, 403);
+  const sep = await call("POST", "/employees/e16/separation", { as: "e10", body: { last_day: "2026-12-15", reason: "redundancy", notice_date: "2026-11-10" } });
   assert.equal(sep.status, 200);
   assert.equal(sep.body.final_pay_due_by, "2027-01-14");
-  assert.equal((await call("POST", "/employees/e13/separation", { as: "e10", body: { last_day: "2026-12-20", reason: "redundancy" } })).status, 409);
+  assert.equal((await call("POST", "/employees/e16/separation", { as: "e10", body: { last_day: "2026-12-20", reason: "redundancy" } })).status, 409);
 });
 
 test("leave balances: self and manager yes, a colleague no", async () => {

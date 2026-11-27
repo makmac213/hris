@@ -1087,3 +1087,22 @@ button.sc-gap:hover { background: var(--danger-bg); box-shadow: inset 0 0 0 1px 
 .limit { display: flex; flex-direction: column; gap: var(--s1); }
 .checks { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: var(--s2); }
 .checks legend { font-weight: 500; margin-bottom: var(--s2); }
+
+/* Offboarding (docs/offboarding.md) */
+.clear-cell { display: flex; align-items: center; gap: var(--s2); min-width: 9rem; }
+.clear-cell .progress { flex: 1; }
+.clear-task { grid-template-columns: minmax(0, 1fr) 7.5rem 9rem; }
+.clear-note { grid-column: 1 / -1; margin: calc(-1 * var(--s2)) 0 var(--s3) calc(var(--s2) + 28px); }
+.task-locked { cursor: default; }
+.task-locked:hover .box { border-color: var(--line-strong); }
+.task-check input:disabled + .box { background: var(--bg-sunken); }
+.task-done .task-check input:disabled + .box { background: var(--accent); border-color: var(--accent); opacity: 0.6; }
+.coe-text { white-space: pre-wrap; font-family: inherit; font-size: 14px; line-height: 1.6; padding: var(--s4); border: 1px solid var(--line); border-radius: var(--r); background: var(--bg); margin: 0; }
+.plain-list { display: flex; flex-direction: column; gap: var(--s2); }
+.btn-row { display: flex; gap: var(--s2); flex-wrap: wrap; margin-top: var(--s3); }
+.case-progress-row { flex-wrap: wrap; }
+@media (max-width: 640px) {
+  .clear-task { grid-template-columns: minmax(0, 1fr) auto; }
+  .clear-task .task-due { text-align: right; }
+  .clear-note { margin: 0 0 var(--s1) 40px; }
+}
