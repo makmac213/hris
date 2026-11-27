@@ -744,6 +744,86 @@ export interface Interview {
   submitted_at: string | null;
 }
 
+// ---- Benefits and claims (docs/benefits.md) ----
+
+export type HmoRoom = "ward" | "semi_private" | "private";
+export interface HmoPlan {
+  id: string;
+  organization_id: string;
+  provider: string;
+  name: string;
+  room: HmoRoom;
+  annual_limit: number; // maximum benefit limit per person per year
+  premium: number; // monthly, per covered person, paid by the company to the HMO
+  free_dependents: number; // dependents the company pays for
+  eligibility: "from_hire" | "regular";
+  active: boolean;
+}
+
+export interface HmoEnrollment {
+  id: string;
+  organization_id: string;
+  employee_id: string;
+  plan_id: string;
+  start_date: string;
+  end_date: string | null;
+  dependent_ids: string[]; // covered dependents, in the order added
+  consent_ref: string | null; // signed consent for the extra-dependent deduction (Art. 113)
+  pay_item_id: string | null; // the deduction for extra dependents
+  created_by: string;
+  created_at: string;
+}
+
+export type DependentRelationship = "spouse" | "child" | "parent" | "sibling";
+export interface Dependent {
+  id: string;
+  organization_id: string;
+  employee_id: string;
+  first_name: string;
+  last_name: string;
+  relationship: DependentRelationship;
+  birth_date: string;
+  proof: string | null; // marriage or birth certificate reference
+  status: "pending" | "approved" | "returned";
+  note: string | null; // why it was returned
+  filed_at: string;
+  decided_by: string | null;
+  decided_at: string | null;
+}
+
+export interface ClaimType {
+  id: string;
+  organization_id: string;
+  name: string;
+  description: string | null;
+  limit_amount: number | null;
+  limit_per: "year" | "month";
+  receipt_required: boolean;
+  file_within_days: number;
+  eligibility: "everyone" | "regular";
+  active: boolean;
+}
+
+export type ClaimStatus = "submitted" | "approved" | "rejected" | "cancelled";
+export interface Claim {
+  id: string;
+  organization_id: string;
+  employee_id: string;
+  type_id: string;
+  expense_date: string;
+  amount: number;
+  description: string;
+  receipt_no: string | null;
+  receipt_name: string | null;
+  status: ClaimStatus;
+  approved_amount: number | null;
+  decision_note: string | null;
+  filed_at: string;
+  decided_by: string | null;
+  decided_at: string | null;
+  pay_item_id: string | null; // the reimbursement on the next payroll
+}
+
 export interface Database {
   departments: Department[];
   locations: Location[];
@@ -788,5 +868,10 @@ export interface Database {
   candidates: Candidate[];
   applications: Application[];
   interviews: Interview[];
+  hmo_plans: HmoPlan[];
+  hmo_enrollments: HmoEnrollment[];
+  dependents: Dependent[];
+  claim_types: ClaimType[];
+  claims: Claim[];
   audit_log: AuditEntry[];
 }

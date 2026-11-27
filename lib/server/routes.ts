@@ -14,6 +14,7 @@ import * as docs from "./services/documents";
 import * as disc from "./services/discipline";
 import * as perf from "./services/performance";
 import * as rec from "./services/recruitment";
+import * as ben from "./services/benefits";
 
 type Params = Record<string, string>;
 export interface Route {
@@ -83,6 +84,24 @@ export const ROUTES: Route[] = [
   { method: "POST", path: "/reviews/{id}/acknowledge", tag: "Performance", summary: "Acknowledge a shared review, with an optional comment", who: "The person", body: perf.AckBody, run: (c, p, _q, b) => perf.acknowledge(c, p.id, b) },
   { method: "POST", path: "/reviews/{id}/probation-decision", tag: "Performance", summary: "Regularize, or end employment before probation ends", who: "Admin, HR; never their own", body: perf.DecisionBody, run: (c, p, _q, b) => perf.decide(c, p.id, b) },
   { method: "GET", path: "/probation", tag: "Performance", summary: "People on probation, their evaluation dates and what's needed", who: "Managers (their team), admin, HR", run: (c) => perf.probation(c) },
+  { method: "GET", path: "/hmo-plans", tag: "Benefits", summary: "HMO plans", who: "Anyone", run: (c) => ben.listPlans(c) },
+  { method: "POST", path: "/hmo-plans", tag: "Benefits", summary: "Add an HMO plan", who: "Admin, HR", body: ben.PlanBody, created: true, run: (c, _p, _q, b) => ben.createPlan(c, b) },
+  { method: "PATCH", path: "/hmo-plans/{id}", tag: "Benefits", summary: "Change an HMO plan", who: "Admin, HR", body: ben.PlanBody.partial(), run: (c, p, _q, b) => ben.updatePlan(c, p.id, b) },
+  { method: "GET", path: "/hmo-enrollments", tag: "Benefits", summary: "Enrollments. Filter: employee_id. People see their own", who: "The person, admin, HR", query: ben.EnrollmentsQuery, run: (c, _p, q) => ben.listEnrollments(c, q) },
+  { method: "POST", path: "/hmo-enrollments", tag: "Benefits", summary: "Enroll a person, or change their coverage (the current one ends the day before). Extra dependents need signed consent for the deduction", who: "Admin, HR", body: ben.EnrollmentBody, created: true, run: (c, _p, _q, b) => ben.enroll(c, b) },
+  { method: "POST", path: "/hmo-enrollments/{id}/end", tag: "Benefits", summary: "End coverage and its deduction", who: "Admin, HR", body: ben.EndBody, run: (c, p, _q, b) => ben.endEnrollment(c, p.id, b) },
+  { method: "GET", path: "/dependents", tag: "Benefits", summary: "Dependents. Filters: employee_id, status. Never shown to managers", who: "The person, admin, HR", query: ben.DependentsQuery, run: (c, _p, q) => ben.listDependents(c, q) },
+  { method: "POST", path: "/dependents", tag: "Benefits", summary: "Declare a dependent; HR approves it", who: "The person, admin, HR", body: ben.DependentBody, created: true, run: (c, _p, _q, b) => ben.declare(c, b) },
+  { method: "POST", path: "/dependents/{id}/decision", tag: "Benefits", summary: "Approve a dependent, or return it with what's missing", who: "Admin, HR; never their own", body: ben.DependentDecisionBody, run: (c, p, _q, b) => ben.decideDependent(c, p.id, b) },
+  { method: "GET", path: "/claim-types", tag: "Benefits", summary: "Claim types and their limits", who: "Anyone", run: (c) => ben.listClaimTypes(c) },
+  { method: "POST", path: "/claim-types", tag: "Benefits", summary: "Add a claim type", who: "Admin, HR", body: ben.ClaimTypeBody, created: true, run: (c, _p, _q, b) => ben.createClaimType(c, b) },
+  { method: "PATCH", path: "/claim-types/{id}", tag: "Benefits", summary: "Change a claim type", who: "Admin, HR", body: ben.ClaimTypeBody.partial(), run: (c, p, _q, b) => ben.updateClaimType(c, p.id, b) },
+  { method: "GET", path: "/claims", tag: "Benefits", summary: "Claims. Filters: employee_id, status. Each has its state, including paid", who: "The person, their approvers, admin, HR", query: ben.ClaimsQuery, run: (c, _p, q) => ben.listClaims(c, q) },
+  { method: "POST", path: "/claims", tag: "Benefits", summary: "File a claim, within the filing window and what's left of the limit", who: "Anyone, for themselves", body: ben.ClaimBody, created: true, run: (c, _p, _q, b) => ben.fileClaim(c, b) },
+  { method: "GET", path: "/claims/{id}", tag: "Benefits", summary: "One claim", who: "The person, their approvers, admin, HR", run: (c, p) => ben.getClaim(c, p.id) },
+  { method: "POST", path: "/claims/{id}/decision", tag: "Benefits", summary: "Approve all or part, or reject with a reason. Approved claims are paid with the next payroll, not taxed", who: "Their approvers; never their own", body: ben.ClaimDecisionBody, run: (c, p, _q, b) => ben.decideClaim(c, p.id, b) },
+  { method: "POST", path: "/claims/{id}/cancel", tag: "Benefits", summary: "Cancel a claim before it's decided", who: "The person", run: (c, p) => ben.cancelClaim(c, p.id) },
+  { method: "GET", path: "/benefits/{employee_id}", tag: "Benefits", summary: "One person's HMO coverage, dependents, claims, limits left and allowances", who: "The person, admin, HR", run: (c, p) => ben.personBenefits(c, p.employee_id) },
   { method: "GET", path: "/openings", tag: "Recruitment", summary: "Openings. Everyone sees open roles without pay; admin, HR and the hiring manager see theirs in full, with counts by stage", who: "Anyone", query: rec.OpeningsQuery, run: (c, _p, q) => rec.listOpenings(c, q) },
   { method: "POST", path: "/openings", tag: "Recruitment", summary: "Create an opening (admin, HR: open) or request one for your own team (managers). Refuses age limits (RA 10911) and pay below minimum wage", who: "Admin, HR; managers request", body: rec.OpeningBody, created: true, run: (c, _p, _q, b) => rec.createOpening(c, b) },
   { method: "GET", path: "/openings/{id}", tag: "Recruitment", summary: "One opening", who: "Anyone, for open roles", run: (c, p) => rec.getOpening(c, p.id) },

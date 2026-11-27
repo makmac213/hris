@@ -119,6 +119,11 @@ These are the same rules as the web app:
 | `GET`, `POST /goals`, `PATCH /goals/{id}` | Goals; weights in a cycle add up to 100 | The person, their manager, admin, HR |
 | `GET`, `POST /reviews`, `GET /reviews/{id}`, `POST /reviews/{id}/self`, `…/manager`, `…/share`, `…/acknowledge` | Reviews and probationary evaluations, step by step | The person, their manager, admin, HR |
 | `POST /reviews/{id}/probation-decision`, `GET /probation` | Regularize or not, before probation ends; who's on probation | Admin, HR decide; managers see their team |
+| `GET`, `POST /hmo-plans`, `PATCH /hmo-plans/{id}`, `GET`, `POST /hmo-enrollments`, `POST /hmo-enrollments/{id}/end` | HMO plans and coverage. See [benefits.md](benefits.md#api). | Plans: anyone reads; admin, HR write. Enrollments: admin, HR; the person reads theirs |
+| `GET`, `POST /dependents`, `POST /dependents/{id}/decision` | Declare dependents; HR approves | The person and admin, HR. Never managers |
+| `GET`, `POST /claim-types`, `PATCH /claim-types/{id}` | Claim types and limits | Read: anyone. Write: admin, HR |
+| `GET`, `POST /claims`, `GET /claims/{id}`, `POST /claims/{id}/decision`, `…/cancel` | Expense claims, paid with the next payroll once approved | The person; their approvers decide, never their own |
+| `GET /benefits/{employee_id}` | One person's coverage, dependents, claims, limits and allowances | The person, admin, HR |
 | `GET`, `POST /openings`, `GET`, `PATCH /openings/{id}`, `POST /openings/{id}/approve` | Openings. See [recruitment.md](recruitment.md#api). | Read: anyone sees open roles without pay; admin, HR and the hiring manager see theirs. Write: admin, HR; managers request |
 | `GET`, `POST /applications`, `GET /applications/{id}`, `POST /applications/{id}/stage`, `…/interviews` | Applicants, stages and interviews | Admin, HR, the hiring manager; interviewers read theirs |
 | `POST /interviews/{id}/feedback` | Rating, recommendation and notes | The interviewer |

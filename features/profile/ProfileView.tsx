@@ -10,13 +10,14 @@ import { PayTab } from "./PayTab";
 import { DocumentFile } from "@/features/documents/DocumentFile";
 import { CaseList } from "@/features/discipline/CaseView";
 import { GoalsPanel, ReviewList } from "@/features/performance/PerformanceView";
+import { BenefitsPanel } from "@/features/benefits/MyBenefitsView";
 import { ReportDialog } from "@/features/discipline/DisciplineView";
 import { caseAccess, canReport } from "@/lib/discipline";
 import { canSeeFile, fileOf } from "@/lib/documents";
 import { EmploymentTerms, LeaveTab } from "./EmploymentTab";
 import { Avatar, Button, Dialog, EmptyState, Field, Icon, PersonCell, Progress, StatusBadge, Blank } from "@/components/ui";
 
-type Tab = "overview" | "employment" | "leave" | "documents" | "pay" | "performance" | "conduct";
+type Tab = "overview" | "employment" | "leave" | "documents" | "pay" | "benefits" | "performance" | "conduct";
 
 const eventLabel: Record<string, string> = {
   hired: "Joined", promotion: "Promoted", transfer: "Left the company", title_change: "Title changed",
@@ -31,7 +32,7 @@ export function ProfileView({ id }: { id: string }) {
   useEffect(() => {
     // Links like /employees/e16?tab=documents open on that tab.
     const t = new URLSearchParams(window.location.search || window.location.hash.split("?")[1] || "").get("tab");
-    if (t === "documents" || t === "pay" || t === "leave" || t === "employment" || t === "conduct" || t === "performance") setTab(t);
+    if (t === "documents" || t === "pay" || t === "leave" || t === "employment" || t === "conduct" || t === "performance" || t === "benefits") setTab(t);
   }, []);
   const [editing, setEditing] = useState(false);
   const [reporting, setReporting] = useState(false);
@@ -109,7 +110,7 @@ export function ProfileView({ id }: { id: string }) {
       )}
 
       <div className="tabs" role="tablist" aria-label="Profile sections">
-        {(["overview", "employment", "leave", "documents", "pay", "performance", "conduct"] as Tab[]).filter((t) => (t !== "documents" || canSeeDocs) && (t !== "conduct" || canSeeConduct) && (t !== "performance" || canSeePerformance) && (t !== "pay" || canManage) && (t !== "leave" || (onPh && (canManage || viewer.id === e.id)))).map((t) => (
+        {(["overview", "employment", "leave", "documents", "pay", "benefits", "performance", "conduct"] as Tab[]).filter((t) => (t !== "documents" || canSeeDocs) && (t !== "benefits" || canManage) && (t !== "conduct" || canSeeConduct) && (t !== "performance" || canSeePerformance) && (t !== "pay" || canManage) && (t !== "leave" || (onPh && (canManage || viewer.id === e.id)))).map((t) => (
           <button
             key={t}
             type="button"
@@ -120,7 +121,7 @@ export function ProfileView({ id }: { id: string }) {
             className={tab === t ? "tab tab-on" : "tab"}
             onClick={() => setTab(t)}
           >
-            {t === "overview" ? "Overview" : t === "employment" ? "Employment" : t === "leave" ? "Leave" : t === "pay" ? "Pay" : t === "conduct" ? "Conduct" : t === "performance" ? "Performance" : `Documents (${file.done} of ${file.total})`}
+            {t === "overview" ? "Overview" : t === "employment" ? "Employment" : t === "leave" ? "Leave" : t === "pay" ? "Pay" : t === "benefits" ? "Benefits" : t === "conduct" ? "Conduct" : t === "performance" ? "Performance" : `Documents (${file.done} of ${file.total})`}
           </button>
         ))}
       </div>
@@ -221,6 +222,9 @@ export function ProfileView({ id }: { id: string }) {
 
       {tab === "pay" && canManage && <PayTab employee={e} />}
 
+      {tab === "benefits" && canManage && (
+        <div role="tabpanel" id="panel-benefits" aria-labelledby="tab-benefits"><BenefitsPanel employee={e} /></div>
+      )}
       {tab === "performance" && canSeePerformance && (
         <div className="stack-lg" role="tabpanel" id="panel-performance" aria-labelledby="tab-performance">
           <GoalsPanel employee={e} />

@@ -40,6 +40,9 @@ import type {
   Goal,
   PerformanceReview,
   ReviewCycle,
+  ClaimType,
+  Dependent,
+  HmoPlan,
 } from "./types";
 import { DEFAULT_SETTINGS, monthlyContributions, periodFor, withholdingSemiMonthly } from "./payroll";
 import { addDays } from "./format";
@@ -742,6 +745,11 @@ export const seed: Database = {
   candidates: [],
   applications: [],
   interviews: [],
+  hmo_plans: [],
+  hmo_enrollments: [],
+  dependents: [],
+  claim_types: [],
+  claims: [],
   audit_log: [],
 };
 
@@ -968,6 +976,62 @@ export const seed: Database = {
   move(a, "rejected", at("2025-08-15", "10:00"), "Not available for night shifts.");
   a = add("op-csr-2025", "Ian", "Magno", "walk_in", at("2025-07-12", "10:00"), { consent_future: true });
   move(a, "rejected", at("2025-08-15", "10:00"), "Batch was full. Keep for the next one.");
+}
+
+// Benefits: two HMO plans, most regular Philippine staff enrolled, some dependents, and this month's claims.
+{
+  const plan = (id: string, provider: string, name: string, room: HmoPlan["room"], annual_limit: number, premium: number, free_dependents: number) =>
+    seed.hmo_plans.push({ id, organization_id: ORG_ID, provider, name, room, annual_limit, premium, free_dependents, eligibility: "regular", active: true });
+  plan("hmo-std", "Maxicare", "Gold", "semi_private", 150000, 1250, 1);
+  plan("hmo-lead", "Intellicare", "Platinum", "private", 300000, 2100, 2);
+
+  const dep = (id: string, employee_id: string, first_name: string, last_name: string, relationship: Dependent["relationship"], birth_date: string, proof: string, status: Dependent["status"] = "approved", filed = "2026-01-05") =>
+    seed.dependents.push({ id, organization_id: ORG_ID, employee_id, first_name, last_name, relationship, birth_date, proof, status, note: null, filed_at: at(filed, "10:00"), decided_by: status === "approved" ? "e10" : null, decided_at: status === "approved" ? at(filed, "15:00") : null });
+  dep("dep-e16-1", "e16", "Clara", "Ramos", "spouse", "1994-09-12", "Marriage certificate (PSA)");
+  dep("dep-e16-2", "e16", "Lucas", "Ramos", "child", "2021-03-03", "Birth certificate (PSA)");
+  dep("dep-e42-1", "e42", "Lorna", "Dizon", "parent", "1968-04-02", "Kristine's birth certificate (PSA)");
+  dep("dep-e41-1", "e41", "Marco", "Santiago", "sibling", "2006-01-15", "Birth certificates (PSA)");
+  dep("dep-e19-1", "e19", "Sofia", "Navarro", "child", "2019-07-21", "Birth certificate (PSA)");
+  dep("dep-e43-1", "e43", "Andrea", "Ignacio", "spouse", "1998-02-14", "Marriage certificate (PSA), uploaded Nov 25", "pending", "2026-11-25");
+
+  const enroll = (employee_id: string, plan_id: string, dependent_ids: string[] = [], consent_ref: string | null = null, pay_item_id: string | null = null) =>
+    seed.hmo_enrollments.push({ id: `hmo-${employee_id}`, organization_id: ORG_ID, employee_id, plan_id, start_date: "2026-01-01", end_date: null, dependent_ids, consent_ref, pay_item_id, created_by: "e10", created_at: at("2025-12-15", "10:00") });
+  for (const id of ["e02", "e04", "e39"]) enroll(id, "hmo-lead");
+  for (const id of ["e08", "e10", "e13", "e21", "e22", "e29", "e40", "e43", "e44", "e45", "e46", "e47", "e48"]) enroll(id, "hmo-std");
+  enroll("e42", "hmo-std", ["dep-e42-1"]);
+  enroll("e41", "hmo-std", ["dep-e41-1"]);
+  enroll("e19", "hmo-std", ["dep-e19-1"]);
+  // Miguel covers his wife and son: one past the free one, ₱1,250 a month from his pay, with his signed consent.
+  enroll("e16", "hmo-std", ["dep-e16-1", "dep-e16-2"], "HMO dependent consent form, signed Jan 5, 2026", "pi-hmo-e16");
+  seed.pay_items.push({ id: "pi-hmo-e16", type_id: null, employee_id: "e16", direction: "deduction", category: "insurance", de_minimis_kind: null, label: "HMO dependents, Maxicare", amount: 625, schedule: "every_cutoff", start_date: "2026-01-01", end_date: null, installments: null, authorization: "HMO dependent consent form, signed Jan 5, 2026", created_by: "e10", created_at: at("2026-01-05", "15:00") });
+
+  const type = (id: string, name: string, description: string, limit_amount: number | null, limit_per: ClaimType["limit_per"], eligibility: ClaimType["eligibility"] = "everyone") =>
+    seed.claim_types.push({ id, organization_id: ORG_ID, name, description, limit_amount, limit_per, receipt_required: true, file_within_days: 60, eligibility, active: true });
+  type("ct-medical", "Medical reimbursement", "Consultations, tests and medicine the HMO doesn't cover.", 15000, "year");
+  type("ct-transport", "Client visit transportation", "Taxi, ride-hailing and parking for visits to client sites.", 3000, "month");
+  type("ct-internet", "Internet for remote work", "Your home internet plan, for people approved to work remotely.", 1500, "month", "regular");
+  type("ct-training", "Training and certification", "Courses and exam fees agreed with your manager.", 20000, "year", "regular");
+
+  let n = 0;
+  const claim = (employee_id: string, type_id: string, expense_date: string, amount: number, description: string, filed: string, decision?: { by: string; at: string; status: "approved" | "rejected" | "cancelled"; amount?: number; note?: string; pay_start?: string }) => {
+    const id = `clm-${++n}`;
+    const t = seed.claim_types.find((x) => x.id === type_id)!;
+    const approved = decision?.status === "approved";
+    const pay_item_id = approved ? `pi-${id}` : null;
+    seed.claims.push({
+      id, organization_id: ORG_ID, employee_id, type_id, expense_date, amount, description, receipt_no: `OR-${String(48210 + n * 137)}`, receipt_name: `Receipt ${expense_date}.jpg`,
+      status: decision?.status ?? "submitted", approved_amount: approved ? decision!.amount ?? amount : null, decision_note: decision?.note ?? null, filed_at: at(filed, "09:30"),
+      decided_by: decision && decision.status !== "cancelled" ? decision.by : null, decided_at: decision ? at(decision.at, "14:00") : null, pay_item_id,
+    });
+    if (approved) seed.pay_items.push({ id: pay_item_id!, type_id: null, employee_id, direction: "earning", category: "reimbursement", de_minimis_kind: null, label: `${t.name} claim, ${expense_date}`, amount: decision!.amount ?? amount, schedule: "once", start_date: decision!.pay_start ?? decision!.at, end_date: null, installments: null, authorization: null, created_by: decision!.by, created_at: at(decision!.at, "14:00") });
+  };
+  claim("e43", "ct-medical", "2026-10-28", 2200, "Dermatology consultation and prescribed cream", "2026-10-30", { by: "e41", at: "2026-11-05", status: "approved" });
+  claim("e19", "ct-internet", "2026-11-10", 1499, "PLDT Fiber, November bill", "2026-11-12", { by: "e08", at: "2026-11-18", status: "approved" });
+  claim("e43", "ct-internet", "2026-11-08", 1799, "Converge plan with router rental, November", "2026-11-10", { by: "e41", at: "2026-11-18", status: "approved", amount: 1500, note: "Up to the monthly limit; the router rental isn't covered." });
+  claim("e47", "ct-transport", "2026-11-14", 900, "Grab to Ortigas", "2026-11-16", { by: "e41", at: "2026-11-19", status: "rejected", note: "Not a client visit: Liza was on the floor that day. File it if it was for the Bluefin onsite." });
+  claim("e16", "ct-training", "2026-11-02", 8500, "AWS Certified Developer exam", "2026-11-04", { by: "e16", at: "2026-11-06", status: "cancelled" });
+  claim("e16", "ct-medical", "2026-11-21", 3450, "Lab tests and follow-up consult, not covered by Maxicare", "2026-11-24");
+  claim("e42", "ct-transport", "2026-11-25", 1280, "Taxi to and from the Northwind office for the quarterly review", "2026-11-26");
 }
 
 // The previous period was finalized at its cutoff, which saved everyone's payslip.

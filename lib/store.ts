@@ -9,7 +9,7 @@ import { actorFor, diffDatabases } from "./audit";
 import { issuePayslips } from "./payslips";
 import { useSyncExternalStore } from "react";
 import { formatInstant } from "./time";
-import { formatDate } from "./format";
+import { addDays as addDaysIso, formatDate } from "./format";
 import {
   buildCase, decidedCase, decisionNotice, droppedCase, explainedCase, explainedNotice, hearingNotice, heardCase, issuedNte, nteNotice, preventiveCase,
   validateDecision as validateCaseDecision, validateDrop, validateExplanation, validateExtend, validateHearing, validateNte, validateOffense, validatePreventive, validateReport,
@@ -24,8 +24,12 @@ import {
   retentionDue, scrubbedInterview, validateApplication, validateFeedback, validateHire, validateInterview, validateOffer, validateOfferResponse, validateOpening,
   validateOpeningStatus, validateRequester, validateStage, type CandidateInput, type FeedbackInput, type InterviewInput, type OfferInput, type OpeningInput, type StageInput,
 } from "./recruitment";
+import {
+  buildClaim, buildDependent, buildEnrollment, decidedClaim, enrollmentDeduction, validateClaim, validateClaimDecision, validateDependent, validateDependentDecision,
+  validateEnrollment, type ClaimDecision, type ClaimInput, type DependentInput, type EnrollmentInput,
+} from "./benefits";
 import { buildDocument, probationPatch, returnedNotice, reviewed, validateDocument, validateReview, validateType, type NewDocumentInput, type ReviewInput } from "./documents";
-import type { Competency, Goal, PerformanceReview, ReviewCycle, ReviewKind, DisciplinaryCase, OffenseType, DocumentType, Loan, LoanPayment, LoanSettings, ApprovalSettings, Client, Department, Location, ScheduleSettings, LeaveAdjustment, LeaveRequest, LeaveType, SeparationReason, AppRole, Compensation, CorrectionKind, CorrectionRequest, Database, Employee, EmployeePayrollSettings, OnboardingCase, OnboardingTask, OvertimeRequest, PayItem, PayItemType, PayrollSettings, ShiftCode, TimeRecord } from "./types";
+import type { ClaimType, HmoPlan, Competency, Goal, PerformanceReview, ReviewCycle, ReviewKind, DisciplinaryCase, OffenseType, DocumentType, Loan, LoanPayment, LoanSettings, ApprovalSettings, Client, Department, Location, ScheduleSettings, LeaveAdjustment, LeaveRequest, LeaveType, SeparationReason, AppRole, Compensation, CorrectionKind, CorrectionRequest, Database, Employee, EmployeePayrollSettings, OnboardingCase, OnboardingTask, OvertimeRequest, PayItem, PayItemType, PayrollSettings, ShiftCode, TimeRecord } from "./types";
 import { type AssignmentInput, assignmentId, checkAssignments, leaveNotifications, lockReason, scheduleFor, toAssignments, workDateFor as workDateForDb } from "./schedule";
 import { buildOnboardingTasks, ORG_ID, seed, TEMPLATE_ID, TODAY } from "./mock-data";
 import { probationEndFor } from "./employment";
@@ -964,4 +968,98 @@ export function anonymizeCandidates(): number {
     interviews: db.interviews.map((i) => (apps.has(i.application_id) ? scrubbedInterview(i) : i)),
   });
   return due.length;
+}
+
+// ---- Benefits and claims (docs/benefits.md) -------------------------------------------------
+
+export function saveHmoPlan(row: Omit<HmoPlan, "id" | "organization_id"> & { id?: string }): Record<string, string> {
+  const e: Record<string, string> = {};
+  if (!row.provider.trim()) e.provider = "The HMO.";
+  if (!row.name.trim()) e.name = "The plan's name.";
+  if (!(row.annual_limit > 0)) e.annual_limit = "The maximum benefit limit.";
+  if (!(row.premium > 0)) e.premium = "The monthly premium per person.";
+  if (!Number.isInteger(row.free_dependents) || row.free_dependents < 0) e.free_dependents = "0 or more.";
+  if (Object.keys(e).length) return e;
+  const saved: HmoPlan = { ...row, id: row.id ?? uid("hmo"), organization_id: ORG_ID, provider: row.provider.trim(), name: row.name.trim() };
+  commit({ ...db, hmo_plans: db.hmo_plans.some((p) => p.id === saved.id) ? db.hmo_plans.map((p) => (p.id === saved.id ? saved : p)) : [...db.hmo_plans, saved] });
+  return {};
+}
+
+/** Enroll, or change coverage: the current enrollment and its deduction end the day before. */
+export function enrollHmo(actorId: string, input: EnrollmentInput): Record<string, string> {
+  const errors = validateEnrollment(db, actorById(actorId), input);
+  if (failed(errors)) return errors;
+  const plan = db.hmo_plans.find((p) => p.id === input.plan_id)!;
+  const now = caseNow();
+  const item = enrollmentDeduction(plan, input, uid("pi"), actorId, now);
+  const row = buildEnrollment(input, uid("hmo"), ORG_ID, actorId, now, item?.id ?? null);
+  const before = addDaysIso(input.start_date, -1);
+  const current = db.hmo_enrollments.find((x) => x.employee_id === input.employee_id && (!x.end_date || x.end_date >= input.start_date));
+  commit({
+    ...db,
+    hmo_enrollments: [...db.hmo_enrollments.map((x) => (x.id === current?.id ? { ...x, end_date: before } : x)), row],
+    pay_items: [...db.pay_items.map((p) => (p.id === current?.pay_item_id ? { ...p, end_date: before } : p)), ...(item ? [item] : [])],
+  });
+  return {};
+}
+
+export function endHmo(actorId: string, id: string, date: string): Record<string, string> {
+  const x = db.hmo_enrollments.find((r) => r.id === id)!;
+  if (!["admin", "hr"].includes(actorById(actorId).role)) return { body: "Admin or HR ends coverage." };
+  if (!date || date < x.start_date) return { date: "On or after the start of coverage." };
+  commit({ ...db, hmo_enrollments: db.hmo_enrollments.map((r) => (r.id === id ? { ...r, end_date: date } : r)), pay_items: db.pay_items.map((p) => (p.id === x.pay_item_id ? { ...p, end_date: date } : p)) });
+  return {};
+}
+
+export function declareDependent(actorId: string, employeeId: string, input: DependentInput): Record<string, string> {
+  const actor = actorById(actorId);
+  if (actorId !== employeeId && !["admin", "hr"].includes(actor.role)) return { body: "Only you, admin and HR declare your dependents." };
+  const errors = validateDependent(db, employeeId, input, TODAY);
+  if (failed(errors)) return errors;
+  commit({ ...db, dependents: [...db.dependents, buildDependent(employeeId, input, uid("dep"), ORG_ID, caseNow(), actor)] });
+  return {};
+}
+
+export function decideDependent(actorId: string, id: string, approve: boolean, note: string | null): Record<string, string> {
+  const d = db.dependents.find((x) => x.id === id)!;
+  const errors = validateDependentDecision(actorById(actorId), d, approve, note);
+  if (failed(errors)) return errors;
+  commit({ ...db, dependents: db.dependents.map((x) => (x.id === id ? { ...x, status: approve ? "approved" as const : "returned" as const, note: approve ? null : note!.trim(), decided_by: actorId, decided_at: caseNow() } : x)) });
+  return {};
+}
+
+export function saveClaimType(row: Omit<ClaimType, "id" | "organization_id"> & { id?: string }): Record<string, string> {
+  const e: Record<string, string> = {};
+  if (!row.name.trim()) e.name = "Name it.";
+  if (row.limit_amount != null && !(row.limit_amount > 0)) e.limit_amount = "A peso amount, or no limit.";
+  if (!Number.isInteger(row.file_within_days) || row.file_within_days < 1) e.file_within_days = "1 day or more.";
+  if (Object.keys(e).length) return e;
+  const saved: ClaimType = { ...row, id: row.id ?? uid("ct"), organization_id: ORG_ID, name: row.name.trim() };
+  commit({ ...db, claim_types: db.claim_types.some((t) => t.id === saved.id) ? db.claim_types.map((t) => (t.id === saved.id ? saved : t)) : [...db.claim_types, saved] });
+  return {};
+}
+
+export function fileClaim(actorId: string, input: ClaimInput): Record<string, string> {
+  const me = actorById(actorId);
+  const errors = validateClaim(db, me, input, TODAY);
+  if (failed(errors)) return errors;
+  commit({ ...db, claims: [...db.claims, buildClaim(me, input, uid("clm"), ORG_ID, caseNow())] });
+  return {};
+}
+
+export function decideClaim(actorId: string, id: string, d: ClaimDecision): Record<string, string> {
+  const c = db.claims.find((x) => x.id === id)!;
+  const errors = validateClaimDecision(db, actorById(actorId), c, d);
+  if (failed(errors)) return errors;
+  const r = decidedClaim(db, c, d, actorId, caseNow(), TODAY, uid("pi"));
+  commit({ ...db, claims: db.claims.map((x) => (x.id === id ? r.claim : x)), pay_items: r.payItem ? [...db.pay_items, r.payItem] : db.pay_items });
+  return {};
+}
+
+export function cancelClaim(actorId: string, id: string): Record<string, string> {
+  const c = db.claims.find((x) => x.id === id)!;
+  if (c.employee_id !== actorId) return { body: "Only the person who filed it cancels a claim." };
+  if (c.status !== "submitted") return { body: "It's already decided." };
+  commit({ ...db, claims: db.claims.map((x) => (x.id === id ? { ...x, status: "cancelled" as const, decided_at: caseNow() } : x)) });
+  return {};
 }

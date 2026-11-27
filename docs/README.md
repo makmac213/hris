@@ -23,6 +23,7 @@ All planning and documentation for the project lives here. Start with the roadma
 | [Employee documents (201 file)](documents.md) | Document types, uploads and HR review, due dates, expiry alerts, privacy, probation standards |
 | [Discipline and incidents](discipline.md) | Code of conduct, notice to explain, hearing, decision, suspensions in payroll, dismissal |
 | [Performance and probation reviews](performance.md) | Review cycles, goals, self and manager reviews, probationary evaluations and the regularization decision |
+| [Benefits and claims](benefits.md) | HMO plans, enrollment and dependents, expense claims paid through payroll, allowances in one place |
 | [Recruitment](recruitment.md) | Openings, applicants, interviews and feedback, offers, hiring into onboarding, referrals, applicant data retention |
 | [Reports and audit trail](reports.md) | HR, executive, payroll and audit reports; who sees which; filters, CSV and PDF export, the API, and the audit log |
 
@@ -42,5 +43,6 @@ Modules:
 | [Discipline and incidents](discipline.md) | Built |
 | [Performance and probation reviews](performance.md) | Built |
 | [Recruitment](recruitment.md) | Built |
+| [Benefits and claims](benefits.md) | Built |
 
 Write new planning docs here too: one file per topic, linked from this page.

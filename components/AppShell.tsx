@@ -10,6 +10,7 @@ import { coverageGaps, datesFrom } from "@/lib/schedule";
 import { caseAlerts, isOpen } from "@/lib/discipline";
 import { performanceAlerts } from "@/lib/performance";
 import { recruitmentAlerts } from "@/lib/recruitment";
+import { benefitAlerts, claimsToDecide } from "@/lib/benefits";
 import { availableReports, viewerFor } from "@/lib/reports";
 import { Avatar, Icon } from "@/components/ui";
 import type { IconName } from "@/components/ui/Icon";
@@ -42,7 +43,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const hiringAlerts = hiring ? recruitmentAlerts(db, me, today(), `${today()}${new Date().toISOString().slice(10)}`).length : 0;
   const jobsItem: NavItem = { href: "/jobs", label: "Jobs", icon: "briefcase" };
   const loanRequests = canManage ? db.loans.filter((l) => l.status === "requested" && l.employee_id !== me.id).length : 0;
-  const pendingForMe = [...db.overtime_requests, ...db.correction_requests, ...db.leave_requests].filter((r) => r.status === "pending" && canApprove(db, me, r.employee_id)).length;
+  const pendingForMe = [...db.overtime_requests, ...db.correction_requests, ...db.leave_requests].filter((r) => r.status === "pending" && canApprove(db, me, r.employee_id)).length + claimsToDecide(db, me).length;
+  const benefitsWaiting = canManage ? benefitAlerts(db, me, today()).length : 0;
 
   const groups: { title: string; items: NavItem[] }[] = canManage
     ? [
@@ -63,6 +65,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           { href: "/approvals", label: "Approvals", icon: "check", count: pendingForMe },
           { href: "/payroll", label: "Payroll", icon: "wallet" },
           { href: "/loans", label: "Loans", icon: "receipt", count: loanRequests },
+          { href: "/benefits", label: "Benefits", icon: "heart", count: benefitsWaiting },
           { href: "/leave", label: "Leave policies", icon: "sun" },
           { href: "/time/shift-codes", label: "Shift codes", icon: "clock" },
         ] },
@@ -70,6 +73,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           { href: "/my-time", label: "My time", icon: "clock" },
           { href: "/my-leave", label: "My leave", icon: "sun" },
           { href: "/my-pay", label: "My pay", icon: "wallet" },
+          { href: "/my-benefits", label: "My benefits", icon: "heart" },
           { href: "/my-documents", label: "My documents", icon: "file" },
           { href: "/my-reviews", label: "My reviews", icon: "target", count: myReviewsWaiting },
           ...myCasesItem,
@@ -86,6 +90,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           { href: "/my-time", label: "My time", icon: "clock" },
           { href: "/my-leave", label: "My leave", icon: "sun" },
           { href: "/my-pay", label: "My pay", icon: "wallet" },
+          { href: "/my-benefits", label: "My benefits", icon: "heart" },
           { href: "/my-documents", label: "My documents", icon: "file" },
           { href: "/my-reviews", label: "My reviews", icon: "target", count: myReviewsWaiting },
           ...myCasesItem,
