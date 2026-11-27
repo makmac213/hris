@@ -202,7 +202,8 @@ export function positions(db: Database, e: Employee) {
 }
 
 /** The certificate's text. States positions and dates, the pay only when asked, never the reason for leaving. */
-export function coeText(db: Database, r: CoeRequest, number: string, issuedOn: string, issuer: Employee, companyName = "Halden Technologies, Inc."): string {
+export function coeText(db: Database, r: CoeRequest, number: string, issuedOn: string, issuer: Employee): string {
+  const companyName = db.organization?.legal_name ?? db.organization?.name ?? "the company";
   const e = db.employees.find((x) => x.id === r.employee_id)!;
   const ps = positions(db, e);
   const current = !e.end_date || e.end_date >= issuedOn;

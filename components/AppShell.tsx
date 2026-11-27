@@ -12,6 +12,8 @@ import { performanceAlerts } from "@/lib/performance";
 import { recruitmentAlerts } from "@/lib/recruitment";
 import { benefitAlerts, claimsToDecide } from "@/lib/benefits";
 import { offboardingAlerts } from "@/lib/offboarding";
+import { unreadFor } from "@/lib/announcements";
+import { accountBanner } from "@/lib/saas";
 import { availableReports, viewerFor } from "@/lib/reports";
 import { Avatar, Icon } from "@/components/ui";
 import type { IconName } from "@/components/ui/Icon";
@@ -49,6 +51,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   const leavingTeam = !canManage && db.offboarding_cases.some((k) => !k.closed_at && db.employees.find((e) => e.id === k.employee_id)?.manager_id === me.id);
   const offboardingWaiting = canManage || leavingTeam ? offboardingAlerts(db, me, today()).length : 0;
   const myEmploymentItem: NavItem = { href: "/my-employment", label: "My employment", icon: "idcard" };
+  const nowIso = `${today()}${new Date().toISOString().slice(10)}`;
+  const announcementsItem: NavItem = { href: "/announcements", label: "Announcements", icon: "megaphone", count: unreadFor(db, me, nowIso) };
+  const banner = me.role === "admin" ? accountBanner(db.organization, db.invoices, today()) : null;
 
   const groups: { title: string; items: NavItem[] }[] = canManage
     ? [
@@ -63,6 +68,10 @@ export function AppShell({ children }: { children: ReactNode }) {
           { href: "/recruitment", label: "Recruitment", icon: "briefcase", count: hiringAlerts },
           { href: "/offboarding", label: "Offboarding", icon: "door", count: offboardingWaiting },
           reportsItem,
+        ] },
+        { title: "Company", items: [
+          announcementsItem,
+          ...(me.role === "admin" ? [{ href: "/settings", label: "Company settings", icon: "settings" as IconName }] : []),
         ] },
         { title: "Time and pay", items: [
           { href: "/schedule", label: "Schedule", icon: "shift", count: openGaps },
@@ -108,6 +117,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           myEmploymentItem,
         ] },
         { title: "Company", items: [
+          announcementsItem,
           { href: "/employees", label: "Employees", icon: "users" },
           { href: "/org-chart", label: "Org chart", icon: "org" },
           jobsItem,
@@ -178,7 +188,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       </aside>
       {open && <div className="sidebar-scrim" onClick={() => setOpen(false)} />}
-      <main id="main" className="main">{children}</main>
+      <main id="main" className="main">{banner && <div className={`acct-banner acct-banner-${banner.severity}`} role="status"><span>{banner.text}</span>{me.role === "admin" && <Link href="/settings" className="link">Billing</Link>}</div>}{children}</main>
     </div>
   );
 }

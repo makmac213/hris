@@ -6,6 +6,7 @@ import { authenticate } from "./auth";
 import { ApiError } from "./errors";
 import { match } from "./routes";
 import { openApiSpec } from "./openapi";
+import { assertWritable } from "./services/saas";
 
 const json = (status: number, body: unknown, requestId: string, extra: Record<string, string> = {}) =>
   new Response(status === 204 ? null : JSON.stringify(body), {
@@ -26,9 +27,6 @@ export async function handle(req: Request, now: () => string = () => new Date().
     if ("allowed" in m) return json(405, { error: { code: "method_not_allowed", message: `Use ${m.allowed.join(" or ")}.` } }, requestId, { allow: m.allowed.join(", ") });
 
     const at = now();
-    const auth = await authenticate(req.headers.get("authorization"), at);
-    const ctx = { ...auth, now: at, requestId };
-
     let body: unknown = undefined;
     if (req.method !== "GET") {
       const text = await req.text();
@@ -37,6 +35,11 @@ export async function handle(req: Request, now: () => string = () => new Date().
         try { body = JSON.parse(text); } catch { throw new ApiError("validation_failed", "The body isn't valid JSON."); }
       }
     }
+    if (m.route.open) return json(m.route.created ? 201 : 200, await m.route.open(body, at), requestId);
+
+    const auth = await authenticate(req.headers.get("authorization"), at);
+    const ctx = { ...auth, now: at, requestId };
+    if (req.method !== "GET" && !m.route.whileReadOnly) await assertWritable(ctx);
 
     // Idempotent retries: same key and caller, same answer, work done once.
     const idemKey = req.method === "POST" ? req.headers.get("idempotency-key") : null;

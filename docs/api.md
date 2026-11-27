@@ -68,6 +68,7 @@ These are the same rules as the web app:
   - `not_found` (404)
   - `validation_failed` (422)
   - `conflict` (409), used for things like a decided request, or a date in a finalized payroll period
+  - `payment_required` (402): the account is read-only until an invoice is paid or a plan is chosen. Recording time and billing still work. See [saas.md](saas.md#plans-and-billing).
   - `rate_limited` (429)
   - `internal` (500)
 - **Idempotency:** `POST` requests accept an `Idempotency-Key` header. A retry with the same key returns the first response instead of doing the work twice. This matters for time devices on poor connections. Keys are kept for 24 hours.
@@ -129,6 +130,11 @@ These are the same rules as the web app:
 | `POST /offboarding/{id}/final-pay`, `…/form-2316`, `…/exit-interview` | Final pay released (due 30 days after the last day), 2316 given, exit interview | Admin, HR |
 | `GET`, `POST /assets`, `PATCH /assets/{id}` | The asset register; moving an asset records the return | Admin, HR; people read what they hold |
 | `GET`, `POST /coe-requests`, `POST /coe-requests/{id}/issue` | Certificates of employment, due 3 days after the request | The person asks; admin, HR record and issue |
+| `POST /signup`, `POST /auth/discover` | Start a company on a trial; how an email signs in. No token. See [saas.md](saas.md#api). | Anyone |
+| `GET`, `PATCH /organization` | The company's profile and account state | Read: everyone in it. Write: admin |
+| `GET`, `PUT /organization/sso`, `POST /organization/sso/domains`, `…/domains/{domain}/verify` | Single sign-on and domains | Admin |
+| `GET /billing`, `PUT /billing/plan`, `GET /billing/invoices` | Plan, this month so far, invoices | Admin |
+| `GET`, `POST /announcements`, `PATCH /announcements/{id}`, `POST …/read`, `…/acknowledge`, `GET …/receipts` | Announcements and who read them | Everyone reads theirs; admin, HR post and see receipts |
 | `GET`, `POST /openings`, `GET`, `PATCH /openings/{id}`, `POST /openings/{id}/approve` | Openings. See [recruitment.md](recruitment.md#api). | Read: anyone sees open roles without pay; admin, HR and the hiring manager see theirs. Write: admin, HR; managers request |
 | `GET`, `POST /applications`, `GET /applications/{id}`, `POST /applications/{id}/stage`, `…/interviews` | Applicants, stages and interviews | Admin, HR, the hiring manager; interviewers read theirs |
 | `POST /interviews/{id}/feedback` | Rating, recommendation and notes | The interviewer |

@@ -6,9 +6,9 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { DEFAULT_SETTINGS } from "@/lib/payroll";
 import { DEFAULT_APPROVAL_SETTINGS } from "@/lib/approvals";
-import type { ApprovalSettings, Database, PayrollSettings, ScheduleSettings } from "@/lib/types";
+import type { ApprovalSettings, Database, Organization, PayrollSettings, ScheduleSettings, SsoDomain } from "@/lib/types";
 import { DEFAULT_SCHEDULE_SETTINGS } from "@/lib/schedule";
-import type { ApiKey, Repository, Row, SettingsKey, StoredResponse, Table } from "./types";
+import type { ApiKey, Repository, Row, SettingsKey, StoredResponse, SystemRepository, Table } from "./types";
 import { DEFAULT_LOAN_SETTINGS } from "@/lib/loans";
 
 /** Defaults for each settings object, used until an organization saves its own row. */
@@ -19,7 +19,7 @@ const SQL_NAME: Partial<Record<Table, string>> = { correction_requests: "time_co
 const sqlName = (t: Table) => SQL_NAME[t] ?? t;
 
 /** Tables with an organization_id column; the rest hang off an employee (or another org-scoped row). */
-const ORG_TABLES: Table[] = ["resignations", "offboarding_cases", "clearance_items", "assets", "coe_requests", "hmo_plans", "hmo_enrollments", "dependents", "claim_types", "claims", "job_openings", "candidates", "applications", "interviews", "loans", "document_types", "offense_types", "disciplinary_cases", "competencies", "review_cycles", "goals", "performance_reviews", "departments", "locations", "clients", "employees", "shift_codes", "time_records", "holidays", "payroll_periods", "payslips", "pay_item_types", "audit_log", "leave_types", "shift_assignments", "notifications"];
+const ORG_TABLES: Table[] = ["sso_domains", "invoices", "announcements", "announcement_receipts", "resignations", "offboarding_cases", "clearance_items", "assets", "coe_requests", "hmo_plans", "hmo_enrollments", "dependents", "claim_types", "claims", "job_openings", "candidates", "applications", "interviews", "loans", "document_types", "offense_types", "disciplinary_cases", "competencies", "review_cycles", "goals", "performance_reviews", "departments", "locations", "clients", "employees", "shift_codes", "time_records", "holidays", "payroll_periods", "payslips", "pay_item_types", "audit_log", "leave_types", "shift_assignments", "notifications"];
 const EMPLOYEE_TABLES: Table[] = [
   "employment_events", "employee_documents", "onboarding_cases", "compensation", "overtime_requests", "correction_requests",
   "employee_payroll_settings", "pay_items", "leave_requests", "leave_adjustments", "payroll_openings", "loan_payments",
@@ -43,7 +43,7 @@ export function userClient(accessToken: string): SupabaseClient {
   });
 }
 
-export class SupabaseRepository implements Repository {
+export class SupabaseRepository implements Repository, SystemRepository {
   readonly kind = "supabase" as const;
   constructor(private sb: SupabaseClient, private scopeInCode: boolean) {}
 
@@ -66,6 +66,9 @@ export class SupabaseRepository implements Repository {
       const cases = new Set(db.onboarding_cases.map((c) => c.id));
       db.onboarding_tasks = db.onboarding_tasks.filter((t) => cases.has(t.case_id));
     }
+    const { data: org, error: orgError } = await this.sb.from("organizations").select("*").eq("id", orgId).single();
+    if (orgError) throw new Error(`organizations: ${orgError.message}`);
+    db.organization = org as Organization;
     const { data: settings } = await this.sb.from("payroll_settings").select("*").eq("organization_id", orgId).maybeSingle();
     db.payroll_settings = { ...DEFAULT_SETTINGS, ...(settings ?? {}) } as PayrollSettings;
     const { data: sched } = await this.sb.from("schedule_settings").select("horizon_days, short_notice_hours").eq("organization_id", orgId).maybeSingle();
@@ -139,6 +142,42 @@ export class SupabaseRepository implements Repository {
   async findEmployeeByUser(userId: string) {
     const { data } = await this.sb.from("employees").select("id, organization_id").eq("user_id", userId).maybeSingle();
     return data ? { employeeId: data.id as string, orgId: data.organization_id as string } : null;
+  }
+
+  async updateOrganization(orgId: string, patch: Partial<Organization>) {
+    const { data, error } = await this.sb.from("organizations").update(patch as never).eq("id", orgId).select("*").single();
+    if (error) throw new Error(`organizations: ${error.message}`);
+    return data as Organization;
+  }
+
+  async workEmailTaken(email: string) {
+    const { count } = await this.sb.from("employees").select("id", { count: "exact", head: true }).ilike("work_email", email);
+    return (count ?? 0) > 0;
+  }
+
+  async findDomain(domain: string) {
+    const { data: hit } = await this.sb.from("sso_domains").select("organization_id").eq("domain", domain).maybeSingle();
+    if (!hit) return null;
+    const [{ data: org }, { data: domains }] = await Promise.all([
+      this.sb.from("organizations").select("*").eq("id", hit.organization_id).single(),
+      this.sb.from("sso_domains").select("*").eq("organization_id", hit.organization_id),
+    ]);
+    return org ? { org: org as Organization, domains: (domains ?? []) as SsoDomain[] } : null;
+  }
+
+  /** The company, its head office, first department and admin; then the defaults copied from the template company (migration 0018). */
+  async createTenant(db: Database) {
+    const { organization: org, locations: [loc], departments: [dep], employees: [admin], employment_events: [ev] } = db;
+    const { error } = await this.sb.from("organizations").insert(org as never);
+    if (error) throw new Error(`organizations: ${error.message}`);
+    await this.insert("locations", loc);
+    await this.insert("departments", { ...dep, head_id: null });
+    await this.insert("employees", { ...admin, shift_code_id: null });
+    await this.update("departments", "id", dep.id, { head_id: admin.id });
+    await this.insert("employment_events", ev);
+    const { error: rpc } = await this.sb.rpc("copy_tenant_defaults", { new_org: org.id });
+    if (rpc) throw new Error(`copy_tenant_defaults: ${rpc.message}`);
+    return { orgId: org.id, adminId: admin.id };
   }
 
   async findApiKey(hash: string) {

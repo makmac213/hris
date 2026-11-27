@@ -39,6 +39,8 @@ import { OffboardingView } from "@/features/offboarding/OffboardingView";
 import { OffboardingCaseView } from "@/features/offboarding/OffboardingCaseView";
 import { AssetsView } from "@/features/offboarding/AssetsView";
 import { MyEmploymentView } from "@/features/offboarding/MyEmploymentView";
+import { AnnouncementsView } from "@/features/announcements/AnnouncementsView";
+import { CompanySettingsView } from "@/features/company/CompanySettingsView";
 import { usePathname } from "./shims/navigation";
 
 function Routes() {
@@ -82,6 +84,8 @@ function Routes() {
   else if (parts[0] === "offboarding") view = <OffboardingView />;
   else if (parts[0] === "assets") view = <AssetsView />;
   else if (parts[0] === "my-employment") view = <MyEmploymentView />;
+  else if (parts[0] === "announcements") view = <AnnouncementsView />;
+  else if (parts[0] === "settings") view = <CompanySettingsView />;
   else view = <DirectoryView />;
   return <AppShell>{view}</AppShell>;
 }

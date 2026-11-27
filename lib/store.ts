@@ -32,8 +32,10 @@ import {
   buildResignation, coeNumber, coeText, openCase, readyToClose, validateAccept, validateAsset, validateCoe, validateFinalPay, validateResignation, validateTick, validate2316,
   validateWithdraw, type AcceptInput, type AssetInput, type ResignationInput,
 } from "./offboarding";
+import { planChange, validateDomain, validatePlanChange, validateSso, type SsoInput } from "./saas";
+import { buildAnnouncement, validateAnnouncement, type AnnouncementInput } from "./announcements";
 import { buildDocument, probationPatch, returnedNotice, reviewed, validateDocument, validateReview, validateType, type NewDocumentInput, type ReviewInput } from "./documents";
-import type { ClaimType, HmoPlan, Competency, Goal, PerformanceReview, ReviewCycle, ReviewKind, DisciplinaryCase, OffenseType, DocumentType, Loan, LoanPayment, LoanSettings, ApprovalSettings, Client, Department, Location, ScheduleSettings, LeaveAdjustment, LeaveRequest, LeaveType, SeparationReason, AppRole, Compensation, CorrectionKind, CorrectionRequest, Database, Employee, EmployeePayrollSettings, OnboardingCase, OnboardingTask, OvertimeRequest, PayItem, PayItemType, PayrollSettings, ShiftCode, TimeRecord } from "./types";
+import type { Organization, PlanId, ClaimType, HmoPlan, Competency, Goal, PerformanceReview, ReviewCycle, ReviewKind, DisciplinaryCase, OffenseType, DocumentType, Loan, LoanPayment, LoanSettings, ApprovalSettings, Client, Department, Location, ScheduleSettings, LeaveAdjustment, LeaveRequest, LeaveType, SeparationReason, AppRole, Compensation, CorrectionKind, CorrectionRequest, Database, Employee, EmployeePayrollSettings, OnboardingCase, OnboardingTask, OvertimeRequest, PayItem, PayItemType, PayrollSettings, ShiftCode, TimeRecord } from "./types";
 import { type AssignmentInput, assignmentId, checkAssignments, leaveNotifications, lockReason, scheduleFor, toAssignments, workDateFor as workDateForDb } from "./schedule";
 import { buildOnboardingTasks, ORG_ID, seed, TEMPLATE_ID, TODAY } from "./mock-data";
 import { probationEndFor } from "./employment";
@@ -1189,4 +1191,77 @@ export function issueCoe(actorId: string, id: string): Record<string, string> {
   const number = coeNumber(db, TODAY.slice(0, 4));
   commit({ ...db, coe_requests: db.coe_requests.map((x) => (x.id === id ? { ...x, issued_at: caseNow(), issued_by: actorId, number, text: coeText(db, r, number, TODAY, actor) } : x)) });
   return {};
+}
+
+// ---- The company account and announcements (docs/saas.md) -------------------------------------
+
+export function updateCompany(actorId: string, patch: Partial<Pick<Organization, "name" | "legal_name" | "tin" | "billing_email">>): Record<string, string> {
+  if (actorById(actorId).role !== "admin") return { body: "Only admin changes the company profile." };
+  const e: Record<string, string> = {};
+  if (patch.name !== undefined && patch.name.trim().length < 2) e.name = "The company's name.";
+  if (patch.tin && !/^\d{3}-\d{3}-\d{3}-\d{3,5}$/.test(patch.tin)) e.tin = "Like 009-321-457-000.";
+  if (patch.billing_email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(patch.billing_email)) e.billing_email = "An email address.";
+  if (failed(e)) return e;
+  commit({ ...db, organization: { ...db.organization, ...patch, legal_name: patch.legal_name?.trim() || db.organization.legal_name, tin: patch.tin?.trim() || null, billing_email: patch.billing_email?.trim() || null } });
+  return {};
+}
+
+export function addSsoDomain(actorId: string, domain: string): Record<string, string> {
+  if (actorById(actorId).role !== "admin") return { body: "Only admin sets up sign-in." };
+  const d = domain.trim().toLowerCase().replace(/^@/, "");
+  const errors = validateDomain(db.sso_domains, ORG_ID, d);
+  if (failed(errors)) return errors;
+  commit({ ...db, sso_domains: [...db.sso_domains, { id: uid("ssod"), organization_id: ORG_ID, domain: d, token: Math.random().toString(16).slice(2, 14), verified_at: null, added_by: actorId, added_at: caseNow() }] });
+  return {};
+}
+
+/** The prototype can't look up DNS, so checking marks the domain verified. The API checks the TXT record. */
+export function verifySsoDomain(id: string) {
+  commit({ ...db, sso_domains: db.sso_domains.map((d) => (d.id === id ? { ...d, verified_at: caseNow() } : d)) });
+}
+
+export function removeSsoDomain(id: string): Record<string, string> {
+  const d = db.sso_domains.find((x) => x.id === id)!;
+  if (d.verified_at && db.organization.sso_provider !== "password" && db.sso_domains.filter((x) => x.verified_at).length === 1) return { body: "Switch sign-in back to email and password before removing the last verified domain." };
+  commit({ ...db, sso_domains: db.sso_domains.filter((x) => x.id !== id) });
+  return {};
+}
+
+export function saveSso(actorId: string, input: SsoInput): Record<string, string> {
+  const errors = validateSso(db.organization, db.sso_domains, actorById(actorId), input);
+  if (failed(errors)) return errors;
+  commit({ ...db, organization: { ...db.organization, sso_provider: input.provider, saml_metadata_url: input.provider === "saml" ? input.saml_metadata_url!.trim() : null, sso_required: !!input.required } });
+  return {};
+}
+
+export function choosePlan(actorId: string, plan: PlanId): Record<string, string> {
+  if (actorById(actorId).role !== "admin") return { body: "Only admin changes the plan." };
+  const errors = validatePlanChange(db.organization, plan, TODAY);
+  if (failed(errors)) return errors;
+  commit({ ...db, organization: { ...db.organization, ...planChange(db.organization, plan, TODAY) } });
+  return {};
+}
+
+export function saveAnnouncement(actorId: string, input: AnnouncementInput & { id?: string }): Record<string, string> {
+  const now = caseNow();
+  const errors = validateAnnouncement(db, actorById(actorId), input, now);
+  if (failed(errors)) return errors;
+  const old = input.id ? db.announcements.find((a) => a.id === input.id) : undefined;
+  const row = old ? { ...buildAnnouncement(input, old.id, ORG_ID, old.created_by, now), created_at: old.created_at, publish_at: input.publish_at || (old.draft && !input.draft ? now : old.publish_at) } : buildAnnouncement(input, uid("ann"), ORG_ID, actorId, now);
+  commit({ ...db, announcements: old ? db.announcements.map((a) => (a.id === old.id ? row : a)) : [...db.announcements, row] });
+  return {};
+}
+
+/** Opening the feed marks what's in it read. */
+export function markAnnouncementsRead(employeeId: string, ids: string[]) {
+  const fresh = ids.filter((id) => !db.announcement_receipts.some((r) => r.announcement_id === id && r.employee_id === employeeId));
+  if (!fresh.length) return;
+  const now = caseNow();
+  commit({ ...db, announcement_receipts: [...db.announcement_receipts, ...fresh.map((id) => ({ id: uid("ar"), organization_id: ORG_ID, announcement_id: id, employee_id: employeeId, read_at: now, acknowledged_at: null }))] });
+}
+
+export function acknowledgeAnnouncement(employeeId: string, id: string) {
+  const now = caseNow();
+  const r = db.announcement_receipts.find((x) => x.announcement_id === id && x.employee_id === employeeId);
+  commit({ ...db, announcement_receipts: r ? db.announcement_receipts.map((x) => (x.id === r.id ? { ...x, acknowledged_at: now } : x)) : [...db.announcement_receipts, { id: uid("ar"), organization_id: ORG_ID, announcement_id: id, employee_id: employeeId, read_at: now, acknowledged_at: now }] });
 }

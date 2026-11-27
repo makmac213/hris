@@ -1106,3 +1106,26 @@ button.sc-gap:hover { background: var(--danger-bg); box-shadow: inset 0 0 0 1px 
   .clear-task .task-due { text-align: right; }
   .clear-note { margin: 0 0 var(--s1) 40px; }
 }
+
+/* Announcements and company settings (docs/saas.md) */
+.ann { display: flex; flex-direction: column; gap: var(--s2); }
+.ann-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s3); }
+.ann-head h2 { margin: 0; }
+.ann-tags { display: flex; gap: var(--s2); flex-shrink: 0; }
+.ann-body { margin: var(--s1) 0 0; line-height: 1.6; }
+.ann-ack { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); flex-wrap: wrap; padding: var(--s3) var(--s4); margin-top: var(--s2); border-radius: var(--r); background: var(--bg-sunken); }
+.chip-field { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: var(--s2); }
+.chip-field legend { margin-bottom: var(--s2); color: var(--ink-2); }
+.scroll-list { max-height: 50vh; overflow-y: auto; }
+.inline-form { display: flex; align-items: flex-end; gap: var(--s2); margin-top: var(--s4); flex-wrap: wrap; }
+.inline-form > :first-child { flex: 1 1 240px; }
+.txt-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; padding: 1px 6px; border-radius: 4px; background: var(--bg-sunken); overflow-wrap: anywhere; }
+.plans { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--s4); }
+.plan { display: flex; flex-direction: column; gap: var(--s2); align-items: flex-start; }
+.plan-on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.plan-price { font-size: 22px; font-weight: 600; }
+.acct-banner { display: flex; align-items: center; gap: var(--s3); padding: var(--s3) var(--s6); font-size: 14px; }
+.acct-banner-info { background: var(--accent-weak); color: var(--accent-text); }
+.acct-banner-warn { background: var(--warn-bg); color: var(--warn-ink); }
+.acct-banner-danger { background: var(--danger-bg); color: var(--danger); }
+@media (max-width: 640px) { .acct-banner { padding: var(--s3) var(--s4); } }

@@ -9,6 +9,7 @@ import { localToIso } from "@/lib/time";
 import { STATUTORY_LEAVES, grantedDays, leaveBalance, leaveTypesFor, validateLeave } from "@/lib/leave";
 import { creditedYears, legalStatus, probationEndFor } from "@/lib/employment";
 import { finalPay, retirementPay, separationPay } from "@/lib/finalpay";
+import { seed } from "@/lib/mock-data";
 import { annualTax } from "@/lib/yearend";
 import type { Compensation, Database, Employee, Holiday, OvertimeRequest, PayItem, PayItemType, PayrollPeriod, PayrollSettings, ShiftCode, TimeRecord, LeaveType, LeaveRequest, PayrollOpening, ShiftAssignment } from "@/lib/types";
 
@@ -56,7 +57,7 @@ function payItem(over: Partial<PayItem>): PayItem {
 }
 function db(o: { employee?: Partial<Employee>; comp?: Partial<Compensation>; records?: TimeRecord[]; ot?: OvertimeRequest[]; holidays?: Holiday[]; settings?: Partial<PayrollSettings>; items?: PayItem[]; overrides?: Database["employee_payroll_settings"]; shifts?: ShiftCode[]; types?: PayItemType[]; leaveTypes?: LeaveType[]; leave?: LeaveRequest[]; openings?: PayrollOpening[]; assignments?: ShiftAssignment[] } = {}): Database {
   return {
-    departments: [], locations: [], employees: [emp(o.employee)], employment_events: [], employee_documents: [], document_types: [], offense_types: [], disciplinary_cases: [], competencies: [], review_cycles: [], goals: [], performance_reviews: [], job_openings: [], candidates: [], applications: [], interviews: [], hmo_plans: [], hmo_enrollments: [], dependents: [], claim_types: [], claims: [], resignations: [], offboarding_cases: [], clearance_items: [], assets: [], coe_requests: [], onboarding_template_tasks: [], onboarding_cases: [], onboarding_tasks: [],
+    departments: [], locations: [], employees: [emp(o.employee)], employment_events: [], employee_documents: [], document_types: [], offense_types: [], disciplinary_cases: [], competencies: [], review_cycles: [], goals: [], performance_reviews: [], job_openings: [], candidates: [], applications: [], interviews: [], hmo_plans: [], hmo_enrollments: [], dependents: [], claim_types: [], claims: [], resignations: [], offboarding_cases: [], clearance_items: [], assets: [], coe_requests: [], organization: seed.organization, sso_domains: [], invoices: [], announcements: [], announcement_receipts: [], onboarding_template_tasks: [], onboarding_cases: [], onboarding_tasks: [],
     shift_codes: o.shifts ?? [DAY, NIGHT], time_records: o.records ?? [], compensation: [comp(o.comp)], holidays: o.holidays ?? [], overtime_requests: o.ot ?? [], correction_requests: [], payroll_periods: [], payslips: [],
     payroll_settings: { ...DEFAULT_SETTINGS, sss_basis: "monthly_rate", ...o.settings }, employee_payroll_settings: o.overrides ?? [], pay_items: o.items ?? [], pay_item_types: o.types ?? [],
     leave_types: o.leaveTypes ?? [], leave_requests: o.leave ?? [], leave_adjustments: [], payroll_openings: o.openings ?? [],

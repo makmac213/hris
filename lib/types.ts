@@ -901,7 +901,87 @@ export interface CoeRequest {
   text: string | null; // the certificate as issued
 }
 
+// ---- SaaS: the company account, sign-in, billing, announcements (docs/saas.md) ----
+
+export type PlanId = "standard" | "plus";
+export type AccountStatus = "trial" | "active" | "cancelled"; // past due and read-only are worked out from invoices
+export type SsoProvider = "password" | "google" | "microsoft" | "saml";
+
+export interface Organization {
+  id: string;
+  name: string;
+  legal_name: string | null; // the registered name, on certificates
+  tin: string | null;
+  billing_email: string | null;
+  plan: PlanId;
+  next_plan: PlanId | null; // takes effect from the next invoice
+  status: AccountStatus;
+  trial_ends_on: string;
+  cancelled_on: string | null;
+  sso_provider: SsoProvider;
+  saml_metadata_url: string | null;
+  sso_required: boolean;
+  created_at: string;
+}
+
+export interface SsoDomain {
+  id: string;
+  organization_id: string;
+  domain: string; // lowercase, unique across companies
+  token: string; // the TXT record's value: halden-verify=<token>
+  verified_at: string | null;
+  added_by: string;
+  added_at: string;
+}
+
+export interface Invoice {
+  id: string;
+  organization_id: string;
+  number: string;
+  month: string; // YYYY-MM billed
+  plan: PlanId;
+  seats: number;
+  unit_price: number;
+  subtotal: number; // seats × price, or the plan's minimum
+  vat: number;
+  total: number;
+  issued_on: string;
+  due_on: string;
+  paid_on: string | null;
+}
+
+export interface AnnouncementAudience { location_ids: string[]; department_ids: string[]; client_ids: string[] } // all empty: everyone
+export interface Announcement {
+  id: string;
+  organization_id: string;
+  title: string;
+  body: string;
+  audience: AnnouncementAudience;
+  pinned: boolean;
+  requires_ack: boolean;
+  publish_at: string; // instant; in the future while scheduled
+  expires_on: string | null;
+  draft: boolean;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AnnouncementReceipt {
+  id: string;
+  organization_id: string;
+  announcement_id: string;
+  employee_id: string;
+  read_at: string;
+  acknowledged_at: string | null;
+}
+
 export interface Database {
+  organization: Organization;
+  sso_domains: SsoDomain[];
+  invoices: Invoice[];
+  announcements: Announcement[];
+  announcement_receipts: AnnouncementReceipt[];
   departments: Department[];
   locations: Location[];
   employees: Employee[];

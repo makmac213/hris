@@ -16,6 +16,7 @@ import * as perf from "./services/performance";
 import * as rec from "./services/recruitment";
 import * as ben from "./services/benefits";
 import * as off from "./services/offboarding";
+import * as saas from "./services/saas";
 
 type Params = Record<string, string>;
 export interface Route {
@@ -27,6 +28,10 @@ export interface Route {
   query?: ZodTypeAny;
   body?: ZodTypeAny;
   created?: boolean; // 201 on success
+  /** Runs without a token (sign-up, sign-in discovery). `run` isn't used. */
+  open?: (body: unknown, now: string) => Promise<unknown>;
+  /** Still allowed while the account is read-only (recording time, billing). */
+  whileReadOnly?: boolean;
   run: (ctx: Ctx, p: Params, query: Record<string, string>, body: unknown) => Promise<unknown>;
 }
 
@@ -120,6 +125,23 @@ export const ROUTES: Route[] = [
   { method: "GET", path: "/coe-requests", tag: "Offboarding", summary: "Certificate of employment requests, each with its due date (3 days, LA 06-20). Filters: employee_id, status", who: "The person, admin, HR", query: off.CoeQuery, run: (c, _p, q) => off.listCoe(c, q) },
   { method: "POST", path: "/coe-requests", tag: "Offboarding", summary: "Ask for a certificate: the purpose and whether to state pay. HR records requests for former employees with employee_id", who: "Anyone, for themselves; admin, HR for anyone", body: off.CoeBody, created: true, run: (c, _p, _q, b) => off.requestCoe(c, b) },
   { method: "POST", path: "/coe-requests/{id}/issue", tag: "Offboarding", summary: "Issue the certificate: numbered, positions and dates, pay only if asked, never the reason for leaving", who: "Admin, HR", run: (c, p) => off.issueCoe(c, p.id) },
+  { method: "POST", path: "/signup", tag: "Account", summary: "Start a company on a 30-day Plus trial, with its first admin and the Philippine defaults. No token", who: "Anyone", body: saas.SignupBody, created: true, open: (b, now) => saas.signup(b, now), run: async () => null },
+  { method: "POST", path: "/auth/discover", tag: "Account", summary: "How an email signs in: single sign-on with a provider, or a password. Never says whether the email exists. No token", who: "Anyone", body: saas.DiscoverBody, open: (b) => saas.discoverSignIn(b), run: async () => null },
+  { method: "GET", path: "/organization", tag: "Account", summary: "The company: name, plan, account state, and for admin and HR the banner to show", who: "Everyone in it", run: (c) => saas.getOrganization(c) },
+  { method: "PATCH", path: "/organization", tag: "Account", summary: "Change the company's name, registered name, TIN or billing email", who: "Admin", body: saas.OrganizationBody, run: (c, _p, _q, b) => saas.updateOrganization(c, b) },
+  { method: "GET", path: "/organization/sso", tag: "Account", summary: "Sign-in settings and domains, with each domain's TXT record", who: "Admin", run: (c) => saas.getSso(c) },
+  { method: "PUT", path: "/organization/sso", tag: "Account", summary: "Choose the provider; require single sign-on (Plus, and only from an email on a verified domain)", who: "Admin", body: saas.SsoBody, run: (c, _p, _q, b) => saas.putSso(c, b) },
+  { method: "POST", path: "/organization/sso/domains", tag: "Account", summary: "Claim an email domain. Returns the TXT record to add", who: "Admin", body: saas.DomainBody, created: true, run: (c, _p, _q, b) => saas.addDomain(c, b) },
+  { method: "POST", path: "/organization/sso/domains/{domain}/verify", tag: "Account", summary: "Check the domain's TXT record and verify it", who: "Admin", run: (c, p) => saas.verifyDomain(c, p.domain) },
+  { method: "GET", path: "/billing", tag: "Account", summary: "Plan, account state, this month so far and invoices", who: "Admin", whileReadOnly: true, run: (c) => saas.getBilling(c) },
+  { method: "PUT", path: "/billing/plan", tag: "Account", summary: "Choose a plan: at once in the trial, otherwise from the next invoice", who: "Admin", body: saas.PlanBody, whileReadOnly: true, run: (c, _p, _q, b) => saas.putPlan(c, b) },
+  { method: "GET", path: "/billing/invoices", tag: "Account", summary: "Invoices, newest first", who: "Admin", whileReadOnly: true, run: (c) => saas.listInvoices(c) },
+  { method: "GET", path: "/announcements", tag: "Announcements", summary: "Your announcements, pinned first, with when you read and acknowledged each. all=true: every one with read counts (admin, HR)", who: "Everyone", query: saas.AnnouncementsQuery, run: (c, _p, q) => saas.listAnnouncements(c, q) },
+  { method: "POST", path: "/announcements", tag: "Announcements", summary: "Post or schedule an announcement for everyone or chosen branches, departments and clients", who: "Admin, HR", body: saas.AnnouncementBody, created: true, run: (c, _p, _q, b) => saas.createAnnouncement(c, b) },
+  { method: "PATCH", path: "/announcements/{id}", tag: "Announcements", summary: "Change, pin, expire or publish a draft", who: "Admin, HR", body: saas.AnnouncementBody.partial(), run: (c, p, _q, b) => saas.updateAnnouncement(c, p.id, b) },
+  { method: "POST", path: "/announcements/{id}/read", tag: "Announcements", summary: "Mark it read", who: "Its audience", whileReadOnly: true, run: (c, p) => saas.markRead(c, p.id) },
+  { method: "POST", path: "/announcements/{id}/acknowledge", tag: "Announcements", summary: "Acknowledge it, when it asks", who: "Its audience", whileReadOnly: true, run: (c, p) => saas.acknowledge(c, p.id) },
+  { method: "GET", path: "/announcements/{id}/receipts", tag: "Announcements", summary: "How many of its audience read and acknowledged it, and who hasn't", who: "Admin, HR", run: (c, p) => saas.receipts(c, p.id) },
   { method: "GET", path: "/openings", tag: "Recruitment", summary: "Openings. Everyone sees open roles without pay; admin, HR and the hiring manager see theirs in full, with counts by stage", who: "Anyone", query: rec.OpeningsQuery, run: (c, _p, q) => rec.listOpenings(c, q) },
   { method: "POST", path: "/openings", tag: "Recruitment", summary: "Create an opening (admin, HR: open) or request one for your own team (managers). Refuses age limits (RA 10911) and pay below minimum wage", who: "Admin, HR; managers request", body: rec.OpeningBody, created: true, run: (c, _p, _q, b) => rec.createOpening(c, b) },
   { method: "GET", path: "/openings/{id}", tag: "Recruitment", summary: "One opening", who: "Anyone, for open roles", run: (c, p) => rec.getOpening(c, p.id) },
@@ -169,7 +191,7 @@ export const ROUTES: Route[] = [
   { method: "POST", path: "/notifications/read", tag: "Notifications", summary: "Mark notifications read (all, or the ids given)", who: "The person", body: sched.MarkRead, run: (c, _p, _q, b) => sched.markRead(c, b) },
   { method: "GET", path: "/shift-codes", tag: "Time", summary: "Active shift codes", who: "Anyone", run: (c) => pay.shiftCodes(c) },
   { method: "GET", path: "/time-records", tag: "Time", summary: "Time records", who: "Self, manager (team), admin, HR", query: time.ListTimeRecords, run: (c, _p, q) => time.listTimeRecords(c, q) },
-  { method: "POST", path: "/time-records", tag: "Time", summary: "Record a time in or out (server time; photo and GPS required)", who: "The person; devices with an API key (time:write)", body: time.CreateTimeRecord, created: true, run: (c, _p, _q, b) => time.createTimeRecord(c, b) },
+  { method: "POST", path: "/time-records", whileReadOnly: true, tag: "Time", summary: "Record a time in or out (server time; photo and GPS required)", who: "The person; devices with an API key (time:write)", body: time.CreateTimeRecord, created: true, run: (c, _p, _q, b) => time.createTimeRecord(c, b) },
   ...requestRoutes("overtime", "overtime-requests", req.FileOvertime, req.fileOvertime, "overtime"),
   ...requestRoutes("correction", "correction-requests", req.FileCorrection, req.fileCorrection, "time correction"),
   { method: "GET", path: "/leave-types", tag: "Leave", summary: "Leave policies, statutory and company", who: "Anyone", run: (c) => pay.leaveTypes(c) },

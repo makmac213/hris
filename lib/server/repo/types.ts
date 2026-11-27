@@ -1,7 +1,7 @@
 // Storage boundary. Services only talk to a Repository, so the same rules run on the in-memory store
 // (development, tests) and on Supabase (production).
 
-import type { ApprovalSettings, AuditEntry, Database, PayrollSettings, ScheduleSettings } from "@/lib/types";
+import type { ApprovalSettings, AuditEntry, Database, Organization, PayrollSettings, ScheduleSettings, SsoDomain } from "@/lib/types";
 
 /** Tables that hold rows. `payroll_settings`, `schedule_settings` and `approval_settings` are one object per organization, with their own methods. */
 export type Table = { [K in keyof Database]: Database[K] extends unknown[] ? K : never }[keyof Database];
@@ -54,4 +54,20 @@ export interface Repository {
 
   getIdempotent(scope: string, key: string): Promise<StoredResponse | null>;
   putIdempotent(scope: string, key: string, res: StoredResponse): Promise<void>;
+
+  /** The company's account row (name, plan, status, sign-in settings). */
+  updateOrganization(orgId: string, patch: Partial<Organization>): Promise<Organization>;
+}
+
+/** Lookups across every company, for signing in and signing up. Never handed to a request's services. */
+export interface SystemRepository {
+  findEmployeeByUser(userId: string): Promise<{ employeeId: string; orgId: string } | null>;
+  findApiKey(hash: string): Promise<ApiKey | null>;
+  touchApiKey(id: string, at: string): Promise<void>;
+  /** Whether any company has an employee with this work email (lowercase). */
+  workEmailTaken(email: string): Promise<boolean>;
+  /** The company that claimed a domain, if any, with its domains. */
+  findDomain(domain: string): Promise<{ org: Organization; domains: SsoDomain[] } | null>;
+  /** Creates a company from a new database (lib/tenants.ts). Returns its admin's employee id. */
+  createTenant(db: Database): Promise<{ orgId: string; adminId: string }>;
 }

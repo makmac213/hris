@@ -18,6 +18,7 @@
 | 10 | Recruitment: openings (requested by managers, approved by HR) with RA 10911 age checks and minimum-wage pay ranges; applicants by stage; interviews with feedback; offers inside the range; Hire creates the employee, their pay and onboarding; referrals and the job board; applicant data anonymized after 12 months (RA 10173) | [recruitment.md](recruitment.md) |
 | 11 | Benefits and claims: HMO plans with eligibility, enrollment and dependents (spouse, children, and parents or siblings for single employees, with age limits); extra dependents as a consented payroll deduction; expense claims with limits and receipts, decided by the usual approvers and paid untaxed with the next payroll; allowances shown with the rest | [benefits.md](benefits.md) |
 | 12 | Offboarding: resignations with 30 days' notice or an agreed waiver; a case per separation with clearance by area (team, IT, finance, admin, HR) and a return item per company asset; the final pay deadline (30 days) and the 2316, never held by clearance; the asset register; certificates of employment within 3 days, without the reason for leaving | [offboarding.md](offboarding.md) |
+| 13 | SaaS basics: companies as tenants with sign-up and the Philippine defaults; single sign-on with Google, Microsoft or SAML on verified domains, optionally required; per-employee plans with monthly invoices, 12% VAT and a read-only state when unpaid; announcements by branch, department or client, with read and acknowledgement tracking | [saas.md](saas.md) |
 
 ## Next
 
@@ -30,7 +31,7 @@ The remaining gaps, built in this order, one pull request each:
 5. Recruitment: openings, applicants and offers into onboarding (done, phase 10)
 6. Benefits and claims: HMO and dependents, reimbursements, allowances (done, phase 11)
 7. Offboarding: clearance, asset return and the certificate of employment (done, phase 12)
-8. SaaS basics: multi-company tenants, single sign-on, subscription billing and announcements
+8. SaaS basics: multi-company tenants, single sign-on, subscription billing and announcements (done, phase 13)
 
 - **REST API** (`/api/v1`): built against the in-memory store. Next, connect Supabase, then move the web screens onto the same services. See [api.md](api.md).
 

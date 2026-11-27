@@ -1,4 +1,5 @@
 import type {
+  Announcement,
   Asset,
   Loan,
   LoanPayment,
@@ -58,6 +59,7 @@ import { buildApplication, buildInterview, buildOpening, hiredApplication, moved
 import { buildCase, decidedCase, DEFAULT_OFFENSE_TYPES, explainedCase, explainedNotice, decisionNotice, hearingNotice, heardCase, issuedNte, nteNotice, preventiveCase, droppedCase } from "./discipline";
 import { issuePayslips } from "./payslips";
 import { buildCase as buildOffboardingCase, clearanceFor, coeText } from "./offboarding";
+import { buildInvoice } from "./saas";
 import { seedAuditLog } from "./audit";
 import { assignmentId, DEFAULT_SCHEDULE_SETTINGS, leaveNotifications } from "./schedule";
 
@@ -704,6 +706,14 @@ for (const e of employees.filter((x) => x.department_id === "dep-ops" && x.clien
 }
 
 export const seed: Database = {
+  organization: {
+    id: ORG_ID, name: "Halden", legal_name: "Halden Technologies, Inc.", tin: "009-321-457-000", billing_email: "finance@halden.co", plan: "plus", next_plan: null,
+    status: "active", trial_ends_on: "2025-02-04", cancelled_on: null, sso_provider: "google", saml_metadata_url: null, sso_required: false, created_at: "2025-01-05T09:00:00+08:00",
+  },
+  sso_domains: [{ id: "ssod-halden", organization_id: ORG_ID, domain: "halden.co", token: "7f3a9c2e5b81", verified_at: "2025-01-06T10:12:00+08:00", added_by: "e04", added_at: "2025-01-06T09:40:00+08:00" }],
+  invoices: [],
+  announcements: [],
+  announcement_receipts: [],
   departments,
   locations,
   employees,
@@ -1094,6 +1104,37 @@ export const seed: Database = {
   Object.assign(r42, { issued_at: at("2026-10-06", "14:00"), issued_by: "e10", number: "COE-2026-0001", text: coeText(seed, r42, "COE-2026-0001", "2026-10-06", seed.employees.find((e) => e.id === "e10")!) });
   coe("coe-e16", "e16", "a Pag-IBIG housing loan", true, at("2026-11-25", "09:40"), "e16");
   coe("coe-e49", "e49", "a new job", false, at("2026-11-27", "08:30"), "e10");
+}
+
+// ---- The company account: invoices and announcements (docs/saas.md) ----
+{
+  // Invoices for the last three months, all paid within their 15 days. Seats as the employee list stood then.
+  let n = 0;
+  for (const month of ["2026-08", "2026-09", "2026-10"]) {
+    const inv = buildInvoice(seed, seed.organization, month, `inv-${month}`, `HLD-${month.replace("-", "")}-${String(++n).padStart(4, "0")}`)!;
+    seed.invoices.push({ ...inv, number: `HLD-${month.replace("-", "")}-0001`, paid_on: addDays(inv.issued_on, 9) });
+  }
+
+  const ann = (id: string, title: string, body: string, publish: string, extra: Partial<Announcement> = {}) =>
+    seed.announcements.push({ id, organization_id: ORG_ID, title, body, audience: { location_ids: [], department_ids: [], client_ids: [] }, pinned: false, requires_ack: false, publish_at: publish, expires_on: null, draft: false, created_by: "e10", created_at: publish, updated_at: publish, ...extra });
+  ann("ann-13th", "13th month pay goes out on December 15",
+    "Everyone who worked at least a month this year gets their 13th month pay with the December 15 payroll: one twelfth of the basic pay you earned in 2026. It's tax-free up to ₱90,000 together with your other bonuses. Your payslip shows the amount.",
+    at("2026-11-20", "10:00"), { pinned: true });
+  ann("ann-code-2026", "Updated code of conduct: please read and acknowledge",
+    "We've updated the code of conduct. The changes: tardiness now counts per calendar month, the section on client data covers screenshots and personal phones, and the penalties for absence without leave are clearer. It takes effect December 1. Read it under My documents, then acknowledge here.",
+    at("2026-11-24", "09:00"), { requires_ack: true, expires_on: "2026-12-31", created_by: "e04" });
+  ann("ann-nw-floor", "Northwind floor moves to the 12th floor on December 6",
+    "From the December 6 night shift, the Northwind Mobile team sits on the 12th floor. Your access cards are updated already. Lockers move on December 5; bring a bag for your things.",
+    at("2026-11-26", "16:00"), { audience: { location_ids: ["loc-mnl"], department_ids: [], client_ids: ["cl-northwind"] }, created_by: "e39" });
+  ann("ann-party", "Year-end party: save the date",
+    "The year-end party is on December 19 at 6 PM, at the Makati office. Cebu joins at the same time at Ayala Center. Night-shift teams have the 20th off instead.",
+    at("2026-12-01", "09:00"), { created_by: "e10" });
+  ann("ann-draft-hmo", "HMO renewal for 2027", "Draft: the renewal terms from Maxicare and Intellicare, once finance signs off.", at("2026-11-27", "09:00"), { draft: true });
+
+  // Who has read them so far.
+  const live = seed.employees.filter((e) => e.status !== "offboarded");
+  live.forEach((e, i) => { if (i % 4 !== 3) seed.announcement_receipts.push({ id: `ar-13th-${e.id}`, organization_id: ORG_ID, announcement_id: "ann-13th", employee_id: e.id, read_at: at("2026-11-21", "09:00"), acknowledged_at: null }); });
+  live.forEach((e, i) => { if (i % 3 === 0 && e.id !== "e16") seed.announcement_receipts.push({ id: `ar-code-${e.id}`, organization_id: ORG_ID, announcement_id: "ann-code-2026", employee_id: e.id, read_at: at("2026-11-25", "10:00"), acknowledged_at: i % 2 ? null : at("2026-11-25", "10:05") }); });
 }
 
 // The previous period was finalized at its cutoff, which saved everyone's payslip.
