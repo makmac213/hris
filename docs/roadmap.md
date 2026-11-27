@@ -15,6 +15,7 @@
 | 7 | Employee documents (201 file): document types with due dates and validity, uploads reviewed by HR, expiry and missing-document alerts, private documents kept from managers, signed probation standards recorded | [documents.md](documents.md) |
 | 8 | Discipline under due process: code of conduct with penalty ladders, incident reports, notice to explain, explanation, hearing, decision; suspensions in payroll; preventive suspension; dismissal into final pay | [discipline.md](discipline.md) |
 | 9 | Performance: review cycles with goals and competencies, self and manager reviews, sharing and acknowledgement; probationary evaluations at day 90 and before probation ends, with the regularization decision | [performance.md](performance.md) |
+| 10 | Recruitment: openings (requested by managers, approved by HR) with RA 10911 age checks and minimum-wage pay ranges; applicants by stage; interviews with feedback; offers inside the range; Hire creates the employee, their pay and onboarding; referrals and the job board; applicant data anonymized after 12 months (RA 10173) | [recruitment.md](recruitment.md) |
 
 ## Next
 
@@ -24,7 +25,7 @@ The remaining gaps, built in this order, one pull request each:
 2. Employee documents (201 file) with expiry alerts (done, phase 7)
 3. Discipline and incidents: notices to explain, hearings and sanctions under due process (done, phase 8)
 4. Performance: goals, reviews and probationary evaluations before regularization (done, phase 9)
-5. Recruitment: openings, applicants and offers into onboarding
+5. Recruitment: openings, applicants and offers into onboarding (done, phase 10)
 6. Benefits and claims: HMO and dependents, reimbursements, allowances
 7. Offboarding: clearance, asset return and the certificate of employment
 8. SaaS basics: multi-company tenants, single sign-on, subscription billing and announcements

@@ -19,6 +19,11 @@ import {
   launchReviews, managerReviewed, probationDecided, probationReview, selfReviewed, validateAcknowledge, validateCycle, validateGoal, validateManager,
   validateProbationDecision, validateSelf, validateShare, validateStartProbation, type CycleInput, type GoalInput, type ManagerInput, type ProbationDecisionInput, type SelfInput,
 } from "./performance";
+import {
+  anonymized, buildApplication, buildInterview, buildOpening, hireCompensation, hiredApplication, hireInput, movedApplication, offeredApplication, openingAfterHire, respondedApplication,
+  retentionDue, scrubbedInterview, validateApplication, validateFeedback, validateHire, validateInterview, validateOffer, validateOfferResponse, validateOpening,
+  validateOpeningStatus, validateRequester, validateStage, type CandidateInput, type FeedbackInput, type InterviewInput, type OfferInput, type OpeningInput, type StageInput,
+} from "./recruitment";
 import { buildDocument, probationPatch, returnedNotice, reviewed, validateDocument, validateReview, validateType, type NewDocumentInput, type ReviewInput } from "./documents";
 import type { Competency, Goal, PerformanceReview, ReviewCycle, ReviewKind, DisciplinaryCase, OffenseType, DocumentType, Loan, LoanPayment, LoanSettings, ApprovalSettings, Client, Department, Location, ScheduleSettings, LeaveAdjustment, LeaveRequest, LeaveType, SeparationReason, AppRole, Compensation, CorrectionKind, CorrectionRequest, Database, Employee, EmployeePayrollSettings, OnboardingCase, OnboardingTask, OvertimeRequest, PayItem, PayItemType, PayrollSettings, ShiftCode, TimeRecord } from "./types";
 import { type AssignmentInput, assignmentId, checkAssignments, leaveNotifications, lockReason, scheduleFor, toAssignments, workDateFor as workDateForDb } from "./schedule";
@@ -840,4 +845,123 @@ export function decideProbation(id: string, actorId: string, input: ProbationDec
       : { id: `ev-${e.id}-sep-${input.date}`, employee_id: e.id, effective_date: input.date, kind: "separated" as const, job_title: e.job_title, department_id: e.department_id, note: "Didn't meet the standards for regularization" }],
   });
   return {};
+}
+
+// ---- Recruitment (docs/recruitment.md) ------------------------------------------------------
+
+const actorById = (id: string) => db.employees.find((e) => e.id === id)!;
+const appById = (id: string) => db.applications.find((a) => a.id === id)!;
+const withApp = (a: (typeof db.applications)[number], extra: Partial<Database> = {}) =>
+  commit({ ...db, applications: db.applications.map((x) => (x.id === a.id ? a : x)), ...extra });
+const failed = (e: Record<string, string>) => Object.keys(e).length > 0;
+
+/** Create (HR: open; a manager: requested) or edit an opening. */
+export function saveOpening(actorId: string, input: OpeningInput & { id?: string }): Record<string, string> & { id?: string } {
+  const actor = actorById(actorId);
+  const old = db.job_openings.find((o) => o.id === input.id);
+  const errors = { ...validateOpening(db, input), ...(old ? (["admin", "hr"].includes(actor.role) ? {} : { body: "Admin or HR edits openings." }) : validateRequester(db, actor, input)) };
+  if (failed(errors)) return errors;
+  if (old) {
+    const { id: _id, ...rest } = input;
+    commit({ ...db, job_openings: db.job_openings.map((o) => (o.id === old.id ? { ...o, ...rest, title: rest.title.trim(), description: rest.description.trim() } : o)) });
+    return { id: old.id };
+  }
+  const row = buildOpening(input, actor, uid("op"), ORG_ID, caseNow());
+  commit({ ...db, job_openings: [...db.job_openings, row] });
+  return { id: row.id };
+}
+
+export function setOpeningStatus(actorId: string, id: string, status: "open" | "on_hold" | "closed"): Record<string, string> {
+  const o = db.job_openings.find((x) => x.id === id)!;
+  const errors = validateOpeningStatus(db, actorById(actorId), o, status);
+  if (failed(errors)) return errors;
+  const now = caseNow();
+  commit({ ...db, job_openings: db.job_openings.map((x) => (x.id === id ? { ...x, status, opened_at: x.opened_at ?? (status === "open" ? now : null), closed_at: status === "closed" ? now : null } : x)) });
+  return {};
+}
+
+export function addApplicant(actorId: string, openingId: string, input: CandidateInput): Record<string, string> & { id?: string } {
+  const errors = validateApplication(db, actorById(actorId), openingId, input);
+  if (failed(errors)) return errors;
+  const { candidate, application, isNew } = buildApplication(db, openingId, input, actorId, { candidate: uid("cand"), application: uid("app") }, ORG_ID, caseNow());
+  commit({ ...db, candidates: isNew ? [...db.candidates, candidate] : db.candidates.map((c) => (c.id === candidate.id ? candidate : c)), applications: [...db.applications, application] });
+  return { id: application.id };
+}
+
+export function referCandidate(actorId: string, openingId: string, input: Omit<CandidateInput, "source" | "referred_by">): Record<string, string> {
+  return addApplicant(actorId, openingId, { ...input, source: "referral", referred_by: actorId });
+}
+
+export function moveApplication(actorId: string, id: string, input: StageInput): Record<string, string> {
+  const a = appById(id);
+  const errors = validateStage(db, actorById(actorId), a, input);
+  if (failed(errors)) return errors;
+  withApp(movedApplication(a, input, actorId, caseNow()));
+  return {};
+}
+
+export function scheduleInterview(actorId: string, id: string, input: InterviewInput): Record<string, string> {
+  const a = appById(id);
+  const errors = validateInterview(db, actorById(actorId), a, input, caseNow());
+  if (failed(errors)) return errors;
+  const moved = a.stage === "interview" ? a : movedApplication(a, { stage: "interview" }, actorId, caseNow());
+  withApp(moved, { interviews: [...db.interviews, buildInterview(a, input, uid("iv"), ORG_ID)] });
+  return {};
+}
+
+export function submitFeedback(actorId: string, interviewId: string, input: FeedbackInput): Record<string, string> {
+  const i = db.interviews.find((x) => x.id === interviewId)!;
+  const errors = validateFeedback(i, actorId, input, caseNow());
+  if (failed(errors)) return errors;
+  commit({ ...db, interviews: db.interviews.map((x) => (x.id === i.id ? { ...x, rating: input.rating, recommendation: input.recommendation, notes: input.notes.trim(), submitted_at: caseNow() } : x)) });
+  return {};
+}
+
+export function makeOffer(actorId: string, id: string, input: OfferInput): Record<string, string> {
+  const a = appById(id);
+  const errors = validateOffer(db, actorById(actorId), a, input, TODAY);
+  if (failed(errors)) return errors;
+  withApp(offeredApplication(a, input, actorId, caseNow()));
+  return {};
+}
+
+export function recordOfferResponse(actorId: string, id: string, accepted: boolean): Record<string, string> {
+  const a = appById(id);
+  const errors = validateOfferResponse(actorById(actorId), a, accepted, TODAY);
+  if (failed(errors)) return errors;
+  withApp(respondedApplication(a, accepted, actorId, caseNow()));
+  return {};
+}
+
+/** Creates the employee and their onboarding, links the application, and fills the opening at headcount. */
+export function hireApplicant(actorId: string, id: string): Record<string, string> & { employee_id?: string } {
+  const a = appById(id);
+  const errors = validateHire(db, actorById(actorId), a);
+  if (failed(errors)) return errors;
+  const employee = createEmployee(hireInput(db, a));
+  const now = caseNow();
+  const hired = hiredApplication(a, employee.id, actorId, now);
+  const apps = db.applications.map((x) => (x.id === a.id ? hired : x));
+  const o = db.job_openings.find((x) => x.id === a.opening_id)!;
+  const filled = openingAfterHire({ ...db, applications: apps }, o, now);
+  commit({
+    ...db, applications: apps, job_openings: filled ? db.job_openings.map((x) => (x.id === o.id ? filled : x)) : db.job_openings,
+    compensation: [...db.compensation, hireCompensation(db, a, employee.id, uid("comp"))],
+  });
+  return { employee_id: employee.id };
+}
+
+/** RA 10173: anonymize candidates past retention. Returns how many. */
+export function anonymizeCandidates(): number {
+  const due = retentionDue(db, TODAY);
+  if (!due.length) return 0;
+  const ids = new Set(due.map((c) => c.id));
+  const apps = new Set(db.applications.filter((a) => ids.has(a.candidate_id)).map((a) => a.id));
+  const now = caseNow();
+  commit({
+    ...db,
+    candidates: db.candidates.map((c) => (ids.has(c.id) ? anonymized(c, now) : c)),
+    interviews: db.interviews.map((i) => (apps.has(i.application_id) ? scrubbedInterview(i) : i)),
+  });
+  return due.length;
 }

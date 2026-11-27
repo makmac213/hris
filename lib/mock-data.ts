@@ -33,6 +33,10 @@ import type {
   ShiftAssignment,
   AppNotification,
   DisciplinaryCase,
+  Application,
+  Candidate,
+  Interview,
+  JobOpening,
   Goal,
   PerformanceReview,
   ReviewCycle,
@@ -46,6 +50,7 @@ import { DEFAULT_APPROVAL_SETTINGS } from "./approvals";
 import { DEFAULT_LOAN_SETTINGS } from "./loans";
 import { DEFAULT_DOCUMENT_TYPES, documentNotifications } from "./documents";
 import { DEFAULT_COMPETENCIES, blankReview, launchReviews, managerReviewed, selfReviewed, probationReview } from "./performance";
+import { buildApplication, buildInterview, buildOpening, hiredApplication, movedApplication, offeredApplication, respondedApplication } from "./recruitment";
 import { buildCase, decidedCase, DEFAULT_OFFENSE_TYPES, explainedCase, explainedNotice, decisionNotice, hearingNotice, heardCase, issuedNte, nteNotice, preventiveCase, droppedCase } from "./discipline";
 import { issuePayslips } from "./payslips";
 import { seedAuditLog } from "./audit";
@@ -733,6 +738,10 @@ export const seed: Database = {
   review_cycles: [],
   goals: [],
   performance_reviews: [],
+  job_openings: [],
+  candidates: [],
+  applications: [],
+  interviews: [],
   audit_log: [],
 };
 
@@ -879,6 +888,86 @@ export const seed: Database = {
   m = { ...m, status: "acknowledged", shared_at: at("2026-09-11", "16:00"), acknowledged_at: at("2026-09-12", "09:00"), employee_comment: "Thanks. I'll ask Kristine to review my calls." };
   const f = probationReview(seed, e53, "probation_final", "rv-e53-final", ORG_ID, at("2026-11-20", "09:00"));
   seed.performance_reviews = [...midReviews, ...annualReviews, m, f];
+}
+
+// Recruitment (docs/recruitment.md): agent hiring for Northwind Mobile, an engineering role that hired Diego, a request waiting
+// for approval, and last year's batch whose rejected applicants are past the retention period.
+{
+  const hr = { id: "e10", role: "hr" as const };
+  const opening = (id: string, input: Parameters<typeof buildOpening>[0], by: { id: string; role: AppRole }, iso: string, patch: Partial<JobOpening> = {}) => {
+    const o = { ...buildOpening(input, by, id, ORG_ID, iso), ...patch };
+    seed.job_openings.push(o);
+    return o;
+  };
+  opening("op-csr-nw", { title: "Customer Service Representative, Northwind Mobile", department_id: "dep-ops", location_id: "loc-mnl", client_id: "cl-northwind", hiring_manager_id: "e41", headcount: 3, employment_type: "full_time", salary_min: 20000, salary_max: 24000, target_start: "2027-01-05", description: "Answer calls and chats from Northwind Mobile subscribers about billing, plans and devices. Night shift, 10 PM to 7 AM, in Makati. You need clear spoken and written English, patience, and comfort with a ticketing tool. BPO experience helps but isn't required: we train for three weeks." }, hr, at("2026-10-20", "09:00"));
+  opening("op-swe", { title: "Software Engineer, Platform", department_id: "dep-eng", location_id: "loc-mnl", client_id: null, hiring_manager_id: "e06", headcount: 2, employment_type: "full_time", salary_min: 70000, salary_max: 95000, target_start: "2026-12-01", description: "Build and run the services behind time, payroll and scheduling. TypeScript, Postgres and a bit of infrastructure. Two or more years building production web services; you've been on call or want to learn." }, hr, at("2026-09-01", "09:00"));
+  opening("op-pss-ceb", { title: "Patient Support Representative, Bluefin Health", department_id: "dep-ops", location_id: "loc-ceb", client_id: "cl-bluefin", hiring_manager_id: "e45", headcount: 2, employment_type: "full_time", salary_min: 18000, salary_max: 22000, target_start: "2027-01-18", description: "Help Bluefin Health members book appointments, understand claims and reach their care team. Day shift in Cebu. Handles health information, so you'll complete privacy training before going live." }, { id: "e45", role: "employee" }, at("2026-11-25", "14:00"));
+  opening("op-csr-2025", { title: "Customer Service Representative", department_id: "dep-ops", location_id: "loc-mnl", client_id: "cl-northwind", hiring_manager_id: "e41", headcount: 5, employment_type: "full_time", salary_min: 19000, salary_max: 22000, target_start: "2025-09-01", description: "The 2025 Northwind Mobile batch. Night shift, Makati. Clear English and a calm phone manner." }, hr, at("2025-07-01", "09:00"), { status: "closed", closed_at: at("2025-09-30", "09:00") });
+
+  let k = 0;
+  const add = (opening_id: string, first: string, last: string, source: Candidate["source"], iso: string, extra: Partial<Parameters<typeof buildApplication>[2]> = {}) => {
+    const n = ++k;
+    const r = buildApplication(seed, opening_id, { first_name: first, last_name: last, email: `${first.toLowerCase()}.${last.toLowerCase().replace(/ /g, "")}@mail.example`, phone: `0917 555 ${String(1000 + n * 37).slice(-4)}`, source, resume_name: `${first} ${last} resume.pdf`, ...extra }, source === "referral" ? null : "e10", { candidate: `cand-${n}`, application: `app-${n}` }, ORG_ID, iso);
+    seed.candidates.push(r.candidate);
+    seed.applications.push(r.application);
+    return r.application;
+  };
+  const put = (a: Application) => { seed.applications = seed.applications.map((x) => (x.id === a.id ? a : x)); return a; };
+  const move = (a: Application, stage: Application["stage"], iso: string, note: string | null = null, by = "e10") => put(movedApplication(a, { stage, note }, by, iso));
+  let iv = 0;
+  const interview = (a: Application, kind: Interview["kind"], iso: string, who: string, fb?: { rating: number; recommendation: Interview["recommendation"]; notes: string }, place = "Video call") => {
+    const i = { ...buildInterview(a, { kind, at: iso, place, interviewer_id: who }, `iv-${++iv}`, ORG_ID), ...(fb ? { ...fb, submitted_at: iso.replace(/T\d\d/, (m) => `T${String(Math.min(23, +m.slice(1) + 2)).padStart(2, "0")}`) } : {}) };
+    seed.interviews.push(i);
+    return i;
+  };
+
+  // Northwind Mobile agents.
+  add("op-csr-nw", "Mika", "Aguilar", "career_site", at("2026-11-25", "21:00"));
+  add("op-csr-nw", "Joel", "Ramirez", "referral", at("2026-11-26", "08:00"), { referred_by: "e42", notes: "Worked with Kristine at a previous account. Strong on billing calls." });
+  let a = add("op-csr-nw", "Trisha", "Lacson", "job_board", at("2026-11-18", "10:00"));
+  move(a, "screening", at("2026-11-20", "10:00"));
+  a = add("op-csr-nw", "Kevin", "Soriano", "walk_in", at("2026-11-19", "13:00"));
+  move(a, "screening", at("2026-11-21", "15:00"));
+  a = add("op-csr-nw", "Hazel", "Dimaculangan", "job_board", at("2026-11-03", "09:00"));
+  move(a, "screening", at("2026-11-05", "10:00")); a = move(a, "interview", at("2026-11-10", "10:00"));
+  interview(a, "phone", at("2026-11-12", "14:00"), "e41", { rating: 4, recommendation: "yes", notes: "Clear English, calm when I played an angry customer. Available for nights." }, "Phone");
+  interview(a, "final", at("2026-11-26", "15:00"), "e41", undefined, "Meeting room 2, Makati office");
+  a = add("op-csr-nw", "Ronald", "Javier", "career_site", at("2026-11-02", "12:00"));
+  move(a, "screening", at("2026-11-04", "10:00")); a = move(a, "interview", at("2026-11-07", "10:00"));
+  interview(a, "phone", at("2026-11-10", "11:00"), "e41", { rating: 3, recommendation: "yes", notes: "Good attitude, a little slow on the system navigation test. Worth the skills test." }, "Phone");
+  interview(a, "skills", at("2026-12-01", "09:00"), "e40", undefined, "Training room, Makati office");
+  a = add("op-csr-nw", "Camille", "Domingo", "referral", at("2026-10-28", "09:00"), { referred_by: "e43" });
+  move(a, "screening", at("2026-10-30", "10:00")); a = move(a, "interview", at("2026-11-03", "10:00"));
+  interview(a, "phone", at("2026-11-05", "10:00"), "e41", { rating: 5, recommendation: "strong_yes", notes: "Two years on a telco account. Handled the retention scenario better than most of our agents." }, "Phone");
+  interview(a, "final", at("2026-11-18", "16:00"), "e39", { rating: 4, recommendation: "yes", notes: "Wants to grow into a QA role. Good fit for nights." }, "Meeting room 2, Makati office");
+  a = put(offeredApplication(a, { salary: 22000, start_date: "2027-01-05", expires: "2026-12-01" }, "e10", at("2026-11-24", "11:00")));
+  a = add("op-csr-nw", "Marvin", "Abad", "job_board", at("2026-10-29", "10:00"));
+  move(a, "screening", at("2026-10-31", "10:00")); move(seed.applications.find((x) => x.id === a.id)!, "rejected", at("2026-11-10", "10:00"), "Didn't pass the English assessment.");
+  a = add("op-csr-nw", "Jenny", "Caballero", "career_site", at("2026-10-25", "10:00"));
+  move(a, "screening", at("2026-10-27", "10:00")); move(seed.applications.find((x) => x.id === a.id)!, "withdrawn", at("2026-11-02", "10:00"), "Took a day-shift job closer to home.");
+
+  // Platform engineers: Diego was hired and starts Monday; one more in the panel stage.
+  a = add("op-swe", "Diego", "Salazar", "job_board", at("2026-09-08", "10:00"));
+  move(a, "screening", at("2026-09-10", "10:00")); a = move(a, "interview", at("2026-09-15", "10:00"));
+  interview(a, "skills", at("2026-09-22", "14:00"), "e12", { rating: 4, recommendation: "yes", notes: "Clean solution to the take-home, good tests. Talked through trade-offs clearly." });
+  interview(a, "panel", at("2026-10-01", "10:00"), "e06", { rating: 4, recommendation: "strong_yes", notes: "Strong on Postgres; has been on call before. Team liked him." });
+  a = put(offeredApplication(a, { salary: 72000, start_date: "2026-12-01", expires: "2026-10-15" }, "e10", at("2026-10-05", "11:00")));
+  a = put(respondedApplication(a, true, "e10", at("2026-10-08", "16:00")));
+  put(hiredApplication(a, "e34", "e10", at("2026-10-09", "10:00")));
+  a = add("op-swe", "Ria", "Mercado", "agency", at("2026-10-20", "10:00"));
+  move(a, "screening", at("2026-10-22", "10:00")); a = move(a, "interview", at("2026-10-28", "10:00"));
+  interview(a, "skills", at("2026-11-06", "14:00"), "e12", { rating: 4, recommendation: "yes", notes: "Solid take-home. Less infrastructure experience, keen to learn it." });
+  interview(a, "panel", at("2026-12-01", "10:00"), "e06", undefined);
+  a = add("op-swe", "Jun", "Dela Rosa", "career_site", at("2026-11-20", "10:00"));
+  move(a, "screening", at("2026-11-23", "10:00"));
+  a = add("op-swe", "Alyssa", "Ocampo", "job_board", at("2026-09-20", "10:00"));
+  move(a, "screening", at("2026-09-22", "10:00")); move(seed.applications.find((x) => x.id === a.id)!, "rejected", at("2026-10-10", "10:00"), "Needs more backend experience for this level.");
+
+  // Last year's batch: two applicants not hired. One agreed to be kept on file; the other is past retention.
+  a = add("op-csr-2025", "Ella", "Fajardo", "job_board", at("2025-07-10", "10:00"));
+  move(a, "rejected", at("2025-08-15", "10:00"), "Not available for night shifts.");
+  a = add("op-csr-2025", "Ian", "Magno", "walk_in", at("2025-07-12", "10:00"), { consent_future: true });
+  move(a, "rejected", at("2025-08-15", "10:00"), "Batch was full. Keep for the next one.");
 }
 
 // The previous period was finalized at its cutoff, which saved everyone's payslip.

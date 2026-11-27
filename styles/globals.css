@@ -1059,3 +1059,25 @@ button.sc-gap:hover { background: var(--danger-bg); box-shadow: inset 0 0 0 1px 
 .cycle-progress { display: flex; align-items: center; gap: var(--s3); margin-bottom: var(--s3); }
 .cycle-progress .progress { max-width: 240px; }
 .table-intro { margin-bottom: var(--s3); }
+
+/* Recruitment */
+.board { display: grid; grid-template-columns: repeat(5, minmax(180px, 1fr)); gap: var(--s3); overflow-x: auto; padding-bottom: var(--s2); margin-bottom: var(--s5); }
+.board-col { background: var(--bg-subtle); border: 1px solid var(--line); border-radius: var(--r); padding: var(--s3); min-width: 0; }
+.board-head { display: flex; justify-content: space-between; font-size: 14px; font-weight: 500; margin: 0 0 var(--s3); }
+.board-cards { display: flex; flex-direction: column; gap: var(--s2); }
+.board-card { display: flex; flex-direction: column; gap: 2px; padding: var(--s3); background: var(--bg); border: 1px solid var(--line); border-radius: var(--r); color: var(--ink); text-decoration: none; }
+.board-card:hover { background: var(--bg-hover); }
+.board-card strong { font-weight: 500; }
+.board-empty { padding: var(--s2) 0; }
+.app-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s5); align-items: start; }
+.iv-notes { margin-top: var(--s2); }
+.iv-score { display: inline-flex; align-items: center; gap: var(--s2); white-space: nowrap; }
+.section-title { font-size: 16px; margin: 0 0 var(--s3); }
+.job-desc { margin-top: var(--s1); color: var(--ink-2); max-width: 70ch; }
+.table-foot { margin-top: var(--s2); }
+.col-sm-only { display: none; }
+@media (max-width: 860px) {
+  .app-grid { grid-template-columns: minmax(0, 1fr); }
+  .board { grid-template-columns: repeat(5, minmax(200px, 72vw)); }
+}
+@media (max-width: 640px) { .col-sm-only { display: inline; } }

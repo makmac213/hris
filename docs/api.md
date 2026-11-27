@@ -119,6 +119,11 @@ These are the same rules as the web app:
 | `GET`, `POST /goals`, `PATCH /goals/{id}` | Goals; weights in a cycle add up to 100 | The person, their manager, admin, HR |
 | `GET`, `POST /reviews`, `GET /reviews/{id}`, `POST /reviews/{id}/self`, `…/manager`, `…/share`, `…/acknowledge` | Reviews and probationary evaluations, step by step | The person, their manager, admin, HR |
 | `POST /reviews/{id}/probation-decision`, `GET /probation` | Regularize or not, before probation ends; who's on probation | Admin, HR decide; managers see their team |
+| `GET`, `POST /openings`, `GET`, `PATCH /openings/{id}`, `POST /openings/{id}/approve` | Openings. See [recruitment.md](recruitment.md#api). | Read: anyone sees open roles without pay; admin, HR and the hiring manager see theirs. Write: admin, HR; managers request |
+| `GET`, `POST /applications`, `GET /applications/{id}`, `POST /applications/{id}/stage`, `…/interviews` | Applicants, stages and interviews | Admin, HR, the hiring manager; interviewers read theirs |
+| `POST /interviews/{id}/feedback` | Rating, recommendation and notes | The interviewer |
+| `POST /applications/{id}/offer`, `…/offer-response`, `…/hire` | Offer, answer, and hire into an employee with pay and onboarding | Admin, HR |
+| `GET`, `POST /referrals`, `POST /candidates/anonymize` | Refer someone and follow their stage; anonymize applicants past retention | Anyone; anonymize: admin, HR |
 | `GET`, `POST`, `PATCH`, `DELETE /departments`, `/branches`, `/clients` and `…/{id}/members` | Organization. See [scheduling.md](scheduling.md#api). | Read: anyone. Write: admin, HR |
 | `GET`, `PATCH /approval-settings` | Which roles approve, besides each person's direct supervisor. See [approvals.md](approvals.md). | Read: anyone. Write: admin, HR |
 | `GET /approvers?employee_id=` | Who can decide a person's requests | The person, their supervisor, approvers, admin, HR |

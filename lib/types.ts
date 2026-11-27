@@ -666,6 +666,84 @@ export interface PerformanceReview {
   created_at: string;
 }
 
+export type OpeningStatus = "requested" | "open" | "on_hold" | "filled" | "closed";
+export interface JobOpening {
+  id: string;
+  organization_id: string;
+  title: string;
+  department_id: string;
+  location_id: string;
+  client_id: string | null;
+  hiring_manager_id: string;
+  headcount: number;
+  employment_type: EmploymentType;
+  salary_min: number; // monthly
+  salary_max: number;
+  description: string;
+  target_start: string | null;
+  status: OpeningStatus;
+  requested_by: string;
+  created_at: string;
+  opened_at: string | null;
+  closed_at: string | null;
+}
+
+export type CandidateSource = "career_site" | "job_board" | "referral" | "walk_in" | "agency";
+export interface Candidate {
+  id: string;
+  organization_id: string;
+  first_name: string;
+  last_name: string;
+  email: string | null;
+  phone: string | null;
+  source: CandidateSource;
+  referred_by: string | null;
+  resume_name: string | null;
+  notes: string | null;
+  consent_future: boolean; // may be considered for future openings (keeps data past the retention period)
+  created_at: string;
+  anonymized_at: string | null;
+}
+
+export type ApplicationStage = "applied" | "screening" | "interview" | "offer" | "hired" | "rejected" | "withdrawn";
+export interface StageChange { stage: ApplicationStage; at: string; by: string | null; note: string | null }
+export type OfferStatus = "sent" | "accepted" | "declined" | "withdrawn";
+
+export interface Application {
+  id: string;
+  organization_id: string;
+  candidate_id: string;
+  opening_id: string;
+  stage: ApplicationStage;
+  history: StageChange[];
+  rejection_reason: string | null;
+  offer_salary: number | null;
+  offer_start: string | null;
+  offer_expires: string | null;
+  offer_status: OfferStatus | null;
+  offer_sent_at: string | null;
+  offer_responded_at: string | null;
+  employee_id: string | null; // once hired
+  created_at: string;
+  closed_at: string | null; // hired, rejected or withdrawn
+}
+
+export type InterviewKind = "phone" | "skills" | "panel" | "final";
+export type InterviewRecommendation = "strong_yes" | "yes" | "no" | "strong_no";
+export interface Interview {
+  id: string;
+  organization_id: string;
+  application_id: string;
+  kind: InterviewKind;
+  at: string;
+  place: string | null;
+  interviewer_id: string;
+  rating: number | null;
+  recommendation: InterviewRecommendation | null;
+  notes: string | null;
+  submitted_at: string | null;
+}
+
 export interface Database {
   departments: Department[];
   locations: Location[];
@@ -706,5 +784,9 @@ export interface Database {
   review_cycles: ReviewCycle[];
   goals: Goal[];
   performance_reviews: PerformanceReview[];
+  job_openings: JobOpening[];
+  candidates: Candidate[];
+  applications: Application[];
+  interviews: Interview[];
   audit_log: AuditEntry[];
 }

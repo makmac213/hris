@@ -9,6 +9,7 @@ import { PROTOTYPE_USERS, canApprove, markNotificationsRead, setCurrentUser, tod
 import { coverageGaps, datesFrom } from "@/lib/schedule";
 import { caseAlerts, isOpen } from "@/lib/discipline";
 import { performanceAlerts } from "@/lib/performance";
+import { recruitmentAlerts } from "@/lib/recruitment";
 import { availableReports, viewerFor } from "@/lib/reports";
 import { Avatar, Icon } from "@/components/ui";
 import type { IconName } from "@/components/ui/Icon";
@@ -37,6 +38,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   const myCasesItem: NavItem[] = myCases.length ? [{ href: "/my-cases", label: "My cases", icon: "scale", count: myOpenCases }] : [];
   const perfAlerts = canManage || isManager ? performanceAlerts(db, me, today()).length : 0;
   const myReviewsWaiting = db.performance_reviews.filter((r) => r.employee_id === me.id && (r.status === "self_review" || r.status === "shared")).length;
+  const hiring = canManage || db.job_openings.some((o) => o.hiring_manager_id === me.id) || db.interviews.some((i) => i.interviewer_id === me.id && !i.submitted_at);
+  const hiringAlerts = hiring ? recruitmentAlerts(db, me, today(), `${today()}${new Date().toISOString().slice(10)}`).length : 0;
+  const jobsItem: NavItem = { href: "/jobs", label: "Jobs", icon: "briefcase" };
   const loanRequests = canManage ? db.loans.filter((l) => l.status === "requested" && l.employee_id !== me.id).length : 0;
   const pendingForMe = [...db.overtime_requests, ...db.correction_requests, ...db.leave_requests].filter((r) => r.status === "pending" && canApprove(db, me, r.employee_id)).length;
 
@@ -50,6 +54,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           { href: "/documents", label: "Documents", icon: "file", count: docsToReview },
           { href: "/discipline", label: "Discipline", icon: "scale", count: casesWaiting },
           { href: "/performance", label: "Performance", icon: "target", count: perfAlerts },
+          { href: "/recruitment", label: "Recruitment", icon: "briefcase", count: hiringAlerts },
           reportsItem,
         ] },
         { title: "Time and pay", items: [
@@ -68,6 +73,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           { href: "/my-documents", label: "My documents", icon: "file" },
           { href: "/my-reviews", label: "My reviews", icon: "target", count: myReviewsWaiting },
           ...myCasesItem,
+          jobsItem,
         ] },
       ]
     : [
@@ -86,10 +92,12 @@ export function AppShell({ children }: { children: ReactNode }) {
           ...(isManager && !roleApproves ? [{ href: "/approvals", label: "Team approvals", icon: "check" as IconName, count: pendingForMe }] : []),
           ...(isManager && !canSchedule ? [{ href: "/schedule", label: "Team schedule", icon: "shift" as IconName }] : []),
           ...(isManager ? [{ href: "/performance", label: "Team performance", icon: "target" as IconName, count: perfAlerts }] : []),
+          ...(hiring ? [{ href: "/recruitment", label: "Hiring", icon: "briefcase" as IconName, count: hiringAlerts }] : []),
         ] },
         { title: "Company", items: [
           { href: "/employees", label: "Employees", icon: "users" },
           { href: "/org-chart", label: "Org chart", icon: "org" },
+          jobsItem,
         ] },
       ];
 

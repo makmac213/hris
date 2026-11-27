@@ -30,6 +30,9 @@ import { MyCasesView } from "@/features/discipline/MyCasesView";
 import { PerformanceView } from "@/features/performance/PerformanceView";
 import { ReviewView } from "@/features/performance/ReviewView";
 import { MyReviewsView } from "@/features/performance/MyReviewsView";
+import { OpeningView, RecruitmentView } from "@/features/recruitment/RecruitmentView";
+import { ApplicationView } from "@/features/recruitment/ApplicationView";
+import { JobsView } from "@/features/recruitment/JobsView";
 import { usePathname } from "./shims/navigation";
 
 function Routes() {
@@ -63,6 +66,10 @@ function Routes() {
   else if (parts[0] === "performance" && parts[1]) view = <ReviewView key={parts[1]} id={parts[1]} />;
   else if (parts[0] === "performance") view = <PerformanceView />;
   else if (parts[0] === "my-reviews") view = <MyReviewsView />;
+  else if (parts[0] === "recruitment" && parts[1]) view = <OpeningView key={parts[1]} id={parts[1]} />;
+  else if (parts[0] === "recruitment") view = <RecruitmentView />;
+  else if (parts[0] === "applications" && parts[1]) view = <ApplicationView key={parts[1]} id={parts[1]} />;
+  else if (parts[0] === "jobs") view = <JobsView />;
   else view = <DirectoryView />;
   return <AppShell>{view}</AppShell>;
 }

@@ -13,6 +13,7 @@ import * as loans from "./services/loans";
 import * as docs from "./services/documents";
 import * as disc from "./services/discipline";
 import * as perf from "./services/performance";
+import * as rec from "./services/recruitment";
 
 type Params = Record<string, string>;
 export interface Route {
@@ -82,6 +83,23 @@ export const ROUTES: Route[] = [
   { method: "POST", path: "/reviews/{id}/acknowledge", tag: "Performance", summary: "Acknowledge a shared review, with an optional comment", who: "The person", body: perf.AckBody, run: (c, p, _q, b) => perf.acknowledge(c, p.id, b) },
   { method: "POST", path: "/reviews/{id}/probation-decision", tag: "Performance", summary: "Regularize, or end employment before probation ends", who: "Admin, HR; never their own", body: perf.DecisionBody, run: (c, p, _q, b) => perf.decide(c, p.id, b) },
   { method: "GET", path: "/probation", tag: "Performance", summary: "People on probation, their evaluation dates and what's needed", who: "Managers (their team), admin, HR", run: (c) => perf.probation(c) },
+  { method: "GET", path: "/openings", tag: "Recruitment", summary: "Openings. Everyone sees open roles without pay; admin, HR and the hiring manager see theirs in full, with counts by stage", who: "Anyone", query: rec.OpeningsQuery, run: (c, _p, q) => rec.listOpenings(c, q) },
+  { method: "POST", path: "/openings", tag: "Recruitment", summary: "Create an opening (admin, HR: open) or request one for your own team (managers). Refuses age limits (RA 10911) and pay below minimum wage", who: "Admin, HR; managers request", body: rec.OpeningBody, created: true, run: (c, _p, _q, b) => rec.createOpening(c, b) },
+  { method: "GET", path: "/openings/{id}", tag: "Recruitment", summary: "One opening", who: "Anyone, for open roles", run: (c, p) => rec.getOpening(c, p.id) },
+  { method: "PATCH", path: "/openings/{id}", tag: "Recruitment", summary: "Change an opening, or put it on hold, reopen or close it", who: "Admin, HR", body: rec.OpeningPatch, run: (c, p, _q, b) => rec.updateOpening(c, p.id, b) },
+  { method: "POST", path: "/openings/{id}/approve", tag: "Recruitment", summary: "Approve a manager's request; it opens", who: "Admin, HR", run: (c, p) => rec.approveOpening(c, p.id) },
+  { method: "GET", path: "/applications", tag: "Recruitment", summary: "Applications. Filters: opening_id, stage. Interviewers see theirs", who: "Admin, HR, the hiring manager, interviewers", query: rec.ApplicationsQuery, run: (c, _p, q) => rec.listApplications(c, q) },
+  { method: "POST", path: "/applications", tag: "Recruitment", summary: "Add a candidate to an opening; an existing candidate is matched by email", who: "Admin, HR, the hiring manager", body: rec.ApplicationBody, created: true, run: (c, _p, _q, b) => rec.createApplication(c, b) },
+  { method: "GET", path: "/applications/{id}", tag: "Recruitment", summary: "One application with the candidate, stage history, interviews and offer", who: "Admin, HR, the hiring manager, its interviewers", run: (c, p) => rec.getApplication(c, p.id) },
+  { method: "POST", path: "/applications/{id}/stage", tag: "Recruitment", summary: "Move to applied, screening or interview, or reject or withdraw with a reason", who: "Admin, HR, the hiring manager", body: rec.StageBody, run: (c, p, _q, b) => rec.moveStage(c, p.id, b) },
+  { method: "POST", path: "/applications/{id}/interviews", tag: "Recruitment", summary: "Schedule an interview with one interviewer", who: "Admin, HR, the hiring manager", body: rec.InterviewBody, created: true, run: (c, p, _q, b) => rec.scheduleInterview(c, p.id, b) },
+  { method: "POST", path: "/interviews/{id}/feedback", tag: "Recruitment", summary: "Rating, recommendation and notes after the interview", who: "The interviewer", body: rec.FeedbackBody, run: (c, p, _q, b) => rec.feedback(c, p.id, b) },
+  { method: "POST", path: "/applications/{id}/offer", tag: "Recruitment", summary: "Make an offer. Needs interview feedback; salary within the opening's range and above minimum wage", who: "Admin, HR", body: rec.OfferBody, run: (c, p, _q, b) => rec.offer(c, p.id, b) },
+  { method: "POST", path: "/applications/{id}/offer-response", tag: "Recruitment", summary: "Record the candidate's answer to the offer", who: "Admin, HR", body: rec.OfferResponseBody, run: (c, p, _q, b) => rec.offerResponse(c, p.id, b) },
+  { method: "POST", path: "/applications/{id}/hire", tag: "Recruitment", summary: "Create the employee and their onboarding from an accepted offer. Fills the opening at headcount", who: "Admin, HR", run: (c, p) => rec.hire(c, p.id) },
+  { method: "POST", path: "/referrals", tag: "Recruitment", summary: "Refer someone for an open role", who: "Anyone", body: rec.ReferralBody, created: true, run: (c, _p, _q, b) => rec.refer(c, b) },
+  { method: "GET", path: "/referrals", tag: "Recruitment", summary: "My referrals and their stage", who: "Anyone", run: (c) => rec.myReferrals(c) },
+  { method: "POST", path: "/candidates/anonymize", tag: "Recruitment", summary: "Anonymize applicants past the 12-month retention (RA 10173). The daily job runs it too", who: "Admin, HR", run: (c) => rec.anonymize(c) },
   { method: "GET", path: "/document-alerts", tag: "Documents", summary: "Overdue, returned, expiring, expired and waiting for review, across the company", who: "Admin, HR", query: docs.AlertsQuery, run: (c, _p, q) => docs.alerts(c, q) },
   { method: "POST", path: "/document-alerts/run", tag: "Documents", summary: "Send the expiry notifications that are due (for a daily job)", who: "Admin, HR, API key with employees:write", run: (c) => docs.runAlerts(c) },
   { method: "GET", path: "/departments", tag: "Organization", summary: "Departments, with headcount", who: "Anyone", run: (c) => org.listDepartments(c) },
