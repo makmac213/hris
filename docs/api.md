@@ -114,6 +114,11 @@ These are the same rules as the web app:
 | `GET`, `POST /offense-types`, `PATCH /offense-types/{id}` | The code of conduct. See [discipline.md](discipline.md#api). | Read: anyone. Write: admin, HR |
 | `GET`, `POST /cases`, `GET /cases/{id}` | Discipline cases; report an incident | HR all; the person from the notice on; the reporting manager the state only |
 | `POST /cases/{id}/nte`, `…/extend`, `…/explanation`, `…/hearing`, `…/preventive-suspension`, `…/decision`, `…/drop` | The steps of a case under the two-notice rule | Admin and HR, never their own case; the person writes the explanation |
+| `GET`, `POST /review-cycles`, `POST /review-cycles/{id}/launch`, `…/close` | Review cycles. See [performance.md](performance.md#api). | Read: anyone. Write: admin, HR |
+| `GET`, `POST /competencies`, `PATCH /competencies/{id}` | Competencies and probation standards | Read: anyone. Write: admin, HR |
+| `GET`, `POST /goals`, `PATCH /goals/{id}` | Goals; weights in a cycle add up to 100 | The person, their manager, admin, HR |
+| `GET`, `POST /reviews`, `GET /reviews/{id}`, `POST /reviews/{id}/self`, `…/manager`, `…/share`, `…/acknowledge` | Reviews and probationary evaluations, step by step | The person, their manager, admin, HR |
+| `POST /reviews/{id}/probation-decision`, `GET /probation` | Regularize or not, before probation ends; who's on probation | Admin, HR decide; managers see their team |
 | `GET`, `POST`, `PATCH`, `DELETE /departments`, `/branches`, `/clients` and `…/{id}/members` | Organization. See [scheduling.md](scheduling.md#api). | Read: anyone. Write: admin, HR |
 | `GET`, `PATCH /approval-settings` | Which roles approve, besides each person's direct supervisor. See [approvals.md](approvals.md). | Read: anyone. Write: admin, HR |
 | `GET /approvers?employee_id=` | Who can decide a person's requests | The person, their supervisor, approvers, admin, HR |

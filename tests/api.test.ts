@@ -242,7 +242,7 @@ test("schedule: operations sees everyone and the gap; managers their team; other
   assert.equal(paul.days[0].coverage_gap, true);
   assert.equal(paul.days[0].leave.status, "approved");
   const lead = await call("GET", q, { as: "e41" });
-  assert.deepEqual(new Set(lead.body.data.map((r: { employee: { id: string } }) => r.employee.id)), new Set(["e41", "e42", "e43", "e47"]));
+  assert.deepEqual(new Set(lead.body.data.map((r: { employee: { id: string } }) => r.employee.id)), new Set(["e41", "e42", "e43", "e47", "e53"]));
   const agent = await call("GET", q, { as: "e42" });
   assert.deepEqual(agent.body.data.map((r: { employee: { id: string } }) => r.employee.id), ["e42"]);
   assert.equal((await call("GET", `/schedule?from=${SEED_TODAY}&to=2099-01-01`, { as: "e40" })).status, 422);

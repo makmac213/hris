@@ -12,6 +12,7 @@ import * as rep from "./services/reports";
 import * as loans from "./services/loans";
 import * as docs from "./services/documents";
 import * as disc from "./services/discipline";
+import * as perf from "./services/performance";
 
 type Params = Record<string, string>;
 export interface Route {
@@ -62,6 +63,25 @@ export const ROUTES: Route[] = [
   { method: "POST", path: "/cases/{id}/preventive-suspension", tag: "Discipline", summary: "Keep the person away from work while the case runs. Unpaid up to 30 days, paid after", who: "Admin, HR", body: disc.PreventiveBody, run: (c, p, _q, b) => disc.preventive(c, p.id, b) },
   { method: "POST", path: "/cases/{id}/decision", tag: "Discipline", summary: "Issue the notice of decision: cleared, or a penalty the code of conduct allows", who: "Admin, HR; never their own case", body: disc.DecisionBody, run: (c, p, _q, b) => disc.decide(c, p.id, b) },
   { method: "POST", path: "/cases/{id}/drop", tag: "Discipline", summary: "Close a case without a decision", who: "Admin, HR", body: disc.DropBody, run: (c, p, _q, b) => disc.drop(c, p.id, b) },
+  { method: "GET", path: "/review-cycles", tag: "Performance", summary: "Review cycles", who: "Anyone", run: (c) => perf.listCycles(c) },
+  { method: "POST", path: "/review-cycles", tag: "Performance", summary: "Create a review cycle (a draft until launched)", who: "Admin, HR", body: perf.CycleBody, created: true, run: (c, _p, _q, b) => perf.createCycle(c, b) },
+  { method: "POST", path: "/review-cycles/{id}/launch", tag: "Performance", summary: "Open the cycle and create a review for everyone in it. Run again to add people who joined", who: "Admin, HR", run: (c, p) => perf.launchCycle(c, p.id) },
+  { method: "POST", path: "/review-cycles/{id}/close", tag: "Performance", summary: "Close the cycle", who: "Admin, HR", run: (c, p) => perf.closeCycle(c, p.id) },
+  { method: "GET", path: "/competencies", tag: "Performance", summary: "Competencies and probation standards", who: "Anyone", run: (c) => perf.listCompetencies(c) },
+  { method: "POST", path: "/competencies", tag: "Performance", summary: "Add a competency or probation standard", who: "Admin, HR", body: perf.CompetencyBody, created: true, run: (c, _p, _q, b) => perf.createCompetency(c, b) },
+  { method: "PATCH", path: "/competencies/{id}", tag: "Performance", summary: "Change a competency", who: "Admin, HR", body: perf.CompetencyBody.partial(), run: (c, p, _q, b) => perf.updateCompetency(c, p.id, b) },
+  { method: "GET", path: "/goals", tag: "Performance", summary: "Goals. Filters: employee_id, cycle_id", who: "The person, their manager, admin, HR", query: perf.GoalsQuery, run: (c, _p, q) => perf.listGoals(c, q) },
+  { method: "POST", path: "/goals", tag: "Performance", summary: "Add a goal; weights in a cycle add up to 100", who: "The person, their manager, admin, HR", body: perf.GoalBody, created: true, run: (c, _p, _q, b) => perf.createGoal(c, b) },
+  { method: "PATCH", path: "/goals/{id}", tag: "Performance", summary: "Change a goal or its progress", who: "The person, their manager, admin, HR", body: perf.GoalBody.omit({ employee_id: true, cycle_id: true }).partial(), run: (c, p, _q, b) => perf.updateGoal(c, p.id, b) },
+  { method: "GET", path: "/reviews", tag: "Performance", summary: "Reviews. Filters: employee_id, cycle_id, kind, status. The person sees the manager's part once shared", who: "The person, their manager, admin, HR", query: perf.ReviewsQuery, run: (c, _p, q) => perf.listReviews(c, q) },
+  { method: "POST", path: "/reviews", tag: "Performance", summary: "Start a probationary evaluation", who: "The manager, admin, HR", body: perf.StartBody, created: true, run: (c, _p, _q, b) => perf.startProbation(c, b) },
+  { method: "GET", path: "/reviews/{id}", tag: "Performance", summary: "One review", who: "The person, their manager, admin, HR", run: (c, p) => perf.getReview(c, p.id) },
+  { method: "POST", path: "/reviews/{id}/self", tag: "Performance", summary: "Submit the self review", who: "The person", body: perf.SelfBody, run: (c, p, _q, b) => perf.selfReview(c, p.id, b) },
+  { method: "POST", path: "/reviews/{id}/manager", tag: "Performance", summary: "Submit the manager review; for probation, with a recommendation", who: "The manager, admin, HR", body: perf.ManagerBody, run: (c, p, _q, b) => perf.managerReview(c, p.id, b) },
+  { method: "POST", path: "/reviews/{id}/share", tag: "Performance", summary: "Share the manager review with the person", who: "The manager, admin, HR", run: (c, p) => perf.share(c, p.id) },
+  { method: "POST", path: "/reviews/{id}/acknowledge", tag: "Performance", summary: "Acknowledge a shared review, with an optional comment", who: "The person", body: perf.AckBody, run: (c, p, _q, b) => perf.acknowledge(c, p.id, b) },
+  { method: "POST", path: "/reviews/{id}/probation-decision", tag: "Performance", summary: "Regularize, or end employment before probation ends", who: "Admin, HR; never their own", body: perf.DecisionBody, run: (c, p, _q, b) => perf.decide(c, p.id, b) },
+  { method: "GET", path: "/probation", tag: "Performance", summary: "People on probation, their evaluation dates and what's needed", who: "Managers (their team), admin, HR", run: (c) => perf.probation(c) },
   { method: "GET", path: "/document-alerts", tag: "Documents", summary: "Overdue, returned, expiring, expired and waiting for review, across the company", who: "Admin, HR", query: docs.AlertsQuery, run: (c, _p, q) => docs.alerts(c, q) },
   { method: "POST", path: "/document-alerts/run", tag: "Documents", summary: "Send the expiry notifications that are due (for a daily job)", who: "Admin, HR, API key with employees:write", run: (c) => docs.runAlerts(c) },
   { method: "GET", path: "/departments", tag: "Organization", summary: "Departments, with headcount", who: "Anyone", run: (c) => org.listDepartments(c) },

@@ -33,6 +33,9 @@ import type {
   ShiftAssignment,
   AppNotification,
   DisciplinaryCase,
+  Goal,
+  PerformanceReview,
+  ReviewCycle,
 } from "./types";
 import { DEFAULT_SETTINGS, monthlyContributions, periodFor, withholdingSemiMonthly } from "./payroll";
 import { addDays } from "./format";
@@ -42,6 +45,7 @@ import { isWeekend, localToIso, phDefaultCodes, spanMinutes, zoned } from "./tim
 import { DEFAULT_APPROVAL_SETTINGS } from "./approvals";
 import { DEFAULT_LOAN_SETTINGS } from "./loans";
 import { DEFAULT_DOCUMENT_TYPES, documentNotifications } from "./documents";
+import { DEFAULT_COMPETENCIES, blankReview, launchReviews, managerReviewed, selfReviewed, probationReview } from "./performance";
 import { buildCase, decidedCase, DEFAULT_OFFENSE_TYPES, explainedCase, explainedNotice, decisionNotice, hearingNotice, heardCase, issuedNte, nteNotice, preventiveCase, droppedCase } from "./discipline";
 import { issuePayslips } from "./payslips";
 import { seedAuditLog } from "./audit";
@@ -132,6 +136,7 @@ const rows: Row[] = [
   ["e46", "Cherry Mae", "Uy", "Banking Support Representative", "dep-ops", "loc-ceb", "e45", "2024-01-22"],
   ["e47", "Liza", "Manalo", "Patient Support Representative", "dep-ops", "loc-mnl", "e41", "2025-02-03"],
   ["e48", "Noel", "Pascual", "Technical Support Representative", "dep-ops", "loc-ceb", "e45", "2025-04-14"],
+  ["e53", "Bianca", "Flores", "Customer Service Representative", "dep-ops", "loc-mnl", "e41", "2026-06-15", "active", "full_time", "she/her"],
   // Former Client Operations and engineering staff, for turnover reporting
   ["e49", "Mark Anthony", "Bautista", "Customer Service Representative", "dep-ops", "loc-mnl", "e41", "2024-06-03", "offboarded"],
   ["e50", "Grace", "Navarro", "Patient Support Representative", "dep-ops", "loc-ceb", "e45", "2025-08-18", "offboarded"],
@@ -155,7 +160,7 @@ const clients: Client[] = [
 ];
 const CLIENT_OF: Record<string, string> = {
   e41: "cl-northwind", e42: "cl-northwind", e43: "cl-northwind",
-  e44: "cl-bluefin", e47: "cl-bluefin",
+  e44: "cl-bluefin", e47: "cl-bluefin", e53: "cl-northwind",
   e45: "cl-kestrel", e46: "cl-kestrel", e48: "cl-kestrel",
   e29: "cl-northwind", // Customer Success manager for the account
 };
@@ -176,7 +181,7 @@ const SHIFT_ASSIGNMENTS: Record<string, string> = {
   e16: "sc-ph-d1000", e19: "sc-ph-d0900", e21: "sc-ph-d0800", e22: "sc-ph-d0800", e25: "sc-ph-h0800",
   e29: "sc-ph-d2200", e32: "sc-ph-d0900", e34: "sc-ph-d0900", e37: "sc-ph-d0800",
   // Client Operations: US accounts on the night shift, Kestrel Bank in the morning
-  e39: "sc-ph-d0900", e40: "sc-ph-d0900", e41: "sc-ph-d2200", e42: "sc-ph-d2200", e43: "sc-ph-d2200", e47: "sc-ph-d2200",
+  e39: "sc-ph-d0900", e40: "sc-ph-d0900", e41: "sc-ph-d2200", e42: "sc-ph-d2200", e43: "sc-ph-d2200", e47: "sc-ph-d2200", e53: "sc-ph-d2200",
   e44: "sc-ph-d0700", e45: "sc-ph-d0700", e46: "sc-ph-d0700", e48: "sc-ph-d0700",
   // Singapore
   e03: "sc-sg-d0900", e06: "sc-sg-d0900", e12: "sc-sg-d0900", e23: "sc-sg-d0900", e27: "sc-sg-d0900",
@@ -199,6 +204,7 @@ const PH_TERMS: Record<string, Partial<Employee>> = {
   e32: { employment_status_ph: "project", contract_end_date: null, regularized_on: null, probation_end_date: null }, // project with no end date: flagged
   e34: { employment_status_ph: "probationary", standards_given_on: null, regularized_on: null }, // starts Dec 1, standards not yet given
   e37: { employment_status_ph: "probationary", standards_given_on: "2026-11-03", regularized_on: null }, // on probation until May 1, 2027
+  e53: { employment_status_ph: "probationary", regularized_on: null }, // probation ends Dec 11, 2026: final evaluation due
 };
 
 const isPhLocation = (loc: string) => loc === "loc-mnl" || loc === "loc-ceb";
@@ -389,7 +395,7 @@ const COMP: Record<string, [basis: "monthly" | "hourly", rate: number, manageria
   e22: ["monthly", 52000], e25: ["hourly", 150], e29: ["monthly", 45000], e32: ["monthly", 58000],
   e34: ["monthly", 72000], e37: ["monthly", 32000],
   e39: ["monthly", 150000, true], e40: ["monthly", 45000], e41: ["monthly", 38000], e42: ["monthly", 24000], e43: ["monthly", 23000],
-  e44: ["monthly", 22000], e45: ["monthly", 36000], e46: ["monthly", 21000], e47: ["monthly", 23500], e48: ["monthly", 25000],
+  e44: ["monthly", 22000], e45: ["monthly", 36000], e46: ["monthly", 21000], e47: ["monthly", 23500], e48: ["monthly", 25000], e53: ["monthly", 21500],
 };
 const compensation: Compensation[] = Object.entries(COMP).map(([id, [basis, rate, managerial]]) => ({
   id: `comp-${id}`, employee_id: id, pay_basis: basis, rate, is_managerial: !!managerial, on_ph_payroll: true,
@@ -723,6 +729,10 @@ export const seed: Database = {
   loan_settings: { ...DEFAULT_LOAN_SETTINGS },
   offense_types: DEFAULT_OFFENSE_TYPES.map((t) => ({ ...t, organization_id: ORG_ID })),
   disciplinary_cases: [],
+  competencies: DEFAULT_COMPETENCIES.map((c) => ({ ...c, organization_id: ORG_ID })),
+  review_cycles: [],
+  goals: [],
+  performance_reviews: [],
   audit_log: [],
 };
 
@@ -812,6 +822,63 @@ export const seed: Database = {
   const off = (eid: string, from: string, to: string) => (r: TimeRecord) => !(r.employee_id === eid && r.work_date >= from && r.work_date <= to);
   const e42 = seed.disciplinary_cases.find((x) => x.id === "case-e42-2")!;
   seed.time_records = seed.time_records.filter(off("e42", e42.suspension_start!, e42.suspension_end!)).filter(off("e44", "2026-11-20", "2026-12-31")).filter(off("e48", "2026-11-19", "2026-11-20"));
+}
+
+// Performance (docs/performance.md): a closed mid-year check-in, the 2026 annual review just launched, goals, and probation evaluations.
+{
+  let n = 0;
+  const nid = (p: string) => () => `${p}-${++n}`;
+  const score = (key: string) => { let h = 7; for (const ch of key) h = (h * 31 + ch.charCodeAt(0)) % 1000; return h < 80 ? 2 : h < 560 ? 3 : h < 900 ? 4 : 5; };
+  const rate = (r: PerformanceReview, salt: string) => {
+    const ids = [...seed.competencies.filter((c) => c.kind === (r.kind === "cycle" ? "core" : "probation")).map((c) => c.id), ...seed.goals.filter((g) => g.employee_id === r.employee_id && g.cycle_id === r.cycle_id).map((g) => g.id)];
+    return Object.fromEntries(ids.map((id) => [id, score(`${r.employee_id}${id}${salt}`)]));
+  };
+  const mid: ReviewCycle = { id: "cyc-2026-mid", organization_id: ORG_ID, name: "2026 mid-year check-in", period_start: "2026-01-01", period_end: "2026-06-30", self_due: "2026-07-10", manager_due: "2026-07-24", goal_weight: 0, status: "closed", launched_at: at("2026-06-29", "09:00"), closed_at: at("2026-08-03", "09:00") };
+  const annual: ReviewCycle = { id: "cyc-2026", organization_id: ORG_ID, name: "2026 annual review", period_start: "2026-01-01", period_end: "2026-12-31", self_due: "2026-12-11", manager_due: "2026-12-18", goal_weight: 60, status: "open", launched_at: at("2026-11-23", "09:00"), closed_at: null };
+  seed.review_cycles = [mid, annual];
+
+  // Mid-year: everyone reviewed, shared and acknowledged.
+  const midReviews = launchReviews(seed, mid, "2026-06-29", mid.launched_at!, nid("rv-mid"), ORG_ID).map((r) => {
+    let x = selfReviewed(r, { ratings: rate(r, "s"), comment: "Steady first half. I want to get faster on the harder tickets." }, at("2026-07-08", "17:00"));
+    x = managerReviewed(seed, x, { ratings: rate(r, "m"), strengths: "Dependable and easy to work with. Customers and teammates trust them.", improvements: "Take on one stretch project in the second half." }, at("2026-07-20", "15:00"));
+    return { ...x, status: "acknowledged" as const, shared_at: at("2026-07-22", "10:00"), acknowledged_at: at("2026-07-23", "09:00") };
+  });
+
+  // Goals for the year, for a few people.
+  const G = (id: string, employee_id: string, title: string, weight: number, progress: number, due: string | null = "2026-12-31", by = employees.find((e) => e.id === employee_id)!.manager_id!): Goal => ({
+    id, organization_id: ORG_ID, employee_id, cycle_id: annual.id, title, description: null, weight, due_date: due, progress, status: progress === 100 ? "done" : "active", created_by: by, created_at: at("2026-01-15", "10:00"),
+  });
+  seed.goals = [
+    G("goal-e16-1", "e16", "Ship the new payslip PDF export", 40, 100, "2026-09-30"),
+    G("goal-e16-2", "e16", "Cut p95 API latency to under 300 ms", 40, 70),
+    G("goal-e16-3", "e16", "Mentor one new engineer through onboarding", 20, 100, "2026-06-30", "e16"),
+    G("goal-e42-1", "e42", "Keep CSAT at 90% or higher", 50, 90),
+    G("goal-e42-2", "e42", "Average handle time under 6 minutes", 30, 80),
+    G("goal-e42-3", "e42", "Pass the Northwind product certification", 20, 100, "2026-08-31", "e42"),
+    G("goal-e43-1", "e43", "Keep CSAT at 90% or higher", 50, 75),
+    G("goal-e43-2", "e43", "Schedule adherence of 95%", 50, 60),
+    G("goal-e13-1", "e13", "Own the time records service end to end", 60, 100),
+    G("goal-e13-2", "e13", "Write the runbook for the payroll close", 40, 100, "2026-10-31"),
+  ];
+
+  // Annual: launched on Monday. Some self reviews are in; one review is already shared.
+  const annualReviews = launchReviews(seed, annual, TODAY_LOCAL, annual.launched_at!, nid("rv-2026"), ORG_ID).map((r) => {
+    if (!["e16", "e42", "e43", "e13", "e12", "e46"].includes(r.employee_id)) return r;
+    let x = selfReviewed(r, { ratings: rate(r, "s2"), comment: "Hit most of what I set out to do. Next year I want to lead something end to end." }, at("2026-11-25", "16:00"));
+    if (r.employee_id === "e13" || r.employee_id === "e12") {
+      x = managerReviewed({ ...seed, review_cycles: [mid, annual] }, x, { ratings: rate(r, "m2"), strengths: "Owned the time records service and made the payroll close predictable.", improvements: "Bring others along: write more of it down and pair more." }, at("2026-11-26", "14:00"));
+      if (r.employee_id === "e13") x = { ...x, status: "shared", shared_at: at("2026-11-26", "16:00") };
+    }
+    return x;
+  });
+
+  // Bianca is on probation until Dec 11. Mid-probation went fine; the final evaluation is due and not done.
+  const e53 = employees.find((e) => e.id === "e53")!;
+  let m = probationReview(seed, e53, "probation_mid", "rv-e53-mid", ORG_ID, at("2026-09-08", "09:00"));
+  m = managerReviewed(seed, m, { ratings: { "ps-attendance": 4, "ps-quality": 3, "ps-targets": 3, "ps-policies": 4, "ps-training": 4 }, strengths: "Never late, and customers like her. Finished the Northwind training a week early.", improvements: "Quality score is 86%, just over the line. Work on account verification steps.", recommendation: "regularize" }, at("2026-09-11", "15:00"));
+  m = { ...m, status: "acknowledged", shared_at: at("2026-09-11", "16:00"), acknowledged_at: at("2026-09-12", "09:00"), employee_comment: "Thanks. I'll ask Kristine to review my calls." };
+  const f = probationReview(seed, e53, "probation_final", "rv-e53-final", ORG_ID, at("2026-11-20", "09:00"));
+  seed.performance_reviews = [...midReviews, ...annualReviews, m, f];
 }
 
 // The previous period was finalized at its cutoff, which saved everyone's payslip.

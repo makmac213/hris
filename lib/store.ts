@@ -15,8 +15,12 @@ import {
   validateDecision as validateCaseDecision, validateDrop, validateExplanation, validateExtend, validateHearing, validateNte, validateOffense, validatePreventive, validateReport,
   type DecisionInput as CaseDecisionInput, type ExplanationInput, type HearingInput, type NteInput, type PreventiveInput, type ReportInput,
 } from "./discipline";
+import {
+  launchReviews, managerReviewed, probationDecided, probationReview, selfReviewed, validateAcknowledge, validateCycle, validateGoal, validateManager,
+  validateProbationDecision, validateSelf, validateShare, validateStartProbation, type CycleInput, type GoalInput, type ManagerInput, type ProbationDecisionInput, type SelfInput,
+} from "./performance";
 import { buildDocument, probationPatch, returnedNotice, reviewed, validateDocument, validateReview, validateType, type NewDocumentInput, type ReviewInput } from "./documents";
-import type { DisciplinaryCase, OffenseType, DocumentType, Loan, LoanPayment, LoanSettings, ApprovalSettings, Client, Department, Location, ScheduleSettings, LeaveAdjustment, LeaveRequest, LeaveType, SeparationReason, AppRole, Compensation, CorrectionKind, CorrectionRequest, Database, Employee, EmployeePayrollSettings, OnboardingCase, OnboardingTask, OvertimeRequest, PayItem, PayItemType, PayrollSettings, ShiftCode, TimeRecord } from "./types";
+import type { Competency, Goal, PerformanceReview, ReviewCycle, ReviewKind, DisciplinaryCase, OffenseType, DocumentType, Loan, LoanPayment, LoanSettings, ApprovalSettings, Client, Department, Location, ScheduleSettings, LeaveAdjustment, LeaveRequest, LeaveType, SeparationReason, AppRole, Compensation, CorrectionKind, CorrectionRequest, Database, Employee, EmployeePayrollSettings, OnboardingCase, OnboardingTask, OvertimeRequest, PayItem, PayItemType, PayrollSettings, ShiftCode, TimeRecord } from "./types";
 import { type AssignmentInput, assignmentId, checkAssignments, leaveNotifications, lockReason, scheduleFor, toAssignments, workDateFor as workDateForDb } from "./schedule";
 import { buildOnboardingTasks, ORG_ID, seed, TEMPLATE_ID, TODAY } from "./mock-data";
 import { probationEndFor } from "./employment";
@@ -730,5 +734,110 @@ export function saveOffenseType(row: Omit<OffenseType, "id" | "organization_id">
   if (Object.keys(errors).length) return errors;
   const saved: OffenseType = { ...row, id: row.id ?? uid("of"), organization_id: ORG_ID, code: row.code.trim(), name: row.name.trim() };
   commit({ ...db, offense_types: db.offense_types.some((t) => t.id === saved.id) ? db.offense_types.map((t) => (t.id === saved.id ? saved : t)) : [...db.offense_types, saved] });
+  return {};
+}
+
+// ---- Performance (docs/performance.md) ------------------------------------------------------
+
+const reviewById = (id: string) => db.performance_reviews.find((r) => r.id === id)!;
+const withReview = (r: PerformanceReview, extra: Partial<Database> = {}) =>
+  commit({ ...db, performance_reviews: db.performance_reviews.map((x) => (x.id === r.id ? r : x)), ...extra });
+
+export function saveCycle(input: CycleInput & { id?: string }): Record<string, string> {
+  const errors = validateCycle(input);
+  if (Object.keys(errors).length) return errors;
+  const old = db.review_cycles.find((c) => c.id === input.id);
+  const row: ReviewCycle = { ...(old ?? { status: "draft" as const, launched_at: null, closed_at: null }), ...input, id: input.id ?? uid("cyc"), organization_id: ORG_ID, name: input.name.trim() };
+  commit({ ...db, review_cycles: old ? db.review_cycles.map((c) => (c.id === row.id ? row : c)) : [...db.review_cycles, row] });
+  return {};
+}
+
+export function launchCycle(id: string): number {
+  const c = db.review_cycles.find((x) => x.id === id)!;
+  const now = caseNow();
+  const open = { ...c, status: "open" as const, launched_at: c.launched_at ?? now };
+  const made = launchReviews(db, open, TODAY, now, () => uid("rv"), ORG_ID);
+  commit({ ...db, review_cycles: db.review_cycles.map((x) => (x.id === id ? open : x)), performance_reviews: [...db.performance_reviews, ...made] });
+  return made.length;
+}
+
+export function closeCycle(id: string) {
+  commit({ ...db, review_cycles: db.review_cycles.map((x) => (x.id === id ? { ...x, status: "closed" as const, closed_at: caseNow() } : x)) });
+}
+
+export function saveCompetency(row: Omit<Competency, "id" | "organization_id"> & { id?: string }): Record<string, string> {
+  if (!row.name.trim()) return { name: "Name it." };
+  const saved: Competency = { ...row, id: row.id ?? uid("cp"), organization_id: ORG_ID, name: row.name.trim() };
+  commit({ ...db, competencies: db.competencies.some((c) => c.id === saved.id) ? db.competencies.map((c) => (c.id === saved.id ? saved : c)) : [...db.competencies, saved] });
+  return {};
+}
+
+export function saveGoal(actorId: string, input: GoalInput & { id?: string }): Record<string, string> {
+  const actor = db.employees.find((e) => e.id === actorId)!;
+  const errors = validateGoal(db, actor, input, input.id);
+  if (Object.keys(errors).length) return errors;
+  const old = db.goals.find((g) => g.id === input.id);
+  const row: Goal = {
+    ...(old ?? { created_by: actorId, created_at: caseNow() }), id: input.id ?? uid("goal"), organization_id: ORG_ID, employee_id: input.employee_id, cycle_id: input.cycle_id,
+    title: input.title.trim(), description: input.description?.trim() || null, weight: input.weight, due_date: input.due_date || null, progress: input.progress ?? old?.progress ?? 0,
+    status: input.status ?? old?.status ?? "active",
+  } as Goal;
+  commit({ ...db, goals: old ? db.goals.map((g) => (g.id === row.id ? row : g)) : [...db.goals, row] });
+  return {};
+}
+
+export function startProbationReview(actorId: string, employeeId: string, kind: ReviewKind): Record<string, string> & { id?: string } {
+  const actor = db.employees.find((e) => e.id === actorId)!;
+  const errors = validateStartProbation(db, actor, employeeId, kind, TODAY);
+  if (Object.keys(errors).length) return errors;
+  const r = probationReview(db, db.employees.find((e) => e.id === employeeId)!, kind, uid("rv"), ORG_ID, caseNow());
+  commit({ ...db, performance_reviews: [...db.performance_reviews, r] });
+  return { id: r.id };
+}
+
+export function submitSelfReview(id: string, actorId: string, input: SelfInput): Record<string, string> {
+  const r = reviewById(id);
+  const errors = validateSelf(db, r, actorId, input);
+  if (Object.keys(errors).length) return errors;
+  withReview(selfReviewed(r, input, caseNow()));
+  return {};
+}
+
+export function submitManagerReview(id: string, actorId: string, input: ManagerInput): Record<string, string> {
+  const r = reviewById(id);
+  const errors = validateManager(db, r, db.employees.find((e) => e.id === actorId)!, input, TODAY);
+  if (Object.keys(errors).length) return errors;
+  withReview(managerReviewed(db, r, input, caseNow()));
+  return {};
+}
+
+export function shareReview(id: string, actorId: string): Record<string, string> {
+  const r = reviewById(id);
+  const errors = validateShare(db, r, db.employees.find((e) => e.id === actorId)!);
+  if (Object.keys(errors).length) return errors;
+  withReview({ ...r, status: "shared", shared_at: caseNow() });
+  return {};
+}
+
+export function acknowledgeReview(id: string, actorId: string, comment: string): Record<string, string> {
+  const r = reviewById(id);
+  const errors = validateAcknowledge(r, actorId);
+  if (Object.keys(errors).length) return errors;
+  withReview({ ...r, status: "acknowledged", acknowledged_at: caseNow(), employee_comment: comment.trim() || null });
+  return {};
+}
+
+export function decideProbation(id: string, actorId: string, input: ProbationDecisionInput): Record<string, string> {
+  const r = reviewById(id);
+  const errors = validateProbationDecision(db, r, db.employees.find((e) => e.id === actorId)!, input, TODAY);
+  if (Object.keys(errors).length) return errors;
+  const d = probationDecided(db, r, actorId, input, caseNow());
+  const e = db.employees.find((x) => x.id === r.employee_id)!;
+  withReview(d.review, {
+    employees: db.employees.map((x) => (x.id === e.id ? { ...x, ...d.employeePatch } : x)),
+    employment_events: [...db.employment_events, input.decision === "regularized"
+      ? { id: `ev-${e.id}-reg-${input.date}`, employee_id: e.id, effective_date: input.date, kind: "regularized" as const, job_title: e.job_title, department_id: e.department_id, note: "Regularized after the final probation evaluation" }
+      : { id: `ev-${e.id}-sep-${input.date}`, employee_id: e.id, effective_date: input.date, kind: "separated" as const, job_title: e.job_title, department_id: e.department_id, note: "Didn't meet the standards for regularization" }],
+  });
   return {};
 }

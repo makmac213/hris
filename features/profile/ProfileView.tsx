@@ -9,13 +9,14 @@ import type { Employee, EmploymentStatus } from "@/lib/types";
 import { PayTab } from "./PayTab";
 import { DocumentFile } from "@/features/documents/DocumentFile";
 import { CaseList } from "@/features/discipline/CaseView";
+import { GoalsPanel, ReviewList } from "@/features/performance/PerformanceView";
 import { ReportDialog } from "@/features/discipline/DisciplineView";
 import { caseAccess, canReport } from "@/lib/discipline";
 import { canSeeFile, fileOf } from "@/lib/documents";
 import { EmploymentTerms, LeaveTab } from "./EmploymentTab";
 import { Avatar, Button, Dialog, EmptyState, Field, Icon, PersonCell, Progress, StatusBadge, Blank } from "@/components/ui";
 
-type Tab = "overview" | "employment" | "leave" | "documents" | "pay" | "conduct";
+type Tab = "overview" | "employment" | "leave" | "documents" | "pay" | "performance" | "conduct";
 
 const eventLabel: Record<string, string> = {
   hired: "Joined", promotion: "Promoted", transfer: "Left the company", title_change: "Title changed",
@@ -30,7 +31,7 @@ export function ProfileView({ id }: { id: string }) {
   useEffect(() => {
     // Links like /employees/e16?tab=documents open on that tab.
     const t = new URLSearchParams(window.location.search || window.location.hash.split("?")[1] || "").get("tab");
-    if (t === "documents" || t === "pay" || t === "leave" || t === "employment" || t === "conduct") setTab(t);
+    if (t === "documents" || t === "pay" || t === "leave" || t === "employment" || t === "conduct" || t === "performance") setTab(t);
   }, []);
   const [editing, setEditing] = useState(false);
   const [reporting, setReporting] = useState(false);
@@ -61,6 +62,7 @@ export function ProfileView({ id }: { id: string }) {
   const file = fileOf(db, e, today());
   const shift = db.shift_codes.find((s) => s.id === e.shift_code_id);
   const canSeeDocs = canSeeFile(viewer, e.id); // never managers (Data Privacy Act)
+  const canSeePerformance = canManage || viewer.id === e.id || e.manager_id === viewer.id;
   const canSeeConduct = canManage || viewer.id === e.id; // discipline cases: the person, admin and HR
   const cases = db.disciplinary_cases.filter((c) => c.employee_id === e.id && caseAccess(viewer, c)).sort((a, b) => b.incident_date.localeCompare(a.incident_date));
   const mayReport = e.status !== "offboarded" && canReport(db, viewer, e.id);
@@ -107,7 +109,7 @@ export function ProfileView({ id }: { id: string }) {
       )}
 
       <div className="tabs" role="tablist" aria-label="Profile sections">
-        {(["overview", "employment", "leave", "documents", "pay", "conduct"] as Tab[]).filter((t) => (t !== "documents" || canSeeDocs) && (t !== "conduct" || canSeeConduct) && (t !== "pay" || canManage) && (t !== "leave" || (onPh && (canManage || viewer.id === e.id)))).map((t) => (
+        {(["overview", "employment", "leave", "documents", "pay", "performance", "conduct"] as Tab[]).filter((t) => (t !== "documents" || canSeeDocs) && (t !== "conduct" || canSeeConduct) && (t !== "performance" || canSeePerformance) && (t !== "pay" || canManage) && (t !== "leave" || (onPh && (canManage || viewer.id === e.id)))).map((t) => (
           <button
             key={t}
             type="button"
@@ -118,7 +120,7 @@ export function ProfileView({ id }: { id: string }) {
             className={tab === t ? "tab tab-on" : "tab"}
             onClick={() => setTab(t)}
           >
-            {t === "overview" ? "Overview" : t === "employment" ? "Employment" : t === "leave" ? "Leave" : t === "pay" ? "Pay" : t === "conduct" ? "Conduct" : `Documents (${file.done} of ${file.total})`}
+            {t === "overview" ? "Overview" : t === "employment" ? "Employment" : t === "leave" ? "Leave" : t === "pay" ? "Pay" : t === "conduct" ? "Conduct" : t === "performance" ? "Performance" : `Documents (${file.done} of ${file.total})`}
           </button>
         ))}
       </div>
@@ -219,6 +221,12 @@ export function ProfileView({ id }: { id: string }) {
 
       {tab === "pay" && canManage && <PayTab employee={e} />}
 
+      {tab === "performance" && canSeePerformance && (
+        <div className="stack-lg" role="tabpanel" id="panel-performance" aria-labelledby="tab-performance">
+          <GoalsPanel employee={e} />
+          <section className="section"><h2 className="sub-h">Reviews</h2><ReviewList employee={e} /></section>
+        </div>
+      )}
       {tab === "conduct" && canSeeConduct && (
         <section className="section" role="tabpanel" id="panel-conduct" aria-labelledby="tab-conduct">
           <div className="section-head">

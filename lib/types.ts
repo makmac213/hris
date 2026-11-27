@@ -591,6 +591,81 @@ export interface DisciplinaryCase {
   dropped_at: string | null;
 }
 
+export type CompetencyKind = "core" | "probation";
+export interface Competency {
+  id: string;
+  organization_id: string;
+  kind: CompetencyKind; // core: every review; probation: the standards for regularization (Art. 296)
+  name: string;
+  description: string | null;
+  active: boolean;
+}
+
+export type CycleStatus = "draft" | "open" | "closed";
+export interface ReviewCycle {
+  id: string;
+  organization_id: string;
+  name: string;
+  period_start: string;
+  period_end: string;
+  self_due: string;
+  manager_due: string;
+  goal_weight: number; // 0 to 100: share of the overall rating from goals
+  status: CycleStatus;
+  launched_at: string | null;
+  closed_at: string | null;
+}
+
+export type GoalStatus = "active" | "done" | "dropped";
+export interface Goal {
+  id: string;
+  organization_id: string;
+  employee_id: string;
+  cycle_id: string | null;
+  title: string;
+  description: string | null;
+  weight: number; // percent
+  due_date: string | null;
+  progress: number; // 0 to 100
+  status: GoalStatus;
+  created_by: string;
+  created_at: string;
+}
+
+export type ReviewKind = "cycle" | "probation_mid" | "probation_final";
+export type ReviewStatus = "self_review" | "manager_review" | "submitted" | "shared" | "acknowledged";
+export type Ratings = Record<string, number>; // competency or goal id to 1..5
+
+export interface PerformanceReview {
+  id: string;
+  organization_id: string;
+  employee_id: string;
+  reviewer_id: string;
+  kind: ReviewKind;
+  cycle_id: string | null;
+  due_date: string; // the manager's due date
+  self_due: string | null;
+  status: ReviewStatus;
+  self_ratings: Ratings;
+  self_comment: string | null;
+  self_submitted_at: string | null;
+  manager_ratings: Ratings;
+  strengths: string | null;
+  improvements: string | null;
+  overall: number | null;
+  recommendation: "regularize" | "not_regularize" | null; // probation only
+  manager_submitted_at: string | null;
+  shared_at: string | null;
+  acknowledged_at: string | null;
+  employee_comment: string | null;
+  // Probation decision (final evaluation)
+  decision: "regularized" | "not_regularized" | null;
+  decision_date: string | null; // regularization date, or the last day
+  decided_by: string | null;
+  decided_at: string | null;
+  created_at: string;
+}
+
 export interface Database {
   departments: Department[];
   locations: Location[];
@@ -627,5 +702,9 @@ export interface Database {
   loan_settings: LoanSettings;
   offense_types: OffenseType[];
   disciplinary_cases: DisciplinaryCase[];
+  competencies: Competency[];
+  review_cycles: ReviewCycle[];
+  goals: Goal[];
+  performance_reviews: PerformanceReview[];
   audit_log: AuditEntry[];
 }
