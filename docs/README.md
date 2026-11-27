@@ -21,6 +21,7 @@ All planning and documentation for the project lives here. Start with the roadma
 | [Organization and scheduling](scheduling.md) | Departments, branches, clients; the operations schedule, leave gaps, cover and notifications |
 | [Loans and advances](loans.md) | SSS and Pag-IBIG loans, company loans and cash advances: balances, the ledger, requests, final pay and remittance |
 | [Employee documents (201 file)](documents.md) | Document types, uploads and HR review, due dates, expiry alerts, privacy, probation standards |
+| [Discipline and incidents](discipline.md) | Code of conduct, notice to explain, hearing, decision, suspensions in payroll, dismissal |
 | [Reports and audit trail](reports.md) | HR, executive, payroll and audit reports; who sees which; filters, CSV and PDF export, the API, and the audit log |
 
 Modules:
@@ -36,5 +37,6 @@ Modules:
 | [Reports and audit trail](reports.md) | Built (`feature/reports`) |
 | [Loans and advances](loans.md) | Built (PR #8) |
 | [Employee documents (201 file)](documents.md) | Built |
+| [Discipline and incidents](discipline.md) | Built |
 
 Write new planning docs here too: one file per topic, linked from this page.

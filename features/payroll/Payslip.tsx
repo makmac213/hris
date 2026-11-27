@@ -82,7 +82,7 @@ export function Payslip({ slip, showEmployer }: { slip: PayslipData; showEmploye
                 <td className="num">{d.future ? <span className="muted">Projected</span> : formatDuration(d.workedMin + d.otMin)}</td>
                 <td>
                   {[
-                    d.absent && "Absent",
+                    d.suspension ? (d.suspension.kind === "penalty" ? "Suspended" : d.suspension.paid ? "Preventive suspension, paid" : "Preventive suspension") : d.absent && "Absent",
                     d.incomplete && "No time out",
                     d.lateMin > 0 && !d.incomplete && `Late ${formatDuration(d.lateMin)}`,
                     d.undertimeMin > 0 && !d.incomplete && `Undertime ${formatDuration(d.undertimeMin)}`,

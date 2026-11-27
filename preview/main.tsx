@@ -24,6 +24,9 @@ import { ReportsView } from "@/features/reports/ReportsView";
 import { LoansView } from "@/features/loans/LoansView";
 import { DocumentsView } from "@/features/documents/DocumentsView";
 import { MyDocumentsView } from "@/features/documents/MyDocumentsView";
+import { DisciplineView } from "@/features/discipline/DisciplineView";
+import { CaseView } from "@/features/discipline/CaseView";
+import { MyCasesView } from "@/features/discipline/MyCasesView";
 import { usePathname } from "./shims/navigation";
 
 function Routes() {
@@ -51,6 +54,9 @@ function Routes() {
   else if (parts[0] === "loans") view = <LoansView />;
   else if (parts[0] === "documents") view = <DocumentsView />;
   else if (parts[0] === "my-documents") view = <MyDocumentsView />;
+  else if (parts[0] === "discipline" && parts[1]) view = <CaseView key={parts[1]} id={parts[1]} />;
+  else if (parts[0] === "discipline") view = <DisciplineView />;
+  else if (parts[0] === "my-cases") view = <MyCasesView />;
   else view = <DirectoryView />;
   return <AppShell>{view}</AppShell>;
 }

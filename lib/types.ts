@@ -457,7 +457,8 @@ export interface ApprovalSettings {
   approver_roles: ("hr" | "operations")[];
 }
 
-export type NotificationKind = "leave_approved_on_shift" | "short_notice_leave" | "missing_time_out" | "document_expiring" | "document_expired" | "document_returned" | "documents_summary";
+export type NotificationKind = "leave_approved_on_shift" | "short_notice_leave" | "missing_time_out" | "document_expiring" | "document_expired" | "document_returned" | "documents_summary"
+  | "nte_issued" | "case_explained" | "hearing_scheduled" | "case_decided";
 
 export interface AppNotification {
   id: string;
@@ -525,6 +526,71 @@ export interface LoanSettings {
   one_open_at_a_time: boolean; // one company loan, advance or request at a time
 }
 
+export type OffenseGravity = "minor" | "less_serious" | "serious" | "grave";
+export type OffenseCategory = "attendance" | "conduct" | "integrity" | "safety" | "performance" | "other";
+export type JustCause = "serious_misconduct" | "willful_disobedience" | "gross_neglect" | "fraud" | "breach_of_trust" | "crime" | "analogous";
+export type PenaltyAction = "verbal_warning" | "written_warning" | "suspension" | "dismissal";
+export interface PenaltyStep { action: PenaltyAction; days: number | null } // days: suspension only
+
+export interface OffenseType {
+  id: string;
+  organization_id: string;
+  code: string;
+  name: string;
+  category: OffenseCategory;
+  gravity: OffenseGravity;
+  just_cause: JustCause | null; // needed for dismissal (Art. 297)
+  ladder: PenaltyStep[]; // 1st, 2nd, ... offense; past the end the last step repeats
+  reset_months: number; // an earlier offense counts toward the next step within this many months
+  description: string | null;
+  active: boolean;
+}
+
+export type CaseFinding = "cleared" | "liable";
+
+export interface DisciplinaryCase {
+  id: string;
+  organization_id: string;
+  employee_id: string;
+  offense_type_id: string;
+  incident_date: string;
+  description: string; // what happened, where
+  witnesses: string | null;
+  reported_by: string;
+  reported_at: string;
+  // Notice to explain
+  nte_issued_by: string | null;
+  nte_issued_at: string | null;
+  nte_text: string | null; // the specific acts and the rule broken
+  nte_possible_penalty: PenaltyStep | null; // the heaviest it can lead to, stated in the notice
+  explanation_due: string | null; // date, at least 5 calendar days after the notice
+  // Explanation
+  explanation: string | null;
+  explained_at: string | null;
+  explanation_recorded_by: string | null; // HR, for a paper explanation; null when the employee wrote it
+  hearing_requested: boolean;
+  // Hearing
+  hearing_at: string | null;
+  hearing_place: string | null;
+  hearing_held: boolean;
+  hearing_notes: string | null;
+  // Preventive suspension (Omnibus Rules, Book V, Rule XIV)
+  preventive_start: string | null;
+  preventive_end: string | null;
+  preventive_reason: string | null;
+  // Decision
+  finding: CaseFinding | null;
+  penalty: PenaltyStep | null;
+  suspension_start: string | null;
+  suspension_end: string | null; // the last suspended workday
+  decision_reasons: string | null;
+  decided_by: string | null;
+  decided_at: string | null;
+  effective_date: string | null;
+  dropped_reason: string | null;
+  dropped_at: string | null;
+}
+
 export interface Database {
   departments: Department[];
   locations: Location[];
@@ -559,5 +625,7 @@ export interface Database {
   loans: Loan[];
   loan_payments: LoanPayment[];
   loan_settings: LoanSettings;
+  offense_types: OffenseType[];
+  disciplinary_cases: DisciplinaryCase[];
   audit_log: AuditEntry[];
 }

@@ -10,8 +10,13 @@ import { issuePayslips } from "./payslips";
 import { useSyncExternalStore } from "react";
 import { formatInstant } from "./time";
 import { formatDate } from "./format";
+import {
+  buildCase, decidedCase, decisionNotice, droppedCase, explainedCase, explainedNotice, hearingNotice, heardCase, issuedNte, nteNotice, preventiveCase,
+  validateDecision as validateCaseDecision, validateDrop, validateExplanation, validateExtend, validateHearing, validateNte, validateOffense, validatePreventive, validateReport,
+  type DecisionInput as CaseDecisionInput, type ExplanationInput, type HearingInput, type NteInput, type PreventiveInput, type ReportInput,
+} from "./discipline";
 import { buildDocument, probationPatch, returnedNotice, reviewed, validateDocument, validateReview, validateType, type NewDocumentInput, type ReviewInput } from "./documents";
-import type { DocumentType, Loan, LoanPayment, LoanSettings, ApprovalSettings, Client, Department, Location, ScheduleSettings, LeaveAdjustment, LeaveRequest, LeaveType, SeparationReason, AppRole, Compensation, CorrectionKind, CorrectionRequest, Database, Employee, EmployeePayrollSettings, OnboardingCase, OnboardingTask, OvertimeRequest, PayItem, PayItemType, PayrollSettings, ShiftCode, TimeRecord } from "./types";
+import type { DisciplinaryCase, OffenseType, DocumentType, Loan, LoanPayment, LoanSettings, ApprovalSettings, Client, Department, Location, ScheduleSettings, LeaveAdjustment, LeaveRequest, LeaveType, SeparationReason, AppRole, Compensation, CorrectionKind, CorrectionRequest, Database, Employee, EmployeePayrollSettings, OnboardingCase, OnboardingTask, OvertimeRequest, PayItem, PayItemType, PayrollSettings, ShiftCode, TimeRecord } from "./types";
 import { type AssignmentInput, assignmentId, checkAssignments, leaveNotifications, lockReason, scheduleFor, toAssignments, workDateFor as workDateForDb } from "./schedule";
 import { buildOnboardingTasks, ORG_ID, seed, TEMPLATE_ID, TODAY } from "./mock-data";
 import { probationEndFor } from "./employment";
@@ -70,6 +75,7 @@ export const PROTOTYPE_USERS = [
   { id: "e06", label: "Priya Raman", sub: "Manager" },
   { id: "e16", label: "Miguel Ramos", sub: "Employee" },
   { id: "e25", label: "Paolo Mendoza", sub: "Employee, half-day" },
+  { id: "e48", label: "Noel Pascual", sub: "Employee, with a notice to explain" },
 ];
 
 // ---- Queries -------------------------------------------------------------
@@ -626,5 +632,103 @@ export function saveDocumentType(row: Omit<DocumentType, "id" | "organization_id
   if (Object.keys(errors).length) return errors;
   const saved: DocumentType = { ...row, id: row.id ?? uid("dt"), organization_id: ORG_ID, name: row.name.trim() };
   commit({ ...db, document_types: db.document_types.some((t) => t.id === saved.id) ? db.document_types.map((t) => (t.id === saved.id ? saved : t)) : [...db.document_types, saved] });
+  return {};
+}
+
+// ---- Discipline (docs/discipline.md) ------------------------------------------------------
+
+/** Now, on the prototype's fixed date. */
+const caseNow = () => `${TODAY}${new Date().toISOString().slice(10)}`;
+const caseById = (id: string) => db.disciplinary_cases.find((c) => c.id === id)!;
+const withCase = (c: DisciplinaryCase, extra: Partial<Database> = {}) =>
+  commit({ ...db, disciplinary_cases: db.disciplinary_cases.map((x) => (x.id === c.id ? c : x)), ...extra });
+
+export function reportIncident(reporterId: string, input: ReportInput): Record<string, string> & { id?: string } {
+  const reporter = db.employees.find((e) => e.id === reporterId)!;
+  const errors = validateReport(db, reporter, input, TODAY);
+  if (Object.keys(errors).length) return errors;
+  const c = buildCase(input, reporterId, uid("case"), ORG_ID, caseNow());
+  commit({ ...db, disciplinary_cases: [...db.disciplinary_cases, c] });
+  return {};
+}
+
+export function issueNoticeToExplain(id: string, actorId: string, input: NteInput): Record<string, string> {
+  const c = caseById(id);
+  const errors = validateNte(c, actorId, input, TODAY);
+  if (Object.keys(errors).length) return errors;
+  const now = caseNow();
+  const next = issuedNte(db, c, actorId, input, now);
+  withCase(next, { notifications: [nteNotice(db, next, now, uid("ntf"), ORG_ID), ...db.notifications] });
+  return {};
+}
+
+export function extendExplanation(id: string, actorId: string, due: string): Record<string, string> {
+  const c = caseById(id);
+  const errors = validateExtend(c, actorId, due, TODAY);
+  if (Object.keys(errors).length) return errors;
+  const next = { ...c, explanation_due: due };
+  withCase(next, { notifications: [{ ...nteNotice(db, next, caseNow(), uid("ntf"), ORG_ID), title: "More time to explain" }, ...db.notifications] });
+  return {};
+}
+
+export function submitExplanation(id: string, actorId: string, input: ExplanationInput): Record<string, string> {
+  const c = caseById(id);
+  const actor = db.employees.find((e) => e.id === actorId)!;
+  const errors = validateExplanation(c, actor, input, TODAY);
+  if (Object.keys(errors).length) return errors;
+  const now = caseNow();
+  const next = explainedCase(c, actorId, input, now);
+  withCase(next, { notifications: actorId === c.employee_id && c.nte_issued_by ? [explainedNotice(db, next, now, uid("ntf"), ORG_ID), ...db.notifications] : db.notifications });
+  return {};
+}
+
+export function saveHearing(id: string, actorId: string, input: HearingInput): Record<string, string> {
+  const c = caseById(id);
+  const now = caseNow();
+  const errors = validateHearing(c, actorId, input, TODAY, now);
+  if (Object.keys(errors).length) return errors;
+  const next = heardCase(c, input);
+  withCase(next, { notifications: input.held ? db.notifications : [hearingNotice(db, next, now, uid("ntf"), ORG_ID), ...db.notifications] });
+  return {};
+}
+
+export function startPreventiveSuspension(id: string, actorId: string, input: PreventiveInput): Record<string, string> {
+  const c = caseById(id);
+  const errors = validatePreventive(c, actorId, input, TODAY);
+  if (Object.keys(errors).length) return errors;
+  withCase(preventiveCase(c, input));
+  return {};
+}
+
+export function decideCase(id: string, actorId: string, input: CaseDecisionInput): Record<string, string> {
+  const c = caseById(id);
+  const errors = validateCaseDecision(db, c, actorId, input, TODAY);
+  if (Object.keys(errors).length) return errors;
+  const now = caseNow();
+  const r = decidedCase(db, c, actorId, input, now);
+  const e = db.employees.find((x) => x.id === c.employee_id)!;
+  withCase(r.case, {
+    notifications: [decisionNotice(db, r.case, now, uid("ntf"), ORG_ID), ...db.notifications],
+    employees: r.employeePatch ? db.employees.map((x) => (x.id === e.id ? { ...x, ...r.employeePatch } : x)) : db.employees,
+    employment_events: r.employeePatch
+      ? [...db.employment_events, { id: `ev-${e.id}-sep-${r.case.effective_date}`, employee_id: e.id, effective_date: r.case.effective_date!, kind: "separated" as const, job_title: e.job_title, department_id: e.department_id, note: "Dismissed for just cause" }]
+      : db.employment_events,
+  });
+  return {};
+}
+
+export function dropCase(id: string, actorId: string, reason: string): Record<string, string> {
+  const c = caseById(id);
+  const errors = validateDrop(c, actorId, reason, TODAY);
+  if (Object.keys(errors).length) return errors;
+  withCase(droppedCase(c, reason, caseNow()));
+  return {};
+}
+
+export function saveOffenseType(row: Omit<OffenseType, "id" | "organization_id"> & { id?: string }): Record<string, string> {
+  const errors = validateOffense(db, row);
+  if (Object.keys(errors).length) return errors;
+  const saved: OffenseType = { ...row, id: row.id ?? uid("of"), organization_id: ORG_ID, code: row.code.trim(), name: row.name.trim() };
+  commit({ ...db, offense_types: db.offense_types.some((t) => t.id === saved.id) ? db.offense_types.map((t) => (t.id === saved.id ? saved : t)) : [...db.offense_types, saved] });
   return {};
 }

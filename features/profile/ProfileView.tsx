@@ -8,11 +8,14 @@ import { displayName, employmentTypeLabel, formatDate, legalName, statusLabel, t
 import type { Employee, EmploymentStatus } from "@/lib/types";
 import { PayTab } from "./PayTab";
 import { DocumentFile } from "@/features/documents/DocumentFile";
+import { CaseList } from "@/features/discipline/CaseView";
+import { ReportDialog } from "@/features/discipline/DisciplineView";
+import { caseAccess, canReport } from "@/lib/discipline";
 import { canSeeFile, fileOf } from "@/lib/documents";
 import { EmploymentTerms, LeaveTab } from "./EmploymentTab";
 import { Avatar, Button, Dialog, EmptyState, Field, Icon, PersonCell, Progress, StatusBadge, Blank } from "@/components/ui";
 
-type Tab = "overview" | "employment" | "leave" | "documents" | "pay";
+type Tab = "overview" | "employment" | "leave" | "documents" | "pay" | "conduct";
 
 const eventLabel: Record<string, string> = {
   hired: "Joined", promotion: "Promoted", transfer: "Left the company", title_change: "Title changed",
@@ -27,9 +30,10 @@ export function ProfileView({ id }: { id: string }) {
   useEffect(() => {
     // Links like /employees/e16?tab=documents open on that tab.
     const t = new URLSearchParams(window.location.search || window.location.hash.split("?")[1] || "").get("tab");
-    if (t === "documents" || t === "pay" || t === "leave" || t === "employment") setTab(t);
+    if (t === "documents" || t === "pay" || t === "leave" || t === "employment" || t === "conduct") setTab(t);
   }, []);
   const [editing, setEditing] = useState(false);
+  const [reporting, setReporting] = useState(false);
   const deps = useMemo(() => indexById(db.departments), [db.departments]);
   const locs = useMemo(() => indexById(db.locations), [db.locations]);
 
@@ -57,6 +61,9 @@ export function ProfileView({ id }: { id: string }) {
   const file = fileOf(db, e, today());
   const shift = db.shift_codes.find((s) => s.id === e.shift_code_id);
   const canSeeDocs = canSeeFile(viewer, e.id); // never managers (Data Privacy Act)
+  const canSeeConduct = canManage || viewer.id === e.id; // discipline cases: the person, admin and HR
+  const cases = db.disciplinary_cases.filter((c) => c.employee_id === e.id && caseAccess(viewer, c)).sort((a, b) => b.incident_date.localeCompare(a.incident_date));
+  const mayReport = e.status !== "offboarded" && canReport(db, viewer, e.id);
   const onPh = db.compensation.some((c) => c.employee_id === e.id && c.on_ph_payroll);
   const localTime = loc && !loc.is_remote
     ? new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZone: loc.timezone }).format(new Date())
@@ -80,6 +87,7 @@ export function ProfileView({ id }: { id: string }) {
         </div>
         <div className="profile-actions">
           <StatusBadge status={e.status} />
+          {mayReport && !canManage && <Button onClick={() => setReporting(true)}>Report an incident</Button>}
           {canManage && <Button icon="pencil" onClick={() => setEditing(true)}>Edit details</Button>}
         </div>
       </header>
@@ -99,7 +107,7 @@ export function ProfileView({ id }: { id: string }) {
       )}
 
       <div className="tabs" role="tablist" aria-label="Profile sections">
-        {(["overview", "employment", "leave", "documents", "pay"] as Tab[]).filter((t) => (t !== "documents" || canSeeDocs) && (t !== "pay" || canManage) && (t !== "leave" || (onPh && (canManage || viewer.id === e.id)))).map((t) => (
+        {(["overview", "employment", "leave", "documents", "pay", "conduct"] as Tab[]).filter((t) => (t !== "documents" || canSeeDocs) && (t !== "conduct" || canSeeConduct) && (t !== "pay" || canManage) && (t !== "leave" || (onPh && (canManage || viewer.id === e.id)))).map((t) => (
           <button
             key={t}
             type="button"
@@ -110,7 +118,7 @@ export function ProfileView({ id }: { id: string }) {
             className={tab === t ? "tab tab-on" : "tab"}
             onClick={() => setTab(t)}
           >
-            {t === "overview" ? "Overview" : t === "employment" ? "Employment" : t === "leave" ? "Leave" : t === "pay" ? "Pay" : `Documents (${file.done} of ${file.total})`}
+            {t === "overview" ? "Overview" : t === "employment" ? "Employment" : t === "leave" ? "Leave" : t === "pay" ? "Pay" : t === "conduct" ? "Conduct" : `Documents (${file.done} of ${file.total})`}
           </button>
         ))}
       </div>
@@ -210,6 +218,17 @@ export function ProfileView({ id }: { id: string }) {
       {tab === "leave" && <LeaveTab employee={e} canAdjust={canManage} />}
 
       {tab === "pay" && canManage && <PayTab employee={e} />}
+
+      {tab === "conduct" && canSeeConduct && (
+        <section className="section" role="tabpanel" id="panel-conduct" aria-labelledby="tab-conduct">
+          <div className="section-head">
+            <p className="muted">{viewer.id === e.id ? "Cases about you, from the notice to explain on." : "Discipline cases. Seen only by the person, admin and HR."}</p>
+            {mayReport && canManage && <Button icon="plus" onClick={() => setReporting(true)}>Report an incident</Button>}
+          </div>
+          <CaseList cases={cases} mine={viewer.id === e.id} />
+        </section>
+      )}
+      {reporting && <ReportDialog about={e} onClose={() => setReporting(false)} />}
 
       {tab === "documents" && canSeeDocs && (
         <div role="tabpanel" id="panel-documents" aria-labelledby="tab-documents"><DocumentFile employee={e} /></div>

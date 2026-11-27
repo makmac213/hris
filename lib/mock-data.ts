@@ -32,6 +32,7 @@ import type {
   Client,
   ShiftAssignment,
   AppNotification,
+  DisciplinaryCase,
 } from "./types";
 import { DEFAULT_SETTINGS, monthlyContributions, periodFor, withholdingSemiMonthly } from "./payroll";
 import { addDays } from "./format";
@@ -41,6 +42,7 @@ import { isWeekend, localToIso, phDefaultCodes, spanMinutes, zoned } from "./tim
 import { DEFAULT_APPROVAL_SETTINGS } from "./approvals";
 import { DEFAULT_LOAN_SETTINGS } from "./loans";
 import { DEFAULT_DOCUMENT_TYPES, documentNotifications } from "./documents";
+import { buildCase, decidedCase, DEFAULT_OFFENSE_TYPES, explainedCase, explainedNotice, decisionNotice, hearingNotice, heardCase, issuedNte, nteNotice, preventiveCase, droppedCase } from "./discipline";
 import { issuePayslips } from "./payslips";
 import { seedAuditLog } from "./audit";
 import { assignmentId, DEFAULT_SCHEDULE_SETTINGS, leaveNotifications } from "./schedule";
@@ -719,6 +721,8 @@ export const seed: Database = {
   loans,
   loan_payments,
   loan_settings: { ...DEFAULT_LOAN_SETTINGS },
+  offense_types: DEFAULT_OFFENSE_TYPES.map((t) => ({ ...t, organization_id: ORG_ID })),
+  disciplinary_cases: [],
   audit_log: [],
 };
 
@@ -738,6 +742,76 @@ export const seed: Database = {
 {
   let n = 0;
   seed.notifications = [...documentNotifications(seed, TODAY_LOCAL, at(TODAY_LOCAL, "06:00"), (p) => `${p}-doc-${++n}`, ORG_ID), ...seed.notifications];
+}
+
+// Discipline cases (docs/discipline.md), each at a different step. Built in order, so earlier offenses count toward later ones.
+{
+  const mk = (id: string, employee_id: string, offense_type_id: string, incident_date: string, reporter: string, reportedAt: string, description: string, witnesses: string | null = null) => {
+    const c = buildCase({ employee_id, offense_type_id, incident_date, description, witnesses }, reporter, id, ORG_ID, reportedAt);
+    seed.disciplinary_cases.push(c);
+    return c;
+  };
+  const put = (c: DisciplinaryCase) => { seed.disciplinary_cases = seed.disciplinary_cases.map((x) => (x.id === c.id ? c : x)); return c; };
+  const nte = (c: DisciplinaryCase, iso: string, due: string, text: string) => put(issuedNte(seed, c, "e10", { nte_text: text, explanation_due: due }, iso));
+  const explain = (c: DisciplinaryCase, iso: string, text: string, hearing = false) => put(explainedCase(c, c.employee_id, { explanation: text, hearing_requested: hearing }, iso));
+  const decide = (c: DisciplinaryCase, iso: string, input: Parameters<typeof decidedCase>[3]) => put(decidedCase(seed, c, "e10", input, iso).case);
+  let n = 0;
+  const nid = () => `ntf-case-${++n}`;
+  const notes: AppNotification[] = [];
+
+  // Kristine: a written warning in May for sleeping on duty, then a 3-day suspension this cutoff for the second time.
+  let c = mk("case-e42-1", "e42", "of-sleep", "2026-05-14", "e41", at("2026-05-14", "23:10"), "Found asleep at her station for about 20 minutes during the 9 PM to 6 AM shift, with two customers in queue.", "Angelica Santiago (team lead)");
+  c = nte(c, at("2026-05-15", "10:00"), "2026-05-20", "On May 14, 2026 at about 11 PM you were found asleep at your workstation for about 20 minutes while customers waited in queue. This breaks rule A-3, sleeping on duty.");
+  c = explain(c, at("2026-05-18", "14:00"), "I had a fever and took medicine before my shift. I should have asked to go home. It won't happen again.");
+  decide(c, at("2026-05-22", "11:00"), { finding: "liable", penalty: { action: "written_warning", days: null }, reasons: "The team lead saw it and she admits it. The fever explains it but she didn't report being unwell. First offense: written warning." });
+  c = mk("case-e42-2", "e42", "of-sleep", "2026-11-06", "e41", at("2026-11-06", "02:30"), "Asleep at her station from about 2:05 to 2:25 AM. Calls were routed to her and went unanswered.", "Angelica Santiago (team lead); call logs");
+  c = nte(c, at("2026-11-07", "10:00"), "2026-11-12", "On November 6, 2026, from about 2:05 to 2:25 AM, you were asleep at your workstation and 3 calls routed to you went unanswered. This breaks rule A-3, sleeping on duty, a second time after the written warning of May 22, 2026.");
+  c = explain(c, at("2026-11-11", "16:00"), "I had worked a double shift the day before to cover for a teammate. I know it is no excuse.");
+  c = decide(c, at("2026-11-14", "15:00"), { finding: "liable", penalty: { action: "suspension", days: 3 }, suspension_start: "2026-11-18", reasons: "The call logs and the team lead's account show it. Her explanation was considered: the double shift was approved but doesn't excuse it. Second offense within 12 months: 3-day suspension, as the code of conduct sets." });
+  notes.push(decisionNotice(seed, c, c.decided_at!, nid(), ORG_ID));
+
+  // Paul: a written warning in September for tardiness; a new report this week, not yet acted on.
+  c = mk("case-e43-1", "e43", "of-tardy", "2026-08-29", "e41", at("2026-09-01", "09:00"), "Late 6 times in August, from 8 to 31 minutes.");
+  c = nte(c, at("2026-09-02", "10:00"), "2026-09-08", "In August 2026 you were late 6 times (Aug 4, 7, 12, 19, 26 and 29), from 8 to 31 minutes. This breaks rule A-1, habitual tardiness.");
+  c = explain(c, at("2026-09-05", "12:00"), "The bus route changed in August. I now leave 45 minutes earlier.");
+  decide(c, at("2026-09-12", "10:00"), { finding: "liable", penalty: { action: "written_warning", days: null }, reasons: "The time records show it and he doesn't dispute it. First offense: written warning." });
+  mk("case-e43-2", "e43", "of-tardy", "2026-11-24", "e41", at("2026-11-25", "18:00"), "Late 7 times between Nov 3 and Nov 24, from 6 to 25 minutes, after a verbal reminder on Nov 10.");
+
+  // Noel: absent without leave on Nov 19 and 20. Notice issued; his explanation is due Sunday.
+  c = mk("case-e48-1", "e48", "of-awol", "2026-11-19", "e45", at("2026-11-21", "09:00"), "Didn't report for his shifts on Nov 19 and 20 and didn't answer calls or messages. Came back on Nov 23.");
+  c = nte(c, at("2026-11-24", "10:00"), "2026-11-29", "You did not report for your scheduled shifts on November 19 and 20, 2026, without approved leave or notice to your team lead. This breaks rule A-2, absence without leave.");
+  notes.push(nteNotice(seed, c, c.nte_issued_at!, nid(), ORG_ID));
+
+  // Liza: refused an assigned shift. She explained and asked for a hearing, set for Wednesday.
+  c = mk("case-e47-1", "e47", "of-insubordination", "2026-11-13", "e41", at("2026-11-13", "20:00"), "Refused to take the Northwind Mobile queue when it was short-staffed, after being asked twice, and logged off for 2 hours.", "Angelica Santiago; Jerome Tolentino (workforce)");
+  c = nte(c, at("2026-11-16", "10:00"), "2026-11-21", "On November 13, 2026, you were asked twice by your team lead to move to the Northwind Mobile queue and refused, then logged off for about 2 hours. This breaks rule B-2, refusing a lawful order.");
+  c = explain(c, at("2026-11-20", "11:00"), "I was not trained on Northwind Mobile and was afraid of mishandling customer accounts. I logged off to take a break because I was upset. I would like a hearing to explain.", true);
+  notes.push(explainedNotice(seed, c, c.explained_at!, nid(), ORG_ID));
+  c = put(heardCase(c, { hearing_at: at("2026-12-02", "10:00"), hearing_place: "Meeting room 3, Makati office" }));
+  notes.push(hearingNotice(seed, c, at("2026-11-23", "09:00"), nid(), ORG_ID));
+
+  // Cherry Mae: explained, no hearing asked for. Ready for a decision.
+  c = mk("case-e46-1", "e46", "of-discourtesy", "2026-11-10", "e45", at("2026-11-10", "17:00"), "Told a Kestrel Bank customer on a recorded call to \"read the app instructions instead of wasting my time\".", "Call recording KB-20261110-4471");
+  c = nte(c, at("2026-11-12", "10:00"), "2026-11-17", "On a recorded call on November 10, 2026, you told a customer to \"read the app instructions instead of wasting my time\". This breaks rule B-1, discourtesy to customers.");
+  explain(c, at("2026-11-16", "15:00"), "The customer had called four times and shouted at me. I lost my patience. I apologize.");
+
+  // Joanna: shared screenshots of patient records; preventively suspended while the case runs. Heard on Thursday.
+  c = mk("case-e44-1", "e44", "of-dataleak", "2026-11-18", "e45", at("2026-11-19", "10:00"), "Sent screenshots of 3 Bluefin Health patient records to a personal Gmail address. Flagged by the client's data loss prevention tool.", "Bluefin Health DLP report BH-2211");
+  c = nte(c, at("2026-11-20", "09:00"), "2026-11-25", "On November 18, 2026, screenshots of 3 patient records were sent from your work account to a personal email address. This breaks rule C-3, sharing customer or personal data without authority, and the Data Privacy Act.");
+  c = put(preventiveCase(c, { start: "2026-11-20", days: 30, reason: "She has access to patient health records, the subject of the case. Access is suspended while the client investigates." }));
+  c = explain(c, at("2026-11-24", "16:00"), "I sent them to myself to finish a case summary at home because the queue was long. I deleted them. I did not share them with anyone else.", true);
+  notes.push(explainedNotice(seed, c, c.explained_at!, nid(), ORG_ID));
+  put(heardCase(c, { hearing_at: at("2026-11-26", "14:00"), held: true, notes: "Present: Joanna Lopez, Leah Santos (HR), Ramon Villareal (team lead). Joanna confirmed sending the screenshots and showed they were deleted from her Gmail. Bluefin Health asked to be told of the outcome." }));
+
+  // Carlo: a report that turned out to be a misunderstanding.
+  c = mk("case-e13-1", "e13", "of-discourtesy", "2026-10-02", "e06", at("2026-10-05", "10:00"), "Raised his voice at a QA engineer during standup about a reopened ticket.");
+  put(droppedCase(c, "Talked it through with both of them: a misunderstanding about the ticket. No notice needed.", at("2026-10-12", "11:00")));
+
+  seed.notifications = [...seed.notifications, ...notes];
+  // No time records on suspended days or the days Noel was absent.
+  const off = (eid: string, from: string, to: string) => (r: TimeRecord) => !(r.employee_id === eid && r.work_date >= from && r.work_date <= to);
+  const e42 = seed.disciplinary_cases.find((x) => x.id === "case-e42-2")!;
+  seed.time_records = seed.time_records.filter(off("e42", e42.suspension_start!, e42.suspension_end!)).filter(off("e44", "2026-11-20", "2026-12-31")).filter(off("e48", "2026-11-19", "2026-11-20"));
 }
 
 // The previous period was finalized at its cutoff, which saved everyone's payslip.

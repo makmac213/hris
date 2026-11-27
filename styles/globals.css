@@ -1023,3 +1023,19 @@ button.sc-gap:hover { background: var(--danger-bg); box-shadow: inset 0 0 0 1px 
 }
 .my-loans { margin-top: var(--s6); }
 .docs-tabs { margin-bottom: var(--s5); }
+
+/* Discipline cases */
+.prewrap { white-space: pre-wrap; }
+.timeline-pending .timeline-date, .timeline-pending .timeline-body strong { color: var(--ink-3); }
+.timeline-body p + p { margin-top: var(--s1); }
+.case-tabs { margin-bottom: var(--s5); }
+.ladder { list-style: none; display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); padding: 0; margin: 0; }
+.ladder li { white-space: nowrap; }
+.ladder li + li::before { content: "then "; color: var(--ink-3); }
+.ladder-edit { display: flex; flex-direction: column; gap: var(--s2); border: 0; padding: 0; margin: 0; }
+.ladder-edit legend { font-weight: 500; margin-bottom: var(--s2); }
+.ladder-row { display: grid; grid-template-columns: 3rem minmax(0, 1fr) 6rem auto; gap: var(--s2); align-items: center; }
+@media (max-width: 640px) {
+  .timeline li { grid-template-columns: minmax(0, 1fr); gap: var(--s1); }
+  .ladder-row { grid-template-columns: 2.5rem minmax(0, 1fr) 4.5rem; }
+}

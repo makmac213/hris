@@ -11,6 +11,7 @@ import * as sched from "./services/schedule";
 import * as rep from "./services/reports";
 import * as loans from "./services/loans";
 import * as docs from "./services/documents";
+import * as disc from "./services/discipline";
 
 type Params = Record<string, string>;
 export interface Route {
@@ -48,6 +49,19 @@ export const ROUTES: Route[] = [
   { method: "GET", path: "/document-types", tag: "Documents", summary: "The company's document types and their rules", who: "Anyone", run: (c) => docs.listTypes(c) },
   { method: "POST", path: "/document-types", tag: "Documents", summary: "Add a document type", who: "Admin, HR", body: docs.TypeBody, created: true, run: (c, _p, _q, b) => docs.createType(c, b) },
   { method: "PATCH", path: "/document-types/{id}", tag: "Documents", summary: "Change a document type", who: "Admin, HR", body: docs.TypeBody.partial(), run: (c, p, _q, b) => docs.updateType(c, p.id, b) },
+  { method: "GET", path: "/offense-types", tag: "Discipline", summary: "The code of conduct: offenses, gravity and penalty ladders", who: "Anyone", run: (c) => disc.listOffenses(c) },
+  { method: "POST", path: "/offense-types", tag: "Discipline", summary: "Add an offense to the code of conduct", who: "Admin, HR", body: disc.OffenseBody, created: true, run: (c, _p, _q, b) => disc.createOffense(c, b) },
+  { method: "PATCH", path: "/offense-types/{id}", tag: "Discipline", summary: "Change an offense", who: "Admin, HR", body: disc.OffenseBody.partial(), run: (c, p, _q, b) => disc.updateOffense(c, p.id, b) },
+  { method: "GET", path: "/cases", tag: "Discipline", summary: "Discipline cases. Filters: employee_id, state", who: "Admin and HR all; the person their own from the notice on; the reporting manager the state only", query: disc.ListCases, run: (c, _p, q) => disc.listCases(c, q) },
+  { method: "POST", path: "/cases", tag: "Discipline", summary: "Report an incident", who: "The person's manager or anyone above, admin, HR", body: disc.ReportBody, created: true, run: (c, _p, _q, b) => disc.report(c, b) },
+  { method: "GET", path: "/cases/{id}", tag: "Discipline", summary: "One case with its steps", who: "As for the list", run: (c, p) => disc.getCase(c, p.id) },
+  { method: "POST", path: "/cases/{id}/nte", tag: "Discipline", summary: "Issue the notice to explain: at least 5 calendar days to answer", who: "Admin, HR; never their own case", body: disc.NteBody, run: (c, p, _q, b) => disc.issueNte(c, p.id, b) },
+  { method: "POST", path: "/cases/{id}/extend", tag: "Discipline", summary: "Move the explanation due date later", who: "Admin, HR", body: disc.ExtendBody, run: (c, p, _q, b) => disc.extend(c, p.id, b) },
+  { method: "POST", path: "/cases/{id}/explanation", tag: "Discipline", summary: "Submit the written explanation, and ask for a hearing", who: "The person; admin and HR record a paper one", body: disc.ExplanationBody, run: (c, p, _q, b) => disc.explain(c, p.id, b) },
+  { method: "POST", path: "/cases/{id}/hearing", tag: "Discipline", summary: "Schedule the hearing, or record that it was held", who: "Admin, HR", body: disc.HearingBody, run: (c, p, _q, b) => disc.hearing(c, p.id, b) },
+  { method: "POST", path: "/cases/{id}/preventive-suspension", tag: "Discipline", summary: "Keep the person away from work while the case runs. Unpaid up to 30 days, paid after", who: "Admin, HR", body: disc.PreventiveBody, run: (c, p, _q, b) => disc.preventive(c, p.id, b) },
+  { method: "POST", path: "/cases/{id}/decision", tag: "Discipline", summary: "Issue the notice of decision: cleared, or a penalty the code of conduct allows", who: "Admin, HR; never their own case", body: disc.DecisionBody, run: (c, p, _q, b) => disc.decide(c, p.id, b) },
+  { method: "POST", path: "/cases/{id}/drop", tag: "Discipline", summary: "Close a case without a decision", who: "Admin, HR", body: disc.DropBody, run: (c, p, _q, b) => disc.drop(c, p.id, b) },
   { method: "GET", path: "/document-alerts", tag: "Documents", summary: "Overdue, returned, expiring, expired and waiting for review, across the company", who: "Admin, HR", query: docs.AlertsQuery, run: (c, _p, q) => docs.alerts(c, q) },
   { method: "POST", path: "/document-alerts/run", tag: "Documents", summary: "Send the expiry notifications that are due (for a daily job)", who: "Admin, HR, API key with employees:write", run: (c) => docs.runAlerts(c) },
   { method: "GET", path: "/departments", tag: "Organization", summary: "Departments, with headcount", who: "Anyone", run: (c) => org.listDepartments(c) },

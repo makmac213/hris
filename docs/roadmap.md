@@ -13,6 +13,7 @@
 | 5 | Reports: HR (headcount, turnover, attendance, tardiness, leave, probation), executive dashboard, payroll (register, SSS, PhilHealth and Pag-IBIG contributions, withholding, alphalist, 13th month), audit (audit trail, approvals, corrections); CSV and PDF export; the reports API | `feature/reports` |
 | 6 | Loans and advances: SSS and Pag-IBIG loans, company loans and cash advances with a balance and ledger; employee requests within company policy; balances in final pay; loan balance and remittance reports | [loans.md](loans.md) |
 | 7 | Employee documents (201 file): document types with due dates and validity, uploads reviewed by HR, expiry and missing-document alerts, private documents kept from managers, signed probation standards recorded | [documents.md](documents.md) |
+| 8 | Discipline under due process: code of conduct with penalty ladders, incident reports, notice to explain, explanation, hearing, decision; suspensions in payroll; preventive suspension; dismissal into final pay | [discipline.md](discipline.md) |
 
 ## Next
 
@@ -20,7 +21,7 @@ The remaining gaps, built in this order, one pull request each:
 
 1. Loans and deductions (done, phase 6)
 2. Employee documents (201 file) with expiry alerts (done, phase 7)
-3. Discipline and incidents: notices to explain, hearings and sanctions under due process
+3. Discipline and incidents: notices to explain, hearings and sanctions under due process (done, phase 8)
 4. Performance: goals, reviews and probationary evaluations before regularization
 5. Recruitment: openings, applicants and offers into onboarding
 6. Benefits and claims: HMO and dependents, reimbursements, allowances

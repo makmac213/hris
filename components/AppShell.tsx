@@ -7,6 +7,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { PROTOTYPE_USERS, canApprove, markNotificationsRead, setCurrentUser, today, useCurrentUser, useDb } from "@/lib/store";
 import { coverageGaps, datesFrom } from "@/lib/schedule";
+import { caseAlerts, isOpen } from "@/lib/discipline";
 import { availableReports, viewerFor } from "@/lib/reports";
 import { Avatar, Icon } from "@/components/ui";
 import type { IconName } from "@/components/ui/Icon";
@@ -29,6 +30,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   const seesReports = availableReports(viewerFor(db, me)).length > 0;
   const reportsItem: NavItem = { href: "/reports", label: "Reports", icon: "chart" };
   const docsToReview = canManage ? db.employee_documents.filter((d) => d.status === "submitted" && d.employee_id !== me.id).length : 0;
+  const casesWaiting = canManage ? caseAlerts(db, today(), `${today()}${new Date().toISOString().slice(10)}`).filter((a) => a.employee.id !== me.id).length : 0;
+  const myCases = db.disciplinary_cases.filter((c) => c.employee_id === me.id && c.nte_issued_at);
+  const myOpenCases = myCases.filter((c) => !c.explained_at && isOpen(c, today())).length;
+  const myCasesItem: NavItem[] = myCases.length ? [{ href: "/my-cases", label: "My cases", icon: "scale", count: myOpenCases }] : [];
   const loanRequests = canManage ? db.loans.filter((l) => l.status === "requested" && l.employee_id !== me.id).length : 0;
   const pendingForMe = [...db.overtime_requests, ...db.correction_requests, ...db.leave_requests].filter((r) => r.status === "pending" && canApprove(db, me, r.employee_id)).length;
 
@@ -40,6 +45,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           { href: "/organization", label: "Organization", icon: "building" },
           { href: "/onboarding", label: "Onboarding", icon: "checklist", count: activeOnboarding },
           { href: "/documents", label: "Documents", icon: "file", count: docsToReview },
+          { href: "/discipline", label: "Discipline", icon: "scale", count: casesWaiting },
           reportsItem,
         ] },
         { title: "Time and pay", items: [
@@ -56,6 +62,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           { href: "/my-leave", label: "My leave", icon: "sun" },
           { href: "/my-pay", label: "My pay", icon: "wallet" },
           { href: "/my-documents", label: "My documents", icon: "file" },
+          ...myCasesItem,
         ] },
       ]
     : [
@@ -69,6 +76,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           { href: "/my-leave", label: "My leave", icon: "sun" },
           { href: "/my-pay", label: "My pay", icon: "wallet" },
           { href: "/my-documents", label: "My documents", icon: "file" },
+          ...myCasesItem,
           ...(isManager && !roleApproves ? [{ href: "/approvals", label: "Team approvals", icon: "check" as IconName, count: pendingForMe }] : []),
           ...(isManager && !canSchedule ? [{ href: "/schedule", label: "Team schedule", icon: "shift" as IconName }] : []),
         ] },
