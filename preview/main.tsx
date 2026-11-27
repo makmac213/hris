@@ -22,6 +22,8 @@ import { OrganizationView } from "@/features/org/OrganizationView";
 import { ScheduleView } from "@/features/schedule/ScheduleView";
 import { ReportsView } from "@/features/reports/ReportsView";
 import { LoansView } from "@/features/loans/LoansView";
+import { DocumentsView } from "@/features/documents/DocumentsView";
+import { MyDocumentsView } from "@/features/documents/MyDocumentsView";
 import { usePathname } from "./shims/navigation";
 
 function Routes() {
@@ -47,6 +49,8 @@ function Routes() {
   else if (parts[0] === "my-pay") view = <MyPayView />;
   else if (parts[0] === "reports") view = <ReportsView />;
   else if (parts[0] === "loans") view = <LoansView />;
+  else if (parts[0] === "documents") view = <DocumentsView />;
+  else if (parts[0] === "my-documents") view = <MyDocumentsView />;
   else view = <DirectoryView />;
   return <AppShell>{view}</AppShell>;
 }

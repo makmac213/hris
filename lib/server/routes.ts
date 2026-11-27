@@ -10,6 +10,7 @@ import * as org from "./services/org";
 import * as sched from "./services/schedule";
 import * as rep from "./services/reports";
 import * as loans from "./services/loans";
+import * as docs from "./services/documents";
 
 type Params = Record<string, string>;
 export interface Route {
@@ -41,6 +42,14 @@ export const ROUTES: Route[] = [
   { method: "POST", path: "/employees/{id}/separation", tag: "People", summary: "Record the last day and reason for leaving", who: "Admin, HR", body: emp.Separation, run: (c, p, _q, b) => emp.separate(c, p.id, b) },
   { method: "GET", path: "/employees/{id}/final-pay", tag: "Payroll", summary: "Final pay statement; pass last_day and reason to preview", who: "Admin, HR", query: emp.Separation.partial(), run: (c, p, q) => emp.finalPayPreview(c, p.id, q) },
   { method: "GET", path: "/employees/{id}/leave-balances", tag: "Leave", summary: "Leave balances for a year", who: "Self, manager, admin, HR", run: (c, p, q) => emp.leaveBalances(c, p.id, q) },
+  { method: "GET", path: "/employees/{id}/documents", tag: "Documents", summary: "The 201 file: each requirement with its status, and every document", who: "The person, admin, HR", run: (c, p) => docs.getFile(c, p.id) },
+  { method: "POST", path: "/employees/{id}/documents", tag: "Documents", summary: "Add a document after uploading the file to Storage. From the employee it waits for review", who: "The person (types that allow it), admin, HR", body: docs.NewDocument, created: true, run: (c, p, _q, b) => docs.addDocument(c, p.id, b) },
+  { method: "POST", path: "/documents/{id}/review", tag: "Documents", summary: "Verify a document, or return it with a note", who: "Admin, HR (a person); never their own", body: docs.Review, run: (c, p, _q, b) => docs.review(c, p.id, b) },
+  { method: "GET", path: "/document-types", tag: "Documents", summary: "The company's document types and their rules", who: "Anyone", run: (c) => docs.listTypes(c) },
+  { method: "POST", path: "/document-types", tag: "Documents", summary: "Add a document type", who: "Admin, HR", body: docs.TypeBody, created: true, run: (c, _p, _q, b) => docs.createType(c, b) },
+  { method: "PATCH", path: "/document-types/{id}", tag: "Documents", summary: "Change a document type", who: "Admin, HR", body: docs.TypeBody.partial(), run: (c, p, _q, b) => docs.updateType(c, p.id, b) },
+  { method: "GET", path: "/document-alerts", tag: "Documents", summary: "Overdue, returned, expiring, expired and waiting for review, across the company", who: "Admin, HR", query: docs.AlertsQuery, run: (c, _p, q) => docs.alerts(c, q) },
+  { method: "POST", path: "/document-alerts/run", tag: "Documents", summary: "Send the expiry notifications that are due (for a daily job)", who: "Admin, HR, API key with employees:write", run: (c) => docs.runAlerts(c) },
   { method: "GET", path: "/departments", tag: "Organization", summary: "Departments, with headcount", who: "Anyone", run: (c) => org.listDepartments(c) },
   { method: "POST", path: "/departments", tag: "Organization", summary: "Add a department", who: "Admin, HR", body: org.SaveDepartment, created: true, run: (c, _p, _q, b) => org.createDepartment(c, b) },
   { method: "PATCH", path: "/departments/{id}", tag: "Organization", summary: "Rename a department or change its head", who: "Admin, HR", body: org.SaveDepartment.partial(), run: (c, p, _q, b) => org.updateDepartment(c, p.id, b) },

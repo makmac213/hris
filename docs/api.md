@@ -107,6 +107,10 @@ These are the same rules as the web app:
 | `GET`, `POST /loans`, `GET`, `PATCH /loans/{id}`, `POST /loans/{id}/payments` | Loans and advances with balance and ledger; entering, pausing, stopping, payments outside payroll. See [loans.md](loans.md#api). | Read: self, admin, HR. Write: admin, HR |
 | `POST /loan-requests`, `POST /loans/{id}/decision`, `…/{id}/cancel` | Ask for a cash advance or company loan; admin or HR decides; withdraw while waiting | The person; admin and HR decide, never their own |
 | `GET`, `PATCH /loan-settings` | Company policy for requests | Read: anyone. Write: admin, HR |
+| `GET`, `POST /employees/{id}/documents` | The 201 file: each requirement and its state, and the documents. See [documents.md](documents.md#api). | The person, admin, HR. Never managers |
+| `POST /documents/{id}/review` | Verify or return an uploaded document | Admin, HR, never their own |
+| `GET`, `POST /document-types`, `PATCH /document-types/{id}` | What the 201 file asks for | Read: anyone. Write: admin, HR |
+| `GET /document-alerts`, `POST /document-alerts/run` | Missing, returned, waiting, expiring and expired documents; the daily job that sends the notices | Admin, HR |
 | `GET`, `POST`, `PATCH`, `DELETE /departments`, `/branches`, `/clients` and `…/{id}/members` | Organization. See [scheduling.md](scheduling.md#api). | Read: anyone. Write: admin, HR |
 | `GET`, `PATCH /approval-settings` | Which roles approve, besides each person's direct supervisor. See [approvals.md](approvals.md). | Read: anyone. Write: admin, HR |
 | `GET /approvers?employee_id=` | Who can decide a person's requests | The person, their supervisor, approvers, admin, HR |

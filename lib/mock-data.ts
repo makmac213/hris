@@ -40,6 +40,7 @@ import { STATUTORY_LEAVES } from "./leave";
 import { isWeekend, localToIso, phDefaultCodes, spanMinutes, zoned } from "./time";
 import { DEFAULT_APPROVAL_SETTINGS } from "./approvals";
 import { DEFAULT_LOAN_SETTINGS } from "./loans";
+import { DEFAULT_DOCUMENT_TYPES, documentNotifications } from "./documents";
 import { issuePayslips } from "./payslips";
 import { seedAuditLog } from "./audit";
 import { assignmentId, DEFAULT_SCHEDULE_SETTINGS, leaveNotifications } from "./schedule";
@@ -254,14 +255,57 @@ employment_events.push(
   { id: "ev-e38-exit", employee_id: "e38", effective_date: "2026-09-30", kind: "transfer", job_title: null, department_id: null, note: "Resigned" },
 );
 
+// The 201 file (lib/documents.ts). Most files are complete; a few show each state HR deals with.
+const document_types = DEFAULT_DOCUMENT_TYPES.map((t) => ({ ...t, organization_id: ORG_ID }));
+const hashOf = (s: string) => [...s].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 9973, 7);
 const employee_documents: EmployeeDocument[] = employees.flatMap((e) => {
-  const docs: EmployeeDocument[] = [
-    { id: `doc-${e.id}-1`, employee_id: e.id, name: "Employment contract.pdf", category: "contract", storage_path: `${e.id}/contract.pdf`, size_bytes: 248_000, uploaded_at: e.start_date },
-    { id: `doc-${e.id}-2`, employee_id: e.id, name: "Code of conduct acknowledgement.pdf", category: "policy", storage_path: `${e.id}/conduct.pdf`, size_bytes: 96_000, uploaded_at: e.start_date },
-  ];
-  if (e.status !== "onboarding") docs.push({ id: `doc-${e.id}-3`, employee_id: e.id, name: "Tax declaration 2026.pdf", category: "tax", storage_path: `${e.id}/tax-2026.pdf`, size_bytes: 132_000, uploaded_at: "2026-01-20" });
+  const ph = !!locations.find((l) => l.id === e.location_id)?.ph_region;
+  const D = (n: number, typeId: string | null, name: string, category: EmployeeDocument["category"], extra: Partial<EmployeeDocument> = {}): EmployeeDocument => ({
+    id: `doc-${e.id}-${n}`, employee_id: e.id, type_id: typeId, name, category, storage_path: `${ORG_ID}/${e.id}/${n}-${name}`, size_bytes: 80_000 + hashOf(e.id + n) * 40,
+    uploaded_at: `${e.start_date}T09:00:00+08:00`, uploaded_by: "e10", status: "verified", issued_on: null, expires_on: null, reference_no: null,
+    reviewed_by: "e10", reviewed_at: `${e.start_date}T10:00:00+08:00`, review_note: null, ...extra,
+  });
+  const docs: EmployeeDocument[] = [D(1, "dt-contract", "Employment contract.pdf", "contract", { uploaded_at: `${addDays(e.start_date, -14)}T09:00:00+08:00` })];
+  if (e.status === "onboarding") return docs; // the rest is due on or after day one
+  docs.push(D(2, "dt-conduct", "Code of conduct acknowledgement.pdf", "policy"));
+  docs.push(D(3, null, "Tax declaration 2026.pdf", "tax", { uploaded_at: "2026-01-20T09:00:00+08:00", reviewed_at: "2026-01-20T10:00:00+08:00" }));
+  const h = hashOf(e.id);
+  docs.push(D(4, "dt-gov-id", h % 2 ? "Passport.pdf" : "Drivers license.pdf", "identity", { issued_on: addDays(TODAY, -400 - (h % 900)), expires_on: addDays(TODAY, 200 + (h % 1500)) }));
+  if (!ph) return docs;
+  if (e.standards_given_on) docs.push(D(5, "dt-probation", "Probation standards, signed.pdf", "contract", { issued_on: e.standards_given_on }));
+  docs.push(D(6, "dt-psa", "PSA birth certificate.pdf", "identity"));
+  docs.push(D(7, "dt-sss", "SSS E-1.pdf", "government"));
+  docs.push(D(8, "dt-tin", "BIR 1902.pdf", "government"));
+  docs.push(D(9, "dt-philhealth", "PhilHealth MDR.pdf", "government"));
+  docs.push(D(10, "dt-pagibig", "Pag-IBIG MID.pdf", "government"));
+  // NBI clearance and medical are renewed every year.
+  const nbi = addDays(TODAY, -20 - (h % 320));
+  docs.push(D(11, "dt-nbi", "NBI clearance.pdf", "clearance", { issued_on: nbi, uploaded_at: `${nbi}T09:00:00+08:00`, reviewed_at: `${nbi}T10:00:00+08:00` }));
+  const med = addDays(TODAY, -15 - ((h * 7) % 330));
+  docs.push(D(12, "dt-medical", "Annual medical exam.pdf", "medical", { issued_on: med, uploaded_at: `${med}T09:00:00+08:00`, reviewed_at: `${med}T10:00:00+08:00` }));
   return docs;
 });
+{
+  // A few files that need HR, so each state shows up.
+  const doc = (id: string) => {
+    const d = employee_documents.find((x) => x.id === id);
+    if (!d) throw new Error(`Seed document ${id} is missing`);
+    return d;
+  };
+  const set = (id: string, patch: Partial<EmployeeDocument>) => Object.assign(doc(id), patch);
+  const recent = (days: number, hm = "09:30") => `${addDays(TODAY, -days)}T${hm}:00+08:00`;
+  set("doc-e22-11", { issued_on: addDays(TODAY, -380), uploaded_at: recent(380), reviewed_at: recent(380) }); // NBI expired
+  set("doc-e19-12", { issued_on: addDays(TODAY, -350), uploaded_at: recent(350), reviewed_at: recent(350) }); // medical expiring
+  set("doc-e31-4", { expires_on: addDays(TODAY, 12) }); // passport expiring
+  // Uploaded by the employee, waiting for HR.
+  employee_documents.push({ ...doc("doc-e16-4"), id: "doc-e16-4b", name: "Passport, renewed.pdf", issued_on: addDays(TODAY, -9), expires_on: addDays(TODAY, 3650 - 9), uploaded_at: recent(1, "20:15"), uploaded_by: "e16", status: "submitted", reviewed_by: null, reviewed_at: null, storage_path: `${ORG_ID}/e16/4b-passport.pdf` });
+  employee_documents.splice(employee_documents.indexOf(doc("doc-e25-11")), 1);
+  employee_documents.push({ ...doc("doc-e25-12"), id: "doc-e25-11", type_id: "dt-nbi", name: "NBI clearance 2026.jpg", category: "clearance", issued_on: addDays(TODAY, -4), uploaded_at: recent(0, "07:55"), uploaded_by: "e25", status: "submitted", reviewed_by: null, reviewed_at: null, storage_path: `${ORG_ID}/e25/11-nbi.jpg` });
+  // Returned: unreadable photo.
+  set("doc-e29-6", { name: "Birth certificate photo.jpg", uploaded_by: "e29", status: "rejected", review_note: "The photo is blurry and the registry number can't be read. Please scan the PSA copy.", uploaded_at: recent(6), reviewed_at: recent(5) });
+  // Never submitted: Pag-IBIG MID, past its 30 days.
+  employee_documents.splice(employee_documents.indexOf(doc("doc-e21-10")), 1);
+}
 
 export const onboarding_template_tasks: OnboardingTemplateTask[] = (
   [
@@ -647,6 +691,7 @@ export const seed: Database = {
   employees,
   employment_events,
   employee_documents,
+  document_types,
   onboarding_template_tasks,
   onboarding_cases,
   onboarding_tasks,
@@ -687,6 +732,12 @@ export const seed: Database = {
     ...leaveNotifications(seed, lv13, "filed", TODAY_LOCAL, lv13.filed_at, id, null),
     ...leaveNotifications(seed, lv10, "approved", TODAY_LOCAL, lv10.decided_at!, id, lv10.decided_by),
   ];
+}
+
+// This morning's 201 file alerts: expiring and expired documents, and HR's weekly summary.
+{
+  let n = 0;
+  seed.notifications = [...documentNotifications(seed, TODAY_LOCAL, at(TODAY_LOCAL, "06:00"), (p) => `${p}-doc-${++n}`, ORG_ID), ...seed.notifications];
 }
 
 // The previous period was finalized at its cutoff, which saved everyone's payslip.

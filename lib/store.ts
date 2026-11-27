@@ -10,7 +10,8 @@ import { issuePayslips } from "./payslips";
 import { useSyncExternalStore } from "react";
 import { formatInstant } from "./time";
 import { formatDate } from "./format";
-import type { Loan, LoanPayment, LoanSettings, ApprovalSettings, Client, Department, Location, ScheduleSettings, LeaveAdjustment, LeaveRequest, LeaveType, SeparationReason, AppRole, Compensation, CorrectionKind, CorrectionRequest, Database, Employee, EmployeePayrollSettings, OnboardingCase, OnboardingTask, OvertimeRequest, PayItem, PayItemType, PayrollSettings, ShiftCode, TimeRecord } from "./types";
+import { buildDocument, probationPatch, returnedNotice, reviewed, validateDocument, validateReview, validateType, type NewDocumentInput, type ReviewInput } from "./documents";
+import type { DocumentType, Loan, LoanPayment, LoanSettings, ApprovalSettings, Client, Department, Location, ScheduleSettings, LeaveAdjustment, LeaveRequest, LeaveType, SeparationReason, AppRole, Compensation, CorrectionKind, CorrectionRequest, Database, Employee, EmployeePayrollSettings, OnboardingCase, OnboardingTask, OvertimeRequest, PayItem, PayItemType, PayrollSettings, ShiftCode, TimeRecord } from "./types";
 import { type AssignmentInput, assignmentId, checkAssignments, leaveNotifications, lockReason, scheduleFor, toAssignments, workDateFor as workDateForDb } from "./schedule";
 import { buildOnboardingTasks, ORG_ID, seed, TEMPLATE_ID, TODAY } from "./mock-data";
 import { probationEndFor } from "./employment";
@@ -590,4 +591,40 @@ export function recordLoanPayment(loanId: string, input: Pick<LoanPayment, "amou
 
 export function updateLoanSettings(patch: Partial<LoanSettings>) {
   commit({ ...db, loan_settings: { ...db.loan_settings, ...patch } });
+}
+
+// ---- Documents: the 201 file (lib/documents.ts) -------------------------------------
+
+export function addDocument(ownerId: string, uploaderId: string, input: NewDocumentInput): Record<string, string> {
+  const owner = db.employees.find((e) => e.id === ownerId)!;
+  const uploader = db.employees.find((e) => e.id === uploaderId)!;
+  const errors = validateDocument(db, owner, uploader, input);
+  if (Object.keys(errors).length) return errors;
+  const doc = buildDocument(db, owner, uploader, input, uid("doc"), ORG_ID, new Date().toISOString());
+  const patch = probationPatch({ ...db, employee_documents: [...db.employee_documents, doc] }, doc);
+  commit({ ...db, employee_documents: [...db.employee_documents, doc], employees: patch ? db.employees.map((e) => (e.id === ownerId ? { ...e, ...patch } : e)) : db.employees });
+  return {};
+}
+
+export function reviewDocument(id: string, reviewerId: string, input: ReviewInput): Record<string, string> {
+  const doc = db.employee_documents.find((d) => d.id === id)!;
+  const errors = validateReview(doc, reviewerId, input);
+  if (Object.keys(errors).length) return errors;
+  const nowIso = new Date().toISOString();
+  const r = reviewed(db, doc, reviewerId, input, nowIso);
+  commit({
+    ...db,
+    employee_documents: db.employee_documents.map((d) => (d.id === id ? r.doc : d)),
+    employees: r.employeePatch ? db.employees.map((e) => (e.id === doc.employee_id ? { ...e, ...r.employeePatch } : e)) : db.employees,
+    notifications: input.verify ? db.notifications : [returnedNotice(db, r.doc, nowIso, uid("ntf"), ORG_ID), ...db.notifications],
+  });
+  return {};
+}
+
+export function saveDocumentType(row: Omit<DocumentType, "id" | "organization_id"> & { id?: string }): Record<string, string> {
+  const errors = validateType(row);
+  if (Object.keys(errors).length) return errors;
+  const saved: DocumentType = { ...row, id: row.id ?? uid("dt"), organization_id: ORG_ID, name: row.name.trim() };
+  commit({ ...db, document_types: db.document_types.some((t) => t.id === saved.id) ? db.document_types.map((t) => (t.id === saved.id ? saved : t)) : [...db.document_types, saved] });
+  return {};
 }

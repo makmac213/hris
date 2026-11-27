@@ -28,6 +28,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const roleApproves = approverRoles(db).includes(me.role);
   const seesReports = availableReports(viewerFor(db, me)).length > 0;
   const reportsItem: NavItem = { href: "/reports", label: "Reports", icon: "chart" };
+  const docsToReview = canManage ? db.employee_documents.filter((d) => d.status === "submitted" && d.employee_id !== me.id).length : 0;
   const loanRequests = canManage ? db.loans.filter((l) => l.status === "requested" && l.employee_id !== me.id).length : 0;
   const pendingForMe = [...db.overtime_requests, ...db.correction_requests, ...db.leave_requests].filter((r) => r.status === "pending" && canApprove(db, me, r.employee_id)).length;
 
@@ -38,6 +39,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           { href: "/org-chart", label: "Org chart", icon: "org" },
           { href: "/organization", label: "Organization", icon: "building" },
           { href: "/onboarding", label: "Onboarding", icon: "checklist", count: activeOnboarding },
+          { href: "/documents", label: "Documents", icon: "file", count: docsToReview },
           reportsItem,
         ] },
         { title: "Time and pay", items: [
@@ -52,7 +54,8 @@ export function AppShell({ children }: { children: ReactNode }) {
         { title: "Me", items: [
           { href: "/my-time", label: "My time", icon: "clock" },
           { href: "/my-leave", label: "My leave", icon: "sun" },
-          { href: "/my-pay", label: "My pay", icon: "file" },
+          { href: "/my-pay", label: "My pay", icon: "wallet" },
+          { href: "/my-documents", label: "My documents", icon: "file" },
         ] },
       ]
     : [
@@ -65,6 +68,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           { href: "/my-time", label: "My time", icon: "clock" },
           { href: "/my-leave", label: "My leave", icon: "sun" },
           { href: "/my-pay", label: "My pay", icon: "wallet" },
+          { href: "/my-documents", label: "My documents", icon: "file" },
           ...(isManager && !roleApproves ? [{ href: "/approvals", label: "Team approvals", icon: "check" as IconName, count: pendingForMe }] : []),
           ...(isManager && !canSchedule ? [{ href: "/schedule", label: "Team schedule", icon: "shift" as IconName }] : []),
         ] },

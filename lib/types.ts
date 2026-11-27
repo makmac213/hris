@@ -211,14 +211,42 @@ export interface EmploymentEvent {
   note: string | null;
 }
 
+export type DocumentCategory = "contract" | "identity" | "government" | "clearance" | "medical" | "education" | "employment" | "tax" | "policy" | "other";
+export type DocumentStatus = "submitted" | "verified" | "rejected";
+
+/** A kind of document the company keeps in the 201 file, and its rules (docs/documents.md). */
+export interface DocumentType {
+  id: string;
+  organization_id: string;
+  name: string;
+  category: DocumentCategory;
+  description: string | null;
+  required: "all" | "ph" | "optional"; // ph: people at a branch in a Philippine region
+  due_days: number; // from the start date; negative = before day one
+  validity_months: number | null; // null: doesn't expire
+  sensitive: boolean; // Data Privacy Act: only the person, admin and HR
+  employee_can_upload: boolean;
+  sets_probation_standards: boolean; // verifying it fills standards_given_on (Art. 296)
+  active: boolean;
+}
+
 export interface EmployeeDocument {
   id: string;
   employee_id: string;
-  name: string;
-  category: "contract" | "identity" | "tax" | "policy" | "other";
+  type_id: string | null;
+  name: string; // file name
+  category: DocumentCategory;
   storage_path: string;
   size_bytes: number;
   uploaded_at: string;
+  uploaded_by: string | null;
+  status: DocumentStatus;
+  issued_on: string | null;
+  expires_on: string | null;
+  reference_no: string | null; // the ID or certificate number
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  review_note: string | null;
 }
 
 export interface OnboardingTemplateTask {
@@ -429,7 +457,7 @@ export interface ApprovalSettings {
   approver_roles: ("hr" | "operations")[];
 }
 
-export type NotificationKind = "leave_approved_on_shift" | "short_notice_leave" | "missing_time_out";
+export type NotificationKind = "leave_approved_on_shift" | "short_notice_leave" | "missing_time_out" | "document_expiring" | "document_expired" | "document_returned" | "documents_summary";
 
 export interface AppNotification {
   id: string;
@@ -503,6 +531,7 @@ export interface Database {
   employees: Employee[];
   employment_events: EmploymentEvent[];
   employee_documents: EmployeeDocument[];
+  document_types: DocumentType[];
   onboarding_template_tasks: OnboardingTemplateTask[];
   onboarding_cases: OnboardingCase[];
   onboarding_tasks: OnboardingTask[];
