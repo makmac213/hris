@@ -20,6 +20,7 @@ All planning and documentation for the project lives here. Start with the roadma
 | [Who approves requests](approvals.md) | Direct supervisor plus approver roles, for leave, overtime and corrections |
 | [Organization and scheduling](scheduling.md) | Departments, branches, clients; the operations schedule, leave gaps, cover and notifications |
 | [Reports and audit trail](reports.md) | HR, executive, payroll and audit reports; who sees which; filters, CSV and PDF export, the API, and the audit log |
+| [Security checkpoint](security-audit.md) | Exploits and vulnerabilities found across the whole HRIS, with severity, fixes, Data Privacy Act duties and the order of work |
 
 Modules:
 
