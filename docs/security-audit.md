@@ -6,6 +6,21 @@ A review of the whole HRIS for exploits and vulnerabilities before real employee
 
 **Verdict.** The API's own permission rules are written carefully and hold up: every write looks the record up inside the caller's company first, request bodies are strict, nobody approves their own request, pay is hidden from managers, and the audit log can't be edited. The serious problems are at the edges that aren't built yet: the database has no access policies, the web app has no sign-in, single sign-on linking trusts any identity provider, and nothing limits request rates or sizes. **Don't load real employee data until every Critical and High item below is fixed.**
 
+## Status
+
+| Item | Status |
+| --- | --- |
+| C1, M7 | Fixed: migration `0019_security.sql` revokes every table, sequence and function grant from `anon` and `authenticated`, and adds a restrictive company isolation policy on every table. The API is the only way to the data; `userClient` is gone. |
+| C2 | Open: web sign-in and moving the screens to the server, planned as its own change. |
+| H1 | Fixed: every child table has `organization_id` with a trigger that refuses a row whose parent is in another company. The repository is bound to one company and scopes every select, update, upsert and remove. |
+| H2 | Fixed: SSO links only through the company's provider, with an email the provider verified, and for Microsoft only from the company's tenant (`ssoIdentityProblem` in `lib/saas.ts`). SAML waits for the provider id Halden support sets. |
+| H3 | Fixed: 1 MB body cap before reading, and rate limits per address, per token and on the open routes (`lib/server/ratelimit.ts`). Production needs the Upstash variables for shared counters. |
+| H4 | Fixed: sign-up is two steps. `POST /signup` always answers the same and creates nothing; `POST /signup/confirm` creates the company from the emailed link and links the admin. Optional Turnstile. |
+| H5 | Fixed: the server makes every path, uploads go through signed URLs, the stored file's real size and type (from its first bytes) are checked, and downloads are 60 second links. Buckets are private with size and type limits. |
+| M1 to M6, L1 to L7 | Open |
+
+The fixes are covered by new tests in `tests/saas.test.ts` and `tests/documents.test.ts`. The Supabase parts (migration 0019, the repository, Storage and Auth calls) still need a run against a Supabase branch database before launch.
+
 ## Summary
 
 | ID | Severity | Finding | Where |

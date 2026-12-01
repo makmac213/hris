@@ -7,6 +7,7 @@ import { addDays } from "@/lib/format";
 import type { Database } from "@/lib/types";
 import { handle } from "@/lib/server/http";
 import { resetMemoryRepo } from "@/lib/server/repo";
+import { DOCUMENTS_BUCKET, putMemoryObject } from "@/lib/server/storage";
 
 const NOW = `${TODAY}T10:00:00+08:00`;
 const emp = (id: string, db: Database = seed) => db.employees.find((e) => e.id === id)!;
@@ -101,22 +102,56 @@ test("API: a 201 file is private to the person, admin and HR; managers don't see
   assert.equal((await call("GET", "/employees/e16/documents", "e10")).status, 200);
 });
 
+const PDF = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x37, ...new Array(200).fill(0x20)]);
+/** Ask for an upload URL, then put bytes there as a browser would. */
+async function upload(owner: string, as: string, name: string, bytes: Uint8Array = PDF) {
+  const u = await call("POST", `/employees/${owner}/documents/uploads`, as, { name, size_bytes: bytes.byteLength });
+  assert.equal(u.status, 201);
+  putMemoryObject(DOCUMENTS_BUCKET, `${seed.organization.id}/${owner}/${u.body.upload_id}`, bytes);
+  return u.body.upload_id as string;
+}
+
 test("API: upload, review, and the employee is told when it's returned", async () => {
-  const up = await call("POST", "/employees/e19/documents", "e19", { type_id: "dt-medical", name: "medical 2026.pdf", size_bytes: 120000, issued_on: TODAY });
+  const up = await call("POST", "/employees/e19/documents", "e19", { upload_id: await upload("e19", "e19", "medical 2026.pdf"), type_id: "dt-medical", name: "medical 2026.pdf", issued_on: TODAY });
   assert.equal(up.status, 201);
   assert.equal(up.body.status, "submitted");
+  assert.equal(up.body.size_bytes, PDF.byteLength, "the stored size, not the claimed one");
+  assert.equal(up.body.storage_path, `${seed.organization.id}/e19/${up.body.id}`, "the server's path, without the file name");
   assert.equal((await call("POST", `/documents/${up.body.id}/review`, "e19", { verify: true })).status, 403);
   assert.equal((await call("POST", `/documents/${up.body.id}/review`, "e10", { verify: false })).status, 422);
   const back = await call("POST", `/documents/${up.body.id}/review`, "e10", { verify: false, note: "Page 2 is missing" });
   assert.equal(back.body.status, "rejected");
   const ntf = await call("GET", "/notifications", "e19");
   assert.ok(ntf.body.data.some((n: { kind: string; body: string }) => n.kind === "document_returned" && n.body === "Page 2 is missing"));
-  const again = await call("POST", "/employees/e19/documents", "e19", { type_id: "dt-medical", name: "medical 2026 full.pdf", size_bytes: 150000, issued_on: TODAY });
+  const again = await call("POST", "/employees/e19/documents", "e19", { upload_id: await upload("e19", "e19", "medical 2026 full.pdf"), type_id: "dt-medical", name: "medical 2026 full.pdf", issued_on: TODAY });
   const ok = await call("POST", `/documents/${again.body.id}/review`, "e10", { verify: true });
   assert.equal(ok.body.status, "verified");
   const file = await call("GET", "/employees/e19/documents", "e19");
   assert.equal(file.body.requirements.find((r: { type_id: string }) => r.type_id === "dt-medical").state, "verified");
-  assert.equal((await call("POST", "/employees/e19/documents", "e19", { type_id: "dt-contract", name: "c.pdf", size_bytes: 10 })).status, 422);
+  assert.equal((await call("POST", "/employees/e19/documents", "e19", { upload_id: await upload("e19", "e19", "c.pdf"), type_id: "dt-contract", name: "c.pdf" })).status, 422);
+});
+
+test("API: the server owns file paths and checks what was really uploaded", async () => {
+  assert.equal((await call("POST", "/employees/e19/documents", "e19", { upload_id: "doc-x", name: "a.pdf", storage_path: "other-org/e1/secret.pdf" })).status, 422, "no client paths");
+  assert.equal((await call("POST", "/employees/e19/documents", "e19", { upload_id: "doc-never-uploaded", name: "a.pdf" })).status, 422, "nothing at the path");
+  assert.equal((await call("POST", "/employees/e19/documents", "e19", { upload_id: "../e16/doc-e16-1", name: "a.pdf" })).status, 422, "no traversal");
+  const exe = await upload("e19", "e19", "id.pdf", new Uint8Array([0x4d, 0x5a, 0x90, 0x00, 0x03]));
+  assert.equal((await call("POST", "/employees/e19/documents", "e19", { upload_id: exe, name: "id.pdf" })).status, 422, "an executable renamed to .pdf");
+  assert.equal((await call("POST", "/employees/e19/documents/uploads", "e19", { name: "script.html", size_bytes: 10 })).status, 422);
+  assert.equal((await call("POST", "/employees/e19/documents/uploads", "e19", { name: "big.pdf", size_bytes: 11 * 1024 * 1024 })).status, 422);
+  assert.equal((await call("POST", "/employees/e16/documents/uploads", "e19", { name: "a.pdf", size_bytes: 10 })).status, 403, "someone else's file");
+  // An upload made for one person can't be added to another's file.
+  const mine = await upload("e19", "e19", "a.pdf");
+  assert.equal((await call("POST", "/employees/e16/documents", "e10", { upload_id: mine, name: "a.pdf" })).status, 422);
+});
+
+test("API: downloads are short links for the person, admin and HR only", async () => {
+  const d = await call("GET", "/documents/doc-e16-1/download", "e16");
+  assert.equal(d.status, 200);
+  assert.equal(d.body.expires_in, 60);
+  assert.equal((await call("GET", "/documents/doc-e16-1/download", "e10")).status, 200);
+  assert.equal((await call("GET", "/documents/doc-e16-1/download", "e06")).status, 404, "their manager");
+  assert.equal((await call("GET", "/documents/doc-e16-1/download", "e19")).status, 404);
 });
 
 test("API: alerts and the daily job; document types are HR's", async () => {

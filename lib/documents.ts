@@ -120,9 +120,37 @@ export function documentAlerts(db: Database, today: string): DocumentAlert[] {
 /** Who may see a 201 file: the person, admin and HR. Managers don't (Data Privacy Act). */
 export const canSeeFile = (viewer: Pick<Employee, "id" | "role">, ownerId: string) => viewer.role === "admin" || viewer.role === "hr" || viewer.id === ownerId;
 
+// ---- Files ---------------------------------------------------------------------------
+// docs/security-audit.md, H5: the server makes every storage path, and a file's type comes from its first bytes.
+
+export const MAX_FILE_BYTES = 10 * 1024 * 1024;
+export type FileKind = "pdf" | "jpeg" | "png";
+export const CONTENT_TYPE: Record<FileKind, string> = { pdf: "application/pdf", jpeg: "image/jpeg", png: "image/png" };
+
+/** Where a document's file lives. The person's file name is never part of it. */
+export const documentPath = (orgId: string, employeeId: string, documentId: string) => `${orgId}/${employeeId}/${documentId}`;
+
+/** The kind a file name claims, from its extension. */
+export function fileKindOf(name: string): FileKind | null {
+  const ext = name.trim().toLowerCase().match(/\.([a-z0-9]+)$/)?.[1];
+  return ext === "pdf" ? "pdf" : ext === "jpg" || ext === "jpeg" ? "jpeg" : ext === "png" ? "png" : null;
+}
+
+/** The kind a file really is, from its first bytes. */
+export function sniffFileKind(head: Uint8Array): FileKind | null {
+  const starts = (sig: number[]) => sig.every((b, i) => head[i] === b);
+  if (starts([0x25, 0x50, 0x44, 0x46, 0x2d])) return "pdf"; // %PDF-
+  if (starts([0xff, 0xd8, 0xff])) return "jpeg";
+  if (starts([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return "png";
+  return null;
+}
+
+/** A display name safe to send in a Content-Disposition header. */
+export const downloadName = (name: string) => name.replace(/[^\w .()-]+/g, "_").slice(0, 120) || "document";
+
 // ---- Writes -------------------------------------------------------------------------
 
-export interface NewDocumentInput { type_id: string | null; name: string; size_bytes: number; storage_path?: string; issued_on?: string | null; expires_on?: string | null; reference_no?: string | null; category?: DocumentCategory }
+export interface NewDocumentInput { type_id: string | null; name: string; size_bytes: number; issued_on?: string | null; expires_on?: string | null; reference_no?: string | null; category?: DocumentCategory }
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 export function validateDocument(db: Database, owner: Employee, uploader: Pick<Employee, "id" | "role">, input: Partial<NewDocumentInput>): Record<string, string> {
@@ -135,6 +163,7 @@ export function validateDocument(db: Database, owner: Employee, uploader: Pick<E
     if (type && !type.employee_can_upload) e.type_id = "HR adds this one. Ask them for a copy.";
   }
   if (!input.name?.trim()) e.name = "Choose a file.";
+  else if (!fileKindOf(input.name)) e.name = "Use a PDF, JPG or PNG file.";
   if (!Number.isFinite(input.size_bytes) || (input.size_bytes ?? 0) <= 0) e.name = "Choose a file.";
   else if ((input.size_bytes ?? 0) > 10 * 1024 * 1024) e.name = "Files can be up to 10 MB.";
   if (input.issued_on && !ISO.test(input.issued_on)) e.issued_on = "Use a date like 2026-11-27.";
@@ -150,7 +179,7 @@ export function buildDocument(db: Database, owner: Employee, uploader: Pick<Empl
   const hr = (uploader.role === "admin" || uploader.role === "hr") && uploader.id !== owner.id;
   return {
     id, employee_id: owner.id, type_id: type?.id ?? null, name: input.name.trim(), category: type?.category ?? input.category ?? "other",
-    storage_path: input.storage_path ?? `${orgId}/${owner.id}/${id}-${input.name.trim()}`, size_bytes: input.size_bytes, uploaded_at: nowIso,
+    storage_path: documentPath(orgId, owner.id, id), size_bytes: input.size_bytes, uploaded_at: nowIso,
     uploaded_by: uploader.id, status: hr ? "verified" : "submitted", issued_on: input.issued_on || null, expires_on: input.expires_on || null,
     reference_no: input.reference_no?.trim() || null, reviewed_by: hr ? uploader.id : null, reviewed_at: hr ? nowIso : null, review_note: null,
   };

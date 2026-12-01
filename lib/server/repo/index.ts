@@ -1,16 +1,19 @@
 // Picks the storage from HALDEN_DATA: "memory" (default) or "supabase".
 
 import { MemoryRepository } from "./memory";
-import { SupabaseRepository, serviceClient, userClient } from "./supabase";
-import type { Repository, SystemRepository } from "./types";
+import { SupabaseRepository, serviceClient } from "./supabase";
+import type { PendingSignup, Repository, SystemRepository } from "./types";
 import type { Database } from "@/lib/types";
 import { ORG_ID } from "@/lib/mock-data";
+import { resetRateLimits } from "../ratelimit";
+import { resetMemoryObjects } from "../storage";
 
 export type DataMode = "memory" | "supabase";
 export const dataMode = (): DataMode => (process.env.HALDEN_DATA === "supabase" ? "supabase" : "memory");
 
 // In memory, each company is its own MemoryRepository; the sample company is the default one.
 const tenants = new Map<string, MemoryRepository>();
+const pendingSignups = new Map<string, PendingSignup>();
 export function memoryRepo(): MemoryRepository {
   let m = tenants.get(ORG_ID);
   if (!m) { m = new MemoryRepository(); tenants.set(ORG_ID, m); }
@@ -19,6 +22,9 @@ export function memoryRepo(): MemoryRepository {
 /** Tests start from a fresh copy of the sample company, and no other companies. */
 export function resetMemoryRepo(repo?: MemoryRepository) {
   tenants.clear();
+  pendingSignups.clear();
+  resetRateLimits();
+  resetMemoryObjects();
   const m = repo ?? new MemoryRepository();
   tenants.set(m.orgId, m);
   return m;
@@ -38,6 +44,15 @@ class MemorySystem implements SystemRepository {
     const t = this.all().find((x) => x.peek().sso_domains.some((d) => d.domain === domain));
     return t ? { org: t.peek().organization, domains: t.peek().sso_domains } : null;
   }
+  async linkUser() { return true; } // in memory an employee's id is their user id
+  async savePendingSignup(p: PendingSignup) { pendingSignups.set(p.token_hash, p); }
+  async takePendingSignup(tokenHash: string, now: string) {
+    const p = pendingSignups.get(tokenHash);
+    if (!p || p.used_at || p.expires_at <= now) return null;
+    const used = { ...p, used_at: now };
+    pendingSignups.set(tokenHash, used);
+    return used;
+  }
   async createTenant(db: Database) {
     tenants.set(db.organization.id, new MemoryRepository(db));
     return { orgId: db.organization.id, adminId: db.employees[0].id };
@@ -46,18 +61,20 @@ class MemorySystem implements SystemRepository {
 
 /** Storage used to check credentials and start companies: lookups across every company. */
 export function systemRepo(): SystemRepository {
-  return dataMode() === "memory" ? new MemorySystem() : new SupabaseRepository(serviceClient(), true);
+  return dataMode() === "memory" ? new MemorySystem() : new SupabaseRepository(serviceClient(), null);
 }
 
-/** Storage for one request, as the caller: a user's session goes through row-level security. */
-export function repoFor(principal: { kind: "user"; accessToken: string | null } | { kind: "key" }, orgId: string = ORG_ID): Repository {
+/**
+ * Storage for one request, bound to one company. In Supabase it's the service role with every query scoped to
+ * this company in code; browsers have no table access of their own (docs/security-audit.md, C1).
+ */
+export function repoFor(orgId: string = ORG_ID): Repository {
   if (dataMode() === "memory") {
     const t = tenant(orgId);
     if (!t) throw new Error(`Unknown organization ${orgId}`);
     return t;
   }
-  if (principal.kind === "user" && principal.accessToken) return new SupabaseRepository(userClient(principal.accessToken), false);
-  return new SupabaseRepository(serviceClient(), true);
+  return new SupabaseRepository(serviceClient(), orgId);
 }
 
 export type { Repository, SystemRepository } from "./types";

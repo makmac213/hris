@@ -3,8 +3,10 @@ import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { seed, TODAY } from "@/lib/mock-data";
 import {
-  accountBanner, accountState, billableShare, buildInvoice, discover, monthsToInvoice, passwordAllowed, planChange, priceMonth, seatsFor, ssoEmployee, validateDomain, validatePlanChange, validateSso,
+  accountBanner, accountState, billableShare, buildInvoice, discover, monthsToInvoice, passwordAllowed, planChange, priceMonth, seatsFor, ssoEmployee, ssoIdentityProblem, validateDomain, validatePlanChange, validateSso,
+  type SsoIdentity,
 } from "@/lib/saas";
+import { identityOf } from "@/lib/server/auth";
 import { feedFor, inAudience, receiptSummary, unreadFor, validateAnnouncement } from "@/lib/announcements";
 import { newTenantDatabase, validateSignup } from "@/lib/tenants";
 import type { Invoice, Organization } from "@/lib/types";
@@ -89,6 +91,30 @@ test("signing in: discovery, password off when required, and SSO links only exis
   assert.match((ssoEmployee(seed, "new.person@halden.co") as { refused: string }).refused, /Ask HR/);
 });
 
+test("SSO links only through the company's own provider, with a verified email", () => {
+  const tid = "72f988bf-86f1-41af-91ab-2d7cd011db47";
+  const id = (p: Partial<SsoIdentity> = {}): SsoIdentity => ({ provider: "google", email: "leah.santos@halden.co", emailVerified: true, tenantId: null, ...p });
+  assert.equal(ssoIdentityProblem(org(), id()), null);
+  assert.match(ssoIdentityProblem(org(), id({ provider: "azure" }))!, /Google/, "another provider");
+  assert.match(ssoIdentityProblem(org(), id({ emailVerified: false }))!, /verified/);
+  const ms = org({ sso_provider: "microsoft", sso_idp_id: tid });
+  assert.equal(ssoIdentityProblem(ms, id({ provider: "azure", tenantId: tid.toUpperCase() })), null);
+  assert.match(ssoIdentityProblem(ms, id({ provider: "azure", tenantId: "9188040d-6c67-4c5b-b112-36a304b66dad" }))!, /tenant/, "an outside tenant, the nOAuth case");
+  assert.match(ssoIdentityProblem(ms, id({ provider: "azure", tenantId: null }))!, /tenant/);
+  assert.match(ssoIdentityProblem(org({ sso_provider: "saml", sso_idp_id: null }), id({ provider: "sso:abc" }))!, /support/);
+  assert.equal(ssoIdentityProblem(org({ sso_provider: "saml", sso_idp_id: "abc" }), id({ provider: "sso:abc" })), null);
+  assert.ok(ssoIdentityProblem(org({ sso_provider: "saml", sso_idp_id: "abc" }), id({ provider: "sso:other" })));
+});
+
+test("SSO identity: tenant and verification come from the provider's identity, not the account's own fields", () => {
+  const user = { email: "Leah.Santos@halden.co", email_confirmed_at: "2026-11-01T00:00:00Z", identities: [{ provider: "azure", identity_data: { email: "leah.santos@halden.co", iss: "https://login.microsoftonline.com/72f988bf-86f1-41af-91ab-2d7cd011db47/v2.0" } }] } as never;
+  assert.deepEqual(identityOf(user, "azure"), { provider: "azure", email: "leah.santos@halden.co", tenantId: "72f988bf-86f1-41af-91ab-2d7cd011db47", emailVerified: true });
+  const unverified = { email: "leah.santos@halden.co", email_confirmed_at: null, identities: [{ provider: "google", identity_data: { email: "leah.santos@halden.co" } }] } as never;
+  assert.equal(identityOf(unverified, "google")!.emailVerified, false);
+  const other = { email: "leah.santos@halden.co", email_confirmed_at: "2026-11-01T00:00:00Z", identities: [{ provider: "google", identity_data: { email: "someone@else.ph", email_verified: true } }] } as never;
+  assert.equal(identityOf(other, "google")!.emailVerified, false, "the identity's email must be the account's");
+});
+
 test("sign-up: unique work email; a new company starts on a Plus trial with the defaults", () => {
   const input = { company_name: "Bayanihan Foods", admin: { first_name: "Rosa", last_name: "Lim", work_email: "rosa@bayanihan.ph", job_title: "HR Manager" } };
   assert.deepEqual(validateSignup(input, new Set()), {});
@@ -118,6 +144,13 @@ test("announcements: the audience, the feed and who read them", () => {
 // ---- API ----
 
 beforeEach(() => { resetMemoryRepo(); setTxtLookup(async () => []); });
+/** Sign-up is two steps: ask, then open the emailed link (here the development token stands in for the email). */
+async function signUp(body: unknown) {
+  const ask = await call("POST", "/signup", null, body);
+  assert.equal(ask.status, 202);
+  return call("POST", "/signup/confirm", null, { token: ask.body.dev_confirm_token });
+}
+
 async function call(method: string, path: string, as: string | null, body?: unknown, now = NOW) {
   const headers: Record<string, string> = { ...(as ? { authorization: as.startsWith("dev:") ? `Bearer ${as}` : `Bearer dev:${as}` } : {}), ...(body !== undefined ? { "content-type": "application/json" } : {}) };
   const res = await handle(new Request(`http://localhost/api/v1${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }), () => now);
@@ -126,7 +159,7 @@ async function call(method: string, path: string, as: string | null, body?: unkn
 }
 
 test("API: sign up a second company; each sees only its own", async () => {
-  const s = await call("POST", "/signup", null, { company_name: "Bayanihan Foods", admin: { first_name: "Rosa", last_name: "Lim", work_email: "rosa@bayanihan.ph", job_title: "HR Manager" }, region: "VII" });
+  const s = await signUp({ company_name: "Bayanihan Foods", admin: { first_name: "Rosa", last_name: "Lim", work_email: "rosa@bayanihan.ph", job_title: "HR Manager" }, region: "VII" });
   assert.equal(s.status, 201);
   const token = s.body.dev_token;
   const mine = await call("GET", "/employees", token);
@@ -135,11 +168,35 @@ test("API: sign up a second company; each sees only its own", async () => {
   assert.equal((await call("GET", "/employees", "e10")).body.data.some((e: { first_name: string }) => e.first_name === "Rosa"), false);
   const o = await call("GET", "/organization", token);
   assert.deepEqual([o.body.name, o.body.state], ["Bayanihan Foods", "trial"]);
-  assert.equal((await call("POST", "/signup", null, { company_name: "Copy", admin: { first_name: "A", last_name: "B", work_email: "LEAH.SANTOS@halden.co", job_title: "X" } })).status, 422);
+});
+
+test("API: sign-up never says whether an email is in Halden, and a link works once", async () => {
+  const taken = await call("POST", "/signup", null, { company_name: "Copy", admin: { first_name: "A", last_name: "B", work_email: "LEAH.SANTOS@halden.co", job_title: "X" } });
+  const fresh = await call("POST", "/signup", null, { company_name: "New Co", admin: { first_name: "A", last_name: "B", work_email: "a@newco.ph", job_title: "X" } });
+  assert.deepEqual([taken.status, taken.body.status, taken.body.message], [fresh.status, fresh.body.status, fresh.body.message], "same answer either way");
+  assert.equal((await call("POST", "/signup/confirm", null, { token: taken.body.dev_confirm_token })).status, 404, "nothing was held for a taken email");
+  assert.equal((await call("POST", "/signup/confirm", null, { token: fresh.body.dev_confirm_token })).status, 201);
+  assert.equal((await call("POST", "/signup/confirm", null, { token: fresh.body.dev_confirm_token })).status, 404, "used");
+  assert.equal((await call("POST", "/signup/confirm", null, { token: "x".repeat(43) })).status, 404, "made up");
+});
+
+test("API: open routes are rate limited per address", async () => {
+  const body = { email: "x@nowhere.ph" };
+  const codes: number[] = [];
+  for (let i = 0; i < 22; i++) codes.push((await call("POST", "/auth/discover", null, body)).status);
+  assert.deepEqual([codes[0], codes[19], codes[20]], [200, 200, 429]);
+  const res = await handle(new Request("http://localhost/api/v1/auth/discover", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }), () => NOW);
+  assert.ok(Number(res.headers.get("retry-after")) > 0);
+});
+
+test("API: bodies over 1 MB are refused before they're read", async () => {
+  const big = JSON.stringify({ email: "x".repeat(1024 * 1024 + 10) });
+  const res = await handle(new Request("http://localhost/api/v1/auth/discover", { method: "POST", headers: { "content-type": "application/json" }, body: big }), () => NOW);
+  assert.equal(res.status, 413);
 });
 
 test("API: a trial that ended without a plan is read-only, except time and billing", async () => {
-  const s = await call("POST", "/signup", null, { company_name: "Kalye Coffee", admin: { first_name: "Jun", last_name: "Reyes", work_email: "jun@kalye.ph", job_title: "Owner" } });
+  const s = await signUp({ company_name: "Kalye Coffee", admin: { first_name: "Jun", last_name: "Reyes", work_email: "jun@kalye.ph", job_title: "Owner" } });
   const token = s.body.dev_token;
   const later = "2027-01-05T02:00:00.000Z";
   const r = await call("PATCH", "/organization", token, { legal_name: "Kalye Coffee Corp." }, later);
@@ -160,7 +217,9 @@ test("API: claim and verify a domain, then require SSO; sign-in discovery follow
   setTxtLookup(async (d) => (d === "halden.ph" ? [[add.body.record.value]] : []));
   assert.ok((await call("POST", "/organization/sso/domains/halden.ph/verify", "e04")).body.verified_at);
   assert.equal((await call("PUT", "/organization/sso", "e10", { provider: "google", required: true })).status, 403, "HR");
-  const put = await call("PUT", "/organization/sso", "e04", { provider: "microsoft", required: true });
+  assert.equal((await call("PUT", "/organization/sso", "e04", { provider: "microsoft", required: true })).status, 422, "Microsoft needs the tenant");
+  const put = await call("PUT", "/organization/sso", "e04", { provider: "microsoft", tenant_id: "72F988BF-86F1-41AF-91AB-2D7CD011DB47", required: true });
+  assert.equal(put.body.tenant_id, "72f988bf-86f1-41af-91ab-2d7cd011db47");
   assert.deepEqual([put.body.provider, put.body.required], ["microsoft", true]);
   assert.deepEqual((await call("POST", "/auth/discover", null, { email: "x@halden.ph" })).body, { method: "sso", provider: "microsoft", organization: "Halden" });
   assert.deepEqual((await call("POST", "/auth/discover", null, { email: "x@nowhere.ph" })).body, { method: "password" });

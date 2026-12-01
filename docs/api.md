@@ -7,7 +7,7 @@ Halden needs an API for things the web app can't do on its own: a mobile app, bi
 ```
 Browser (web app) ──server actions──┐
 Mobile app ──────────────┐          │
-Time devices ────────────┼─ /api/v1 ┼─► services (lib/server/services) ─► repository ─► Supabase Postgres (RLS)
+Time devices ────────────┼─ /api/v1 ┼─► services (lib/server/services) ─► repository ─► Supabase Postgres (service role, scoped per company)
 Integrations ────────────┘          │         │                                   └► in-memory store (dev, tests)
                                     │         └─ payroll, leave, final pay and tax engines (lib/*.ts, unchanged)
 ```
@@ -70,11 +70,12 @@ These are the same rules as the web app:
   - `conflict` (409), used for things like a decided request, or a date in a finalized payroll period
   - `payment_required` (402): the account is read-only until an invoice is paid or a plan is chosen. Recording time and billing still work. See [saas.md](saas.md#plans-and-billing).
   - `rate_limited` (429)
+  - `payload_too_large` (413): bodies are capped at 1 MB; files go to Storage through signed URLs
   - `internal` (500)
 - **Idempotency:** `POST` requests accept an `Idempotency-Key` header. A retry with the same key returns the first response instead of doing the work twice. This matters for time devices on poor connections. Keys are kept for 24 hours.
 - **Server time:** the server sets `recorded_at` on a time record from a person. Only an API key with `time:write` can send `recorded_at`, for devices that queue punches offline. Each such record is marked `source: "device"` and kept in the audit trail.
 - **Request IDs:** every response has `X-Request-Id`, for support.
-- **Rate limits:** 600 requests a minute per token. A 429 response carries `Retry-After`. This is enforced at the edge, through Vercel or a middleware store, once deployed.
+- **Rate limits:** 600 requests a minute per token, 1,200 per address, and tighter on the routes that need no token: 5 sign-ups a minute (20 an hour), 10 confirmations and 20 discovery lookups a minute per address. A 429 response carries `Retry-After`. Counts are shared through Upstash Redis when it's configured, otherwise kept per server instance (`lib/server/ratelimit.ts`).
 
 ## Resources
 
@@ -130,7 +131,7 @@ These are the same rules as the web app:
 | `POST /offboarding/{id}/final-pay`, `…/form-2316`, `…/exit-interview` | Final pay released (due 30 days after the last day), 2316 given, exit interview | Admin, HR |
 | `GET`, `POST /assets`, `PATCH /assets/{id}` | The asset register; moving an asset records the return | Admin, HR; people read what they hold |
 | `GET`, `POST /coe-requests`, `POST /coe-requests/{id}/issue` | Certificates of employment, due 3 days after the request | The person asks; admin, HR record and issue |
-| `POST /signup`, `POST /auth/discover` | Start a company on a trial; how an email signs in. No token. See [saas.md](saas.md#api). | Anyone |
+| `POST /signup`, `POST /signup/confirm`, `POST /auth/discover` | Ask to start a company (always 202, emails a link); finish from the link; how an email signs in. See [saas.md](saas.md#api). | Anyone |
 | `GET`, `PATCH /organization` | The company's profile and account state | Read: everyone in it. Write: admin |
 | `GET`, `PUT /organization/sso`, `POST /organization/sso/domains`, `…/domains/{domain}/verify` | Single sign-on and domains | Admin |
 | `GET /billing`, `PUT /billing/plan`, `GET /billing/invoices` | Plan, this month so far, invoices | Admin |
@@ -154,15 +155,17 @@ These are the same rules as the web app:
 - Webhooks: for example `request.decided`, `payroll.finalized`, `employee.separated`. These are planned for v1.1 and will be signed with a shared secret.
 - Bulk imports.
 - Bank file and BIR file exports.
-- Document upload.
 
 ## Configuration
 
 | Variable | Used for |
 | --- | --- |
 | `HALDEN_DATA` | `memory` (default) or `supabase` |
-| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase client for user sessions (RLS applies) |
-| `SUPABASE_SERVICE_ROLE_KEY` | Server-only. Used for API-key requests, which are scoped to the key's organization in code. |
+| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase Auth in the browser (sign-in only). The anon key reads no tables: migration 0019 revokes every grant |
+| `SUPABASE_SERVICE_ROLE_KEY` | Server-only. Every request uses it, scoped to the caller's company in the repository ([security-audit.md](security-audit.md#c1-no-row-level-security-policies)) |
+| `HALDEN_APP_URL` | The app's address, for the sign-up link in the email |
+| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Shared rate limit counters. Set them in production |
+| `TURNSTILE_SECRET_KEY` | Cloudflare Turnstile on sign-up. When set, `POST /signup` needs `captcha_token` |
 | `HALDEN_DEV_TOKENS` | `1` allows `dev:<employee_id>` tokens in memory mode. Ignored in production. |
 
 ## Trying it
@@ -199,9 +202,9 @@ The development tokens use the sample company's employee ids: `e04` is an admin,
    - tests against the memory store
 2. **When a Supabase project exists:**
    - apply the migrations and seed
-   - write the RLS policies sketched in each migration
+   - migration 0019 revokes browser access and adds company isolation policies; the API is the only way to the data
    - set the environment variables
    - run the API tests against a Supabase branch database
    - route correction decisions through `decide_correction()`, so the request and the new record are saved together; the memory store does them one after the other
 3. **Web app:** move the screens from the in-browser store to server actions that call the same services.
-4. **Later:** webhooks, an API key management screen, and rate limiting at the edge.
+4. **Later:** webhooks and an API key management screen.

@@ -1230,7 +1230,7 @@ export function removeSsoDomain(id: string): Record<string, string> {
 export function saveSso(actorId: string, input: SsoInput): Record<string, string> {
   const errors = validateSso(db.organization, db.sso_domains, actorById(actorId), input);
   if (failed(errors)) return errors;
-  commit({ ...db, organization: { ...db.organization, sso_provider: input.provider, saml_metadata_url: input.provider === "saml" ? input.saml_metadata_url!.trim() : null, sso_required: !!input.required } });
+  commit({ ...db, organization: { ...db.organization, sso_provider: input.provider, saml_metadata_url: input.provider === "saml" ? input.saml_metadata_url!.trim() : null, sso_idp_id: input.provider === "microsoft" ? input.tenant_id!.trim().toLowerCase() : input.provider === "saml" ? db.organization.sso_idp_id : null, sso_required: !!input.required } });
   return {};
 }
 

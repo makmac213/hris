@@ -28,8 +28,9 @@ export interface Route {
   query?: ZodTypeAny;
   body?: ZodTypeAny;
   created?: boolean; // 201 on success
-  /** Runs without a token (sign-up, sign-in discovery). `run` isn't used. */
-  open?: (body: unknown, now: string) => Promise<unknown>;
+  accepted?: boolean; // 202: taken in, finished later (sign-up waits for the email link)
+  /** Runs without the usual token check (sign-up, sign-in discovery). `run` isn't used. */
+  open?: (body: unknown, now: string, req: Request) => Promise<unknown>;
   /** Still allowed while the account is read-only (recording time, billing). */
   whileReadOnly?: boolean;
   run: (ctx: Ctx, p: Params, query: Record<string, string>, body: unknown) => Promise<unknown>;
@@ -53,7 +54,9 @@ export const ROUTES: Route[] = [
   { method: "GET", path: "/employees/{id}/final-pay", tag: "Payroll", summary: "Final pay statement; pass last_day and reason to preview", who: "Admin, HR", query: emp.Separation.partial(), run: (c, p, q) => emp.finalPayPreview(c, p.id, q) },
   { method: "GET", path: "/employees/{id}/leave-balances", tag: "Leave", summary: "Leave balances for a year", who: "Self, manager, admin, HR", run: (c, p, q) => emp.leaveBalances(c, p.id, q) },
   { method: "GET", path: "/employees/{id}/documents", tag: "Documents", summary: "The 201 file: each requirement with its status, and every document", who: "The person, admin, HR", run: (c, p) => docs.getFile(c, p.id) },
-  { method: "POST", path: "/employees/{id}/documents", tag: "Documents", summary: "Add a document after uploading the file to Storage. From the employee it waits for review", who: "The person (types that allow it), admin, HR", body: docs.NewDocument, created: true, run: (c, p, _q, b) => docs.addDocument(c, p.id, b) },
+  { method: "POST", path: "/employees/{id}/documents/uploads", tag: "Documents", summary: "Get a signed URL to upload a file (PDF, JPG or PNG, up to 10 MB). The server picks the path", who: "The person, admin, HR", body: docs.UploadBody, created: true, run: (c, p, _q, b) => docs.startUpload(c, p.id, b) },
+  { method: "POST", path: "/employees/{id}/documents", tag: "Documents", summary: "Add a document from an upload_id once the file is uploaded. The server checks its real size and type. From the employee it waits for review", who: "The person (types that allow it), admin, HR", body: docs.NewDocument, created: true, run: (c, p, _q, b) => docs.addDocument(c, p.id, b) },
+  { method: "GET", path: "/documents/{id}/download", tag: "Documents", summary: "A download link for the file that expires in 60 seconds", who: "The person, admin, HR. Never managers", run: (c, p) => docs.download(c, p.id) },
   { method: "POST", path: "/documents/{id}/review", tag: "Documents", summary: "Verify a document, or return it with a note", who: "Admin, HR (a person); never their own", body: docs.Review, run: (c, p, _q, b) => docs.review(c, p.id, b) },
   { method: "GET", path: "/document-types", tag: "Documents", summary: "The company's document types and their rules", who: "Anyone", run: (c) => docs.listTypes(c) },
   { method: "POST", path: "/document-types", tag: "Documents", summary: "Add a document type", who: "Admin, HR", body: docs.TypeBody, created: true, run: (c, _p, _q, b) => docs.createType(c, b) },
@@ -125,7 +128,8 @@ export const ROUTES: Route[] = [
   { method: "GET", path: "/coe-requests", tag: "Offboarding", summary: "Certificate of employment requests, each with its due date (3 days, LA 06-20). Filters: employee_id, status", who: "The person, admin, HR", query: off.CoeQuery, run: (c, _p, q) => off.listCoe(c, q) },
   { method: "POST", path: "/coe-requests", tag: "Offboarding", summary: "Ask for a certificate: the purpose and whether to state pay. HR records requests for former employees with employee_id", who: "Anyone, for themselves; admin, HR for anyone", body: off.CoeBody, created: true, run: (c, _p, _q, b) => off.requestCoe(c, b) },
   { method: "POST", path: "/coe-requests/{id}/issue", tag: "Offboarding", summary: "Issue the certificate: numbered, positions and dates, pay only if asked, never the reason for leaving", who: "Admin, HR", run: (c, p) => off.issueCoe(c, p.id) },
-  { method: "POST", path: "/signup", tag: "Account", summary: "Start a company on a 30-day Plus trial, with its first admin and the Philippine defaults. No token", who: "Anyone", body: saas.SignupBody, created: true, open: (b, now) => saas.signup(b, now), run: async () => null },
+  { method: "POST", path: "/signup", tag: "Account", summary: "Ask to start a company. Always answers 202 and emails a link; nothing is created until the link is opened. No token", who: "Anyone", body: saas.SignupBody, accepted: true, open: (b, now) => saas.signup(b, now), run: async () => null },
+  { method: "POST", path: "/signup/confirm", tag: "Account", summary: "Finish sign-up from the emailed link: creates the company on a 30-day Plus trial, with its first admin and the Philippine defaults. Send the session from that link as the Bearer token", who: "The person who opened the link", body: saas.ConfirmSignupBody, created: true, open: (b, now, r) => saas.confirmSignup(b, now, r.headers.get("authorization")), run: async () => null },
   { method: "POST", path: "/auth/discover", tag: "Account", summary: "How an email signs in: single sign-on with a provider, or a password. Never says whether the email exists. No token", who: "Anyone", body: saas.DiscoverBody, open: (b) => saas.discoverSignIn(b), run: async () => null },
   { method: "GET", path: "/organization", tag: "Account", summary: "The company: name, plan, account state, and for admin and HR the banner to show", who: "Everyone in it", run: (c) => saas.getOrganization(c) },
   { method: "PATCH", path: "/organization", tag: "Account", summary: "Change the company's name, registered name, TIN or billing email", who: "Admin", body: saas.OrganizationBody, run: (c, _p, _q, b) => saas.updateOrganization(c, b) },

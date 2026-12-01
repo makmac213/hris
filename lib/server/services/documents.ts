@@ -1,7 +1,9 @@
 // The 201 file (docs/documents.md). Same rules as the web app: lib/documents.ts.
 
 import { z } from "zod";
+import { DOCUMENTS_BUCKET, DOWNLOAD_URL_SECONDS, fileStore } from "../storage";
 import {
+  CONTENT_TYPE, MAX_FILE_BYTES, documentPath, downloadName, fileKindOf, sniffFileKind,
   buildDocument, canSeeFile, documentAlerts, documentNotifications, fileOf, probationPatch, returnedNotice, reviewed, validateDocument,
   validateReview, validateType, type Requirement,
 } from "@/lib/documents";
@@ -71,24 +73,61 @@ export async function getFile(ctx: Ctx, employeeId: string) {
   };
 }
 
+// Uploading is two calls (docs/security-audit.md, H5): ask for an upload URL, send the file there, then add the
+// document. The server makes the path and checks the stored file itself: its real size, and its type from its bytes.
+
+export const UploadBody = z.object({ name: z.string().min(1).max(200), size_bytes: z.number().int().min(1).max(MAX_FILE_BYTES) }).strict();
+
+export async function startUpload(ctx: Ctx, employeeId: string, body: unknown) {
+  requireScope(ctx, "employees:write");
+  const input = parse(UploadBody, body);
+  const db = await ctx.repo.snapshot(ctx.orgId);
+  const owner = db.employees.find((x) => x.id === employeeId);
+  if (!owner) throw notFound("Employee");
+  if (!canSeeFile(viewer(ctx), owner.id)) throw forbidden("You can only add documents to your own file.");
+  const kind = fileKindOf(input.name);
+  if (!kind) throw invalid({ name: "Use a PDF, JPG or PNG file." });
+  const uploadId = ctx.repo.newId("doc");
+  const path = documentPath(ctx.orgId, owner.id, uploadId);
+  const { url, token } = await fileStore().uploadUrl(DOCUMENTS_BUCKET, path);
+  return { upload_id: uploadId, upload_url: url, upload_token: token, content_type: CONTENT_TYPE[kind], max_bytes: MAX_FILE_BYTES };
+}
+
 export const NewDocument = z.object({
-  type_id: z.string().nullable().default(null), name: z.string().max(200), size_bytes: z.number().int(), storage_path: z.string().max(500).optional(),
+  upload_id: z.string().regex(/^[A-Za-z0-9-]{1,64}$/, "Upload the file first."), type_id: z.string().nullable().default(null), name: z.string().max(200),
   issued_on: isoDate.nullable().optional(), expires_on: isoDate.nullable().optional(), reference_no: z.string().max(80).nullable().optional(), category: z.enum(CATEGORIES).optional(),
 }).strict();
 
 export async function addDocument(ctx: Ctx, employeeId: string, body: unknown) {
   requireScope(ctx, "employees:write");
-  const input = parse(NewDocument, body);
+  const { upload_id, ...input } = parse(NewDocument, body);
   const db = await ctx.repo.snapshot(ctx.orgId);
   const owner = db.employees.find((x) => x.id === employeeId);
   if (!owner) throw notFound("Employee");
   const who = viewer(ctx);
   if (!canSeeFile(who, owner.id)) throw forbidden("You can only add documents to your own file.");
-  check(validateDocument(db, owner, who, input));
-  const doc = await ctx.repo.insert("employee_documents", buildDocument(db, owner, who, input, ctx.repo.newId("doc"), ctx.orgId, ctx.now));
+  if (db.employee_documents.some((d) => d.id === upload_id)) throw conflict("This upload is already a document.");
+  const stored = await fileStore().inspect(DOCUMENTS_BUCKET, documentPath(ctx.orgId, owner.id, upload_id));
+  if (!stored) throw invalid({ upload_id: "Upload the file first." });
+  const claimed = fileKindOf(input.name);
+  const real = sniffFileKind(stored.head);
+  if (!real || (claimed && claimed !== real)) throw invalid({ name: "This file isn't a real PDF, JPG or PNG." });
+  const full = { ...input, size_bytes: stored.size };
+  check(validateDocument(db, owner, who, full));
+  const doc = await ctx.repo.insert("employee_documents", buildDocument(db, owner, who, full, upload_id, ctx.orgId, ctx.now));
   const patch = probationPatch({ ...db, employee_documents: [...db.employee_documents, doc] }, doc);
   if (patch) await ctx.repo.update("employees", "id", owner.id, patch);
   return doc;
+}
+
+/** A link to the file that works for a minute, after the same check as the 201 file. Managers never get one. */
+export async function download(ctx: Ctx, id: string) {
+  requireScope(ctx, "employees:read");
+  const db = await ctx.repo.snapshot(ctx.orgId);
+  const doc = db.employee_documents.find((d) => d.id === id);
+  if (!doc || !canSeeFile(viewer(ctx), doc.employee_id)) throw notFound("Document");
+  const url = await fileStore().downloadUrl(DOCUMENTS_BUCKET, doc.storage_path, downloadName(doc.name));
+  return { url, expires_in: DOWNLOAD_URL_SECONDS };
 }
 
 export const Review = z.object({ verify: z.boolean(), note: z.string().max(500).nullable().optional(), issued_on: isoDate.nullable().optional(), expires_on: isoDate.nullable().optional() }).strict();

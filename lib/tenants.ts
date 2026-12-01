@@ -44,7 +44,7 @@ export function newTenantDatabase(input: SignupInput, orgId: string, adminId: st
   const today = nowIso.slice(0, 10);
   const org: Organization = {
     id: orgId, name: input.company_name.trim(), legal_name: null, tin: null, billing_email: input.admin.work_email.trim().toLowerCase(), plan: "plus", next_plan: null,
-    status: "trial", trial_ends_on: addDays(today, TRIAL_DAYS), cancelled_on: null, sso_provider: "password", saml_metadata_url: null, sso_required: false, created_at: nowIso,
+    status: "trial", trial_ends_on: addDays(today, TRIAL_DAYS), cancelled_on: null, sso_provider: "password", saml_metadata_url: null, sso_idp_id: null, sso_required: false, created_at: nowIso,
   };
   const region = input.region ?? "NCR";
   const loc = { id: newId("loc"), organization_id: orgId, name: "Head office", city: null, country_code: "PH", timezone: "Asia/Manila", is_remote: false, ph_region: region };
