@@ -1,6 +1,8 @@
 // Philippine payroll rules for the prototype. Every rate below cites its legal source; see docs/payroll-rules.md.
 // Pay follows the employee's shift code: only time inside the schedule is paid, plus overtime that was filed and approved.
 
+import { loanItemsFor } from "./loans";
+import { suspensionOn } from "./discipline";
 import type { Compensation, Database, DeMinimisKind, DeductionCategory, Employee, EmployeePayrollSettings, Holiday, OvertimeRequest, PayItem, PayItemType, PayrollPeriod, PayrollSettings, ShiftCode, TimeRecord } from "./types";
 import { addDays } from "./format";
 import { isWeekend, localToIso, spanMinutes, zoned } from "./time";
@@ -202,6 +204,7 @@ export interface DayCalc {
   pendingOtMin: number;
   incomplete: boolean; // timed in but no time out: unpaid until a correction is approved
   leave: { name: string; paid: boolean; half: boolean } | null;
+  suspension: { kind: "penalty" | "preventive"; paid: boolean } | null; // docs/discipline.md
   segments: Segment[];
 }
 
@@ -251,6 +254,7 @@ export function effectiveInOut(records: TimeRecord[]) {
 export interface DayContext {
   holidayOn: (date: string) => Holiday | undefined;
   leaveOn?: (date: string) => { type: { name: string }; paid: boolean; half: boolean } | undefined;
+  suspendedOn?: (date: string) => { kind: "penalty" | "preventive"; paid: boolean } | undefined;
   prevWorkdayPresent: boolean;
   nowMs: number;
   managerial: boolean;
@@ -279,7 +283,7 @@ export function computeDay(
 
   const base: DayCalc = {
     date, type, holiday, future: false, scheduledMin: 0, workedMin: 0, lateMin: 0, undertimeMin: 0, absent: false,
-    holidayPaidUnworked: false, specialUnworked: false, otMin: 0, nsdMin: 0, unapprovedExtraMin: 0, pendingOtMin: 0, incomplete: false, leave: null, segments: [],
+    holidayPaidUnworked: false, specialUnworked: false, otMin: 0, nsdMin: 0, unapprovedExtraMin: 0, pendingOtMin: 0, incomplete: false, leave: null, suspension: null, segments: [],
   };
   const lv = !rest ? ctx.leaveOn?.(date) : undefined;
   if (lv) base.leave = { name: lv.type.name, paid: lv.paid, half: lv.half };
@@ -324,7 +328,10 @@ export function computeDay(
     // Timed in and never timed out: only finished sessions count, and the day is unpaid past them until a correction.
     if (!complete) base.incomplete = true;
   } else if (shift && !rest && !base.future && inMs === null) {
-    if (type === "regular") base.holidayPaidUnworked = ctx.prevWorkdayPresent; // Art. 94; successive-holiday rule handled by the caller
+    const sus = ctx.suspendedOn?.(date);
+    // Suspended: penalty days and the first 30 days of a preventive suspension are unpaid; later preventive days are paid.
+    if (sus) { base.suspension = { kind: sus.kind, paid: sus.paid }; base.absent = !sus.paid; }
+    else if (type === "regular") base.holidayPaidUnworked = ctx.prevWorkdayPresent; // Art. 94; successive-holiday rule handled by the caller
     else if (type === "special") base.specialUnworked = true;
     else if (!lv || !lv.paid || lv.half) base.absent = true; // paid leave isn't an absence; unpaid leave is, and so is the other half of a half day
   }
@@ -617,7 +624,7 @@ export function computePayslip(db: Database, employee: Employee, period: Payroll
       d, sched.shift ?? shift, dayRecs,
       ot.filter((r) => r.work_date === d && r.status === "approved"),
       ot.filter((r) => r.work_date === d && r.status === "pending"),
-      { holidayOn, leaveOn, prevWorkdayPresent: prevPresent, nowMs, managerial, rest: sched.source === "scheduled" ? sched.rest : undefined },
+      { holidayOn, leaveOn, suspendedOn: (x) => suspensionOn(db, employee.id, x), prevWorkdayPresent: prevPresent, nowMs, managerial, rest: sched.source === "scheduled" ? sched.rest : undefined },
     );
     days.push(day);
     const worked = dayRecs.some((r) => r.kind === "clock_in") || !!leaves.get(d)?.paid;
@@ -647,13 +654,18 @@ export function computePayslip(db: Database, employee: Employee, period: Payroll
     const tardy = !managerial || settings.deduct_managerial_tardiness;
     const late = tardy ? days.reduce((n, d) => n + d.lateMin, 0) : 0;
     const under = tardy ? days.reduce((n, d) => n + d.undertimeMin, 0) : 0;
-    const absentDays = days.filter((d) => d.absent && !d.leave);
+    const absentDays = days.filter((d) => d.absent && !d.leave && !d.suspension);
+    const suspendedDays = days.filter((d) => d.absent && d.suspension);
     const lwopDays = days.filter((d) => d.absent && d.leave && !d.leave.paid);
     const holidayUnpaid = managerial ? [] : days.filter((d) => d.type === "regular" && !d.holidayPaidUnworked && !d.future && d.workedMin === 0 && !d.incomplete && shift);
     const specialUnpaid = settings.pay_unworked_special_days ? [] : days.filter((d) => d.specialUnworked);
     if (late) deductions.push({ key: "late", label: "Late", detail: `${hrs(late)} · actual minutes only, no fines`, amount: late * minRate });
     if (under) deductions.push({ key: "undertime", label: "Undertime", detail: `${hrs(under)} · can’t be offset by overtime (Art. 88)`, amount: under * minRate });
     if (absentDays.length) deductions.push({ key: "absent", label: "Absences", detail: `${absentDays.length} day${absentDays.length > 1 ? "s" : ""} · no work, no pay`, amount: absentDays.reduce((n, d) => n + d.scheduledMin, 0) * minRate });
+    if (suspendedDays.length) {
+      const kinds = new Set(suspendedDays.map((d) => d.suspension!.kind));
+      deductions.push({ key: "suspension", label: "Suspension", detail: `${suspendedDays.length} day${suspendedDays.length > 1 ? "s" : ""} · ${kinds.has("penalty") ? "disciplinary, unpaid" : ""}${kinds.size > 1 ? "; " : ""}${kinds.has("preventive") ? "preventive, unpaid up to 30 days" : ""}`, amount: suspendedDays.reduce((n, d) => n + d.scheduledMin, 0) * minRate });
+    }
     if (lwopDays.length) deductions.push({ key: "lwop", label: "Leave without pay", detail: `${lwopDays.length} day${lwopDays.length > 1 ? "s" : ""} · ${[...new Set(lwopDays.map((d) => d.leave!.name))].join(", ")}`, amount: lwopDays.reduce((n, d) => n + d.scheduledMin, 0) * minRate });
     if (holidayUnpaid.length) deductions.push({ key: "holiday-ineligible", label: "Unpaid regular holiday", detail: "Absent on the workday before (Art. 94)", amount: holidayUnpaid.length * rt.scheduledDaily });
     if (specialUnpaid.length) deductions.push({ key: "special-unworked", label: "Special day not worked", detail: `${specialUnpaid.length} day · no work, no pay (company setting)`, amount: specialUnpaid.reduce((n, d) => n + d.scheduledMin, 0) * minRate });
@@ -709,7 +721,7 @@ export function computePayslip(db: Database, employee: Employee, period: Payroll
   // ---- Allowances, benefits and other additions ----
   const additions: PayLine[] = [];
   const allItems = effectiveItems(db, employee);
-  const applied = itemsFor(allItems, employee.id, period);
+  const applied: { item: PayItem; installment: number | null; note?: string }[] = [...itemsFor(allItems, employee.id, period), ...loanItemsFor(db, employee, period)];
   let taxableAdditions = 0, sssAdditions = 0, nonTaxable = 0, poolThis = 0;
   for (const { item } of applied.filter((a) => a.item.direction === "earning")) {
     const c = item.category;
@@ -844,7 +856,7 @@ export function computePayslip(db: Database, employee: Employee, period: Payroll
   let available = gross - sumL(contributions) - tax;
   const dedItems = applied.filter((a) => a.item.direction === "deduction")
     .sort((a, b) => DEDUCTION_PRIORITY.indexOf(a.item.category as DeductionCategory) - DEDUCTION_PRIORITY.indexOf(b.item.category as DeductionCategory));
-  for (const { item, installment } of dedItems) {
+  for (const { item, installment, note } of dedItems) {
     const cat = item.category as DeductionCategory;
     if (!NO_AUTH_NEEDED.includes(cat) && !item.authorization) {
       flags.push(`${item.label} not deducted: it needs the employee’s signed authorization on file (Art. 113, DO 195-18).`);
@@ -856,9 +868,9 @@ export function computePayslip(db: Database, employee: Employee, period: Payroll
       if (amt > cap) { deferred.push({ key: `def-${item.id}-cap`, label: item.label, detail: "Over the 20% of wages limit (Art. 114–115)", amount: amt - cap }); amt = cap; }
     }
     const take = Math.max(0, Math.min(amt, available));
-    const detail = [deductionNote(cat), installment && item.installments ? `installment ${installment} of ${item.installments}` : null].filter(Boolean).join(" · ");
+    const detail = [deductionNote(cat), installment && item.installments ? `installment ${installment} of ${item.installments}` : null, note ?? null].filter(Boolean).join(" · ");
     if (take > 0) otherDeductions.push({ key: `ded-${item.id}`, label: item.label, detail, amount: take });
-    if (amt - take > 0.004) deferred.push({ key: `def-${item.id}`, label: item.label, detail: "Pay this cutoff can’t cover it; carried to the next", amount: amt - take });
+    if (amt - take > 0.004) deferred.push({ key: `def-${item.id}`, label: item.label, detail: note ? "Pay this cutoff can’t cover it; it stays in the loan balance" : "Pay this cutoff can’t cover it; carried to the next", amount: amt - take });
     available -= take;
   }
   if (deferred.length) flags.push(`${peso(sumL(deferred))} of deductions couldn’t be taken this cutoff and carries over.`);

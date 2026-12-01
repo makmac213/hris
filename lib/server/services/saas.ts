@@ -1,0 +1,245 @@
+// The company account: sign-up, sign-in discovery, profile, single sign-on, billing, announcements (docs/saas.md).
+// Same rules as the web app: lib/saas.ts, lib/tenants.ts, lib/announcements.ts.
+
+import { randomBytes, randomUUID } from "node:crypto";
+import { resolveTxt } from "node:dns/promises";
+import { z } from "zod";
+import {
+  accountBanner, accountState, discover, domainOf, hasRecord, planChange, PLANS, priceMonth, txtRecord, validateDomain, validatePlanChange, validateSso,
+} from "@/lib/saas";
+import { allAnnouncements, buildAnnouncement, feedFor, inAudience, isLive, receiptOf, receiptSummary, validateAnnouncement, type AnnouncementInput } from "@/lib/announcements";
+import { newTenantDatabase, signupNote, validateSignup } from "@/lib/tenants";
+import type { Announcement, Employee, SsoDomain } from "@/lib/types";
+import { type Ctx, isPrivileged, requirePrivileged, requireScope } from "../context";
+import { ApiError, conflict, forbidden, invalid, notFound } from "../errors";
+import { dataMode, systemRepo } from "../repo";
+import { isoDate, isoInstant, parse } from "../validate";
+
+const today = (ctx: Ctx) => ctx.now.slice(0, 10);
+function person(ctx: Ctx) {
+  if (ctx.principal.kind !== "user") throw forbidden("A person takes this step, not an API key.");
+  return ctx.principal.employee;
+}
+function admin(ctx: Ctx) {
+  const me = person(ctx);
+  if (me.role !== "admin") throw forbidden("Only admin can do this.");
+  return me;
+}
+function check(errors: Record<string, string>) {
+  if (!Object.keys(errors).length) return;
+  if (errors.body && Object.keys(errors).length === 1) throw conflict(errors.body);
+  throw invalid(errors);
+}
+
+// ---- Open routes: no token ----
+
+const REGIONS = ["NCR", "CAR", "I", "II", "III", "IV-A", "IV-B", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII", "BARMM"] as const;
+export const SignupBody = z.object({
+  company_name: z.string().min(1).max(120),
+  admin: z.object({ first_name: z.string().min(1).max(80), last_name: z.string().min(1).max(80), work_email: z.string().max(200), job_title: z.string().min(1).max(120) }).strict(),
+  region: z.enum(REGIONS).optional(),
+}).strict();
+
+/** Starts a company on a 30-day Plus trial, with its first admin. Supabase sends the admin their sign-in link. */
+export async function signup(body: unknown, now: string) {
+  const input = parse(SignupBody, body);
+  const sys = systemRepo();
+  const email = input.admin.work_email.trim().toLowerCase();
+  const errors = validateSignup(input, new Set((await sys.workEmailTaken(email)) ? [email] : []));
+  if (Object.keys(errors).length) throw invalid(errors);
+  const memory = dataMode() === "memory";
+  const orgId = memory ? `org-${randomBytes(5).toString("hex")}` : randomUUID();
+  const adminId = memory ? `${orgId}-e1` : randomUUID();
+  const db = newTenantDatabase(input, orgId, adminId, now, memory ? undefined : () => randomUUID());
+  await sys.createTenant(db);
+  return {
+    organization: db.organization, admin: db.employees[0], note: signupNote(input),
+    ...(memory ? { dev_token: `dev:${adminId}` } : {}),
+  };
+}
+
+export const DiscoverBody = z.object({ email: z.string().min(3).max(200) }).strict();
+export async function discoverSignIn(body: unknown) {
+  const { email } = parse(DiscoverBody, body);
+  const hit = await systemRepo().findDomain(domainOf(email));
+  return discover(hit ? [hit] : [], email);
+}
+
+// ---- The company ----
+
+export async function getOrganization(ctx: Ctx) {
+  requireScope(ctx, "employees:read");
+  const db = await ctx.repo.snapshot(ctx.orgId);
+  const state = accountState(db.organization, db.invoices, today(ctx));
+  const priv = isPrivileged(ctx);
+  const { billing_email, tin, ...pub } = db.organization;
+  return { ...(priv ? db.organization : pub), state, banner: priv ? accountBanner(db.organization, db.invoices, today(ctx)) : null };
+}
+
+export const OrganizationBody = z.object({
+  name: z.string().min(2).max(120), legal_name: z.string().min(2).max(200).nullable(), tin: z.string().regex(/^\d{3}-\d{3}-\d{3}-\d{3,5}$/, "Like 009-321-457-000.").nullable(), billing_email: z.string().email().nullable(),
+}).partial().strict();
+export async function updateOrganization(ctx: Ctx, body: unknown) {
+  admin(ctx);
+  const patch = parse(OrganizationBody, body);
+  return ctx.repo.updateOrganization(ctx.orgId, patch);
+}
+
+// ---- Single sign-on ----
+
+/** Looks up a domain's TXT records. Tests replace it. */
+let lookupTxt: (domain: string) => Promise<string[][]> = (d) => resolveTxt(d).catch(() => []);
+export const setTxtLookup = (fn: typeof lookupTxt) => { lookupTxt = fn; };
+
+const domainView = (d: SsoDomain) => ({ ...d, record: { type: "TXT", host: d.domain, value: txtRecord(d) } });
+
+export async function getSso(ctx: Ctx) {
+  admin(ctx);
+  const db = await ctx.repo.snapshot(ctx.orgId);
+  const o = db.organization;
+  return { provider: o.sso_provider, saml_metadata_url: o.saml_metadata_url, required: o.sso_required, domains: db.sso_domains.map(domainView) };
+}
+
+export const SsoBody = z.object({ provider: z.enum(["password", "google", "microsoft", "saml"]), saml_metadata_url: z.string().max(500).nullable().optional(), required: z.boolean().default(false) }).strict();
+export async function putSso(ctx: Ctx, body: unknown) {
+  const me = admin(ctx);
+  const input = parse(SsoBody, body);
+  const db = await ctx.repo.snapshot(ctx.orgId);
+  check(validateSso(db.organization, db.sso_domains, me, input));
+  await ctx.repo.updateOrganization(ctx.orgId, { sso_provider: input.provider, saml_metadata_url: input.provider === "saml" ? input.saml_metadata_url! : null, sso_required: input.required });
+  return getSso(ctx);
+}
+
+export const DomainBody = z.object({ domain: z.string().min(3).max(253) }).strict();
+export async function addDomain(ctx: Ctx, body: unknown) {
+  const me = admin(ctx);
+  const { domain } = parse(DomainBody, body);
+  const d = domain.trim().toLowerCase().replace(/^@/, "");
+  const db = await ctx.repo.snapshot(ctx.orgId);
+  const elsewhere = await systemRepo().findDomain(d);
+  const known = [...db.sso_domains, ...(elsewhere ? elsewhere.domains.filter((x) => x.domain === d) : [])];
+  check(validateDomain(known, ctx.orgId, d));
+  const row: SsoDomain = { id: ctx.repo.newId("ssod"), organization_id: ctx.orgId, domain: d, token: randomBytes(12).toString("hex"), verified_at: null, added_by: me.id, added_at: ctx.now };
+  return domainView(await ctx.repo.insert("sso_domains", row));
+}
+
+export async function verifyDomain(ctx: Ctx, domain: string) {
+  admin(ctx);
+  const db = await ctx.repo.snapshot(ctx.orgId);
+  const d = db.sso_domains.find((x) => x.domain === domain.toLowerCase());
+  if (!d) throw notFound("Domain");
+  if (d.verified_at) return domainView(d);
+  if (!hasRecord(await lookupTxt(d.domain), d)) throw conflict(`Halden doesn't see the TXT record yet. Add ${txtRecord(d)} at ${d.domain}; DNS changes can take up to an hour.`);
+  const [row] = await ctx.repo.update("sso_domains", "id", d.id, { verified_at: ctx.now });
+  return domainView(row);
+}
+
+// ---- Billing ----
+
+export async function getBilling(ctx: Ctx) {
+  admin(ctx);
+  const db = await ctx.repo.snapshot(ctx.orgId);
+  const o = db.organization;
+  const month = today(ctx).slice(0, 7);
+  return {
+    plan: o.plan, next_plan: o.next_plan, plans: PLANS, state: accountState(o, db.invoices, today(ctx)), trial_ends_on: o.trial_ends_on,
+    this_month: priceMonth(db, o, month), invoices: [...db.invoices].sort((a, b) => b.month.localeCompare(a.month)),
+  };
+}
+
+export const PlanBody = z.object({ plan: z.enum(["standard", "plus"]) }).strict();
+export async function putPlan(ctx: Ctx, body: unknown) {
+  admin(ctx);
+  const { plan } = parse(PlanBody, body);
+  const db = await ctx.repo.snapshot(ctx.orgId);
+  check(validatePlanChange(db.organization, plan, today(ctx)));
+  await ctx.repo.updateOrganization(ctx.orgId, planChange(db.organization, plan, today(ctx)));
+  return getBilling(ctx);
+}
+
+export async function listInvoices(ctx: Ctx) {
+  admin(ctx);
+  const db = await ctx.repo.snapshot(ctx.orgId);
+  return { data: [...db.invoices].sort((a, b) => b.month.localeCompare(a.month)) };
+}
+
+// ---- Announcements ----
+
+const audience = z.object({ location_ids: z.array(z.string()).default([]), department_ids: z.array(z.string()).default([]), client_ids: z.array(z.string()).default([]) }).strict();
+export const AnnouncementBody = z.object({
+  title: z.string().max(200), body: z.string().max(10000), audience: audience.default({ location_ids: [], department_ids: [], client_ids: [] }), pinned: z.boolean().default(false),
+  requires_ack: z.boolean().default(false), publish_at: isoInstant.nullable().optional(), expires_on: isoDate.nullable().optional(), draft: z.boolean().default(false),
+}).strict();
+
+function forPerson(db: Awaited<ReturnType<Ctx["repo"]["snapshot"]>>, a: Announcement, e: Employee) {
+  const r = receiptOf(db, a, e.id);
+  return { ...a, read_at: r?.read_at ?? null, acknowledged_at: r?.acknowledged_at ?? null };
+}
+
+export const AnnouncementsQuery = z.object({ all: z.enum(["true", "false"]).optional() });
+export async function listAnnouncements(ctx: Ctx, query: unknown) {
+  requireScope(ctx, "employees:read");
+  const q = parse(AnnouncementsQuery, query);
+  const db = await ctx.repo.snapshot(ctx.orgId);
+  if (q.all === "true") {
+    if (!isPrivileged(ctx)) throw forbidden("Only admin and HR see every announcement.");
+    return { data: allAnnouncements(db).map((a) => { const s = receiptSummary(db, a); return { ...a, audience_size: s.audience.length, read: s.read.length, acknowledged: s.acked.length }; }) };
+  }
+  const me = person(ctx);
+  return { data: feedFor(db, me, ctx.now).map((a) => forPerson(db, a, me)) };
+}
+
+export async function createAnnouncement(ctx: Ctx, body: unknown) {
+  const me = person(ctx);
+  const input = parse(AnnouncementBody, body) as AnnouncementInput;
+  const db = await ctx.repo.snapshot(ctx.orgId);
+  check(validateAnnouncement(db, me, input, ctx.now));
+  return ctx.repo.insert("announcements", buildAnnouncement(input, ctx.repo.newId("ann"), ctx.orgId, me.id, ctx.now));
+}
+
+export async function updateAnnouncement(ctx: Ctx, id: string, body: unknown) {
+  const me = person(ctx);
+  const patch = parse(AnnouncementBody.partial(), body);
+  const db = await ctx.repo.snapshot(ctx.orgId);
+  const a = db.announcements.find((x) => x.id === id);
+  if (!a) throw notFound("Announcement");
+  const merged = { ...a, ...patch, audience: patch.audience ?? a.audience } as AnnouncementInput;
+  check(validateAnnouncement(db, me, merged, ctx.now));
+  const [row] = await ctx.repo.update("announcements", "id", id, { ...patch, updated_at: ctx.now } as Partial<Announcement>);
+  return row;
+}
+
+async function receipt(ctx: Ctx, id: string, ack: boolean) {
+  const me = person(ctx);
+  const db = await ctx.repo.snapshot(ctx.orgId);
+  const a = db.announcements.find((x) => x.id === id);
+  if (!a || !isLive(a, ctx.now) || !inAudience(a, me)) throw notFound("Announcement");
+  if (ack && !a.requires_ack) throw conflict("This one doesn't ask for an acknowledgement.");
+  const r = receiptOf(db, a, me.id);
+  if (!r) await ctx.repo.insert("announcement_receipts", { id: ctx.repo.newId("ar"), organization_id: ctx.orgId, announcement_id: id, employee_id: me.id, read_at: ctx.now, acknowledged_at: ack ? ctx.now : null });
+  else if (ack && !r.acknowledged_at) await ctx.repo.update("announcement_receipts", "id", r.id, { acknowledged_at: ctx.now });
+  return forPerson(await ctx.repo.snapshot(ctx.orgId), a, me);
+}
+export const markRead = (ctx: Ctx, id: string) => receipt(ctx, id, false);
+export const acknowledge = (ctx: Ctx, id: string) => receipt(ctx, id, true);
+
+export async function receipts(ctx: Ctx, id: string) {
+  requirePrivileged(ctx, "employees:read");
+  const db = await ctx.repo.snapshot(ctx.orgId);
+  const a = db.announcements.find((x) => x.id === id);
+  if (!a) throw notFound("Announcement");
+  const s = receiptSummary(db, a);
+  const ids = (xs: Employee[]) => xs.map((e) => e.id);
+  return { audience: s.audience.length, read: s.read.length, acknowledged: s.acked.length, not_read: ids(s.notRead), not_acknowledged: ids(s.notAcked) };
+}
+
+// ---- Read-only accounts ----
+
+/** Refuses a change while the account is read-only or cancelled. Routes marked `whileReadOnly` skip this. */
+export async function assertWritable(ctx: Ctx) {
+  const db = await ctx.repo.snapshot(ctx.orgId);
+  const s = accountState(db.organization, db.invoices, today(ctx));
+  if (s === "read_only" || s === "cancelled") {
+    throw new ApiError("payment_required", s === "cancelled" ? "This account is cancelled. You can still read and export." : db.organization.status === "trial" ? "The trial has ended. Admin chooses a plan under Company settings, Billing." : "An invoice is unpaid, so Halden is read-only. Admin can pay it under Company settings, Billing.");
+  }
+}

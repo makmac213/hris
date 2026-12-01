@@ -41,6 +41,7 @@ export function openApiSpec(origin = "") {
       responses: {
         [r.created ? "201" : "200"]: { description: "OK", content: { "application/json": { schema: { type: "object" } } } },
         401: { description: "Missing or invalid token", content: { "application/json": { schema: ERROR } } },
+        402: { description: "The account is read-only until an invoice is paid or a plan is chosen", content: { "application/json": { schema: ERROR } } },
         403: { description: "Not allowed", content: { "application/json": { schema: ERROR } } },
         404: { description: "Not found", content: { "application/json": { schema: ERROR } } },
         409: { description: "Conflicts with the current state", content: { "application/json": { schema: ERROR } } },

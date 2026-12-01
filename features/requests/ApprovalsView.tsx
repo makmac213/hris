@@ -14,6 +14,8 @@ import { Button, Dialog, EmptyState, Icon, PersonCell } from "@/components/ui";
 import { ProofPhoto } from "@/features/time/shared";
 import { RequestStatusBadge } from "./MyRequests";
 import { correctionKindLabel } from "./RequestDialogs";
+import { ClaimApprovals } from "@/features/benefits/Claims";
+import { claimsToDecide } from "@/lib/benefits";
 
 type Item =
   | { type: "overtime"; r: OvertimeRequest; e: Employee }
@@ -27,7 +29,7 @@ export function ApprovalsView() {
   const db = useDb();
   const { employee: me, canManage } = useCurrentUser();
   const [rules, setRules] = useState(false);
-  const [tab, setTab] = useState<"pending" | "decided">("pending");
+  const [tab, setTab] = useState<"pending" | "decided" | "claims">("pending");
   const [rejecting, setRejecting] = useState<string | null>(null);
   const [note, setNote] = useState("");
   const [done, setDone] = useState("");
@@ -54,7 +56,7 @@ export function ApprovalsView() {
     setDone(`${approve ? "Approved" : "Rejected"} ${displayName(it.e)}’s ${kindLabel[it.type]}.${approve && it.type === "correction" ? " The corrected time now counts for attendance and payroll." : ""}${approve && it.type === "leave" ? " It now shows in attendance and payroll." : ""}`);
   };
 
-  const list = tab === "pending" ? pending : decided;
+  const list = tab === "decided" ? decided : pending;
 
   return (
     <div className="page">
@@ -80,9 +82,10 @@ export function ApprovalsView() {
       <div className="segmented-tabs" role="tablist" aria-label="Requests">
         <button type="button" role="tab" aria-selected={tab === "pending"} className={tab === "pending" ? "st st-on" : "st"} onClick={() => setTab("pending")}>To review <span className="num">{pending.length}</span></button>
         <button type="button" role="tab" aria-selected={tab === "decided"} className={tab === "decided" ? "st st-on" : "st"} onClick={() => setTab("decided")}>Decided <span className="num">{decided.length}</span></button>
+        <button type="button" role="tab" aria-selected={tab === "claims"} className={tab === "claims" ? "st st-on" : "st"} onClick={() => setTab("claims")}>Claims <span className="num">{claimsToDecide(db, me).length}</span></button>
       </div>
 
-      {list.length === 0 ? (
+      {tab === "claims" ? <ClaimApprovals onDone={setDone} /> : list.length === 0 ? (
         <div className="section">
           <EmptyState title={tab === "pending" ? "You’re all caught up" : "Nothing decided yet"} body={tab === "pending" ? "New leave, overtime and time correction requests from your people will show up here." : "Requests you approve or reject will be listed here."} />
         </div>

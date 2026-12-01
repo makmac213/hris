@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { adjustLeave, regularize, separateEmployee, today, updateEmployee, useDb } from "@/lib/store";
 import { formatDate } from "@/lib/format";
@@ -19,6 +20,7 @@ export function EmploymentTerms({ employee: e }: { employee: Employee }) {
   if (!e.employment_status_ph) return null;
   const legal = legalStatus(e, today());
   const alerts = employmentAlerts(db, today()).filter((a) => a.employee.id === e.id);
+  const kase = db.offboarding_cases.find((k) => k.employee_id === e.id);
   const probEnd = e.probation_end_date ?? probationEndFor(e.start_date);
 
   return (
@@ -45,6 +47,7 @@ export function EmploymentTerms({ employee: e }: { employee: Employee }) {
         <div><dt>Service</dt><dd>{Math.floor(monthsOfService(e.start_date, today()) / 12)} years, {monthsOfService(e.start_date, today()) % 12} months</dd></div>
         {e.birth_date && <div><dt>Birth date</dt><dd className="num">{formatDate(e.birth_date)}</dd></div>}
         {e.end_date && <div><dt>Last day</dt><dd>{formatDate(e.end_date)}{e.separation_reason && <span className="cell-sub">{separationLabel[e.separation_reason]}</span>}</dd></div>}
+        {kase && <div><dt>Offboarding</dt><dd><Link href={`/offboarding/${kase.id}`} className="link">{kase.closed_at ? "Closed" : "Clearance and final pay"}</Link></dd></div>}
       </dl>
       {alerts.length > 0 && (
         <div className="alerts">

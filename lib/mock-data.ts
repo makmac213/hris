@@ -1,4 +1,8 @@
 import type {
+  Announcement,
+  Asset,
+  Loan,
+  LoanPayment,
   Database,
   Department,
   Employee,
@@ -30,6 +34,17 @@ import type {
   Client,
   ShiftAssignment,
   AppNotification,
+  DisciplinaryCase,
+  Application,
+  Candidate,
+  Interview,
+  JobOpening,
+  Goal,
+  PerformanceReview,
+  ReviewCycle,
+  ClaimType,
+  Dependent,
+  HmoPlan,
 } from "./types";
 import { DEFAULT_SETTINGS, monthlyContributions, periodFor, withholdingSemiMonthly } from "./payroll";
 import { addDays } from "./format";
@@ -37,7 +52,14 @@ import { probationEndFor } from "./employment";
 import { STATUTORY_LEAVES } from "./leave";
 import { isWeekend, localToIso, phDefaultCodes, spanMinutes, zoned } from "./time";
 import { DEFAULT_APPROVAL_SETTINGS } from "./approvals";
+import { DEFAULT_LOAN_SETTINGS } from "./loans";
+import { DEFAULT_DOCUMENT_TYPES, documentNotifications } from "./documents";
+import { DEFAULT_COMPETENCIES, blankReview, launchReviews, managerReviewed, selfReviewed, probationReview } from "./performance";
+import { buildApplication, buildInterview, buildOpening, hiredApplication, movedApplication, offeredApplication, respondedApplication } from "./recruitment";
+import { buildCase, decidedCase, DEFAULT_OFFENSE_TYPES, explainedCase, explainedNotice, decisionNotice, hearingNotice, heardCase, issuedNte, nteNotice, preventiveCase, droppedCase } from "./discipline";
 import { issuePayslips } from "./payslips";
+import { buildCase as buildOffboardingCase, clearanceFor, coeText } from "./offboarding";
+import { buildInvoice } from "./saas";
 import { seedAuditLog } from "./audit";
 import { assignmentId, DEFAULT_SCHEDULE_SETTINGS, leaveNotifications } from "./schedule";
 
@@ -126,6 +148,7 @@ const rows: Row[] = [
   ["e46", "Cherry Mae", "Uy", "Banking Support Representative", "dep-ops", "loc-ceb", "e45", "2024-01-22"],
   ["e47", "Liza", "Manalo", "Patient Support Representative", "dep-ops", "loc-mnl", "e41", "2025-02-03"],
   ["e48", "Noel", "Pascual", "Technical Support Representative", "dep-ops", "loc-ceb", "e45", "2025-04-14"],
+  ["e53", "Bianca", "Flores", "Customer Service Representative", "dep-ops", "loc-mnl", "e41", "2026-06-15", "active", "full_time", "she/her"],
   // Former Client Operations and engineering staff, for turnover reporting
   ["e49", "Mark Anthony", "Bautista", "Customer Service Representative", "dep-ops", "loc-mnl", "e41", "2024-06-03", "offboarded"],
   ["e50", "Grace", "Navarro", "Patient Support Representative", "dep-ops", "loc-ceb", "e45", "2025-08-18", "offboarded"],
@@ -149,7 +172,7 @@ const clients: Client[] = [
 ];
 const CLIENT_OF: Record<string, string> = {
   e41: "cl-northwind", e42: "cl-northwind", e43: "cl-northwind",
-  e44: "cl-bluefin", e47: "cl-bluefin",
+  e44: "cl-bluefin", e47: "cl-bluefin", e53: "cl-northwind",
   e45: "cl-kestrel", e46: "cl-kestrel", e48: "cl-kestrel",
   e29: "cl-northwind", // Customer Success manager for the account
 };
@@ -170,7 +193,7 @@ const SHIFT_ASSIGNMENTS: Record<string, string> = {
   e16: "sc-ph-d1000", e19: "sc-ph-d0900", e21: "sc-ph-d0800", e22: "sc-ph-d0800", e25: "sc-ph-h0800",
   e29: "sc-ph-d2200", e32: "sc-ph-d0900", e34: "sc-ph-d0900", e37: "sc-ph-d0800",
   // Client Operations: US accounts on the night shift, Kestrel Bank in the morning
-  e39: "sc-ph-d0900", e40: "sc-ph-d0900", e41: "sc-ph-d2200", e42: "sc-ph-d2200", e43: "sc-ph-d2200", e47: "sc-ph-d2200",
+  e39: "sc-ph-d0900", e40: "sc-ph-d0900", e41: "sc-ph-d2200", e42: "sc-ph-d2200", e43: "sc-ph-d2200", e47: "sc-ph-d2200", e53: "sc-ph-d2200",
   e44: "sc-ph-d0700", e45: "sc-ph-d0700", e46: "sc-ph-d0700", e48: "sc-ph-d0700",
   // Singapore
   e03: "sc-sg-d0900", e06: "sc-sg-d0900", e12: "sc-sg-d0900", e23: "sc-sg-d0900", e27: "sc-sg-d0900",
@@ -193,6 +216,7 @@ const PH_TERMS: Record<string, Partial<Employee>> = {
   e32: { employment_status_ph: "project", contract_end_date: null, regularized_on: null, probation_end_date: null }, // project with no end date: flagged
   e34: { employment_status_ph: "probationary", standards_given_on: null, regularized_on: null }, // starts Dec 1, standards not yet given
   e37: { employment_status_ph: "probationary", standards_given_on: "2026-11-03", regularized_on: null }, // on probation until May 1, 2027
+  e53: { employment_status_ph: "probationary", regularized_on: null }, // probation ends Dec 11, 2026: final evaluation due
 };
 
 const isPhLocation = (loc: string) => loc === "loc-mnl" || loc === "loc-ceb";
@@ -251,14 +275,57 @@ employment_events.push(
   { id: "ev-e38-exit", employee_id: "e38", effective_date: "2026-09-30", kind: "transfer", job_title: null, department_id: null, note: "Resigned" },
 );
 
+// The 201 file (lib/documents.ts). Most files are complete; a few show each state HR deals with.
+const document_types = DEFAULT_DOCUMENT_TYPES.map((t) => ({ ...t, organization_id: ORG_ID }));
+const hashOf = (s: string) => [...s].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 9973, 7);
 const employee_documents: EmployeeDocument[] = employees.flatMap((e) => {
-  const docs: EmployeeDocument[] = [
-    { id: `doc-${e.id}-1`, employee_id: e.id, name: "Employment contract.pdf", category: "contract", storage_path: `${e.id}/contract.pdf`, size_bytes: 248_000, uploaded_at: e.start_date },
-    { id: `doc-${e.id}-2`, employee_id: e.id, name: "Code of conduct acknowledgement.pdf", category: "policy", storage_path: `${e.id}/conduct.pdf`, size_bytes: 96_000, uploaded_at: e.start_date },
-  ];
-  if (e.status !== "onboarding") docs.push({ id: `doc-${e.id}-3`, employee_id: e.id, name: "Tax declaration 2026.pdf", category: "tax", storage_path: `${e.id}/tax-2026.pdf`, size_bytes: 132_000, uploaded_at: "2026-01-20" });
+  const ph = !!locations.find((l) => l.id === e.location_id)?.ph_region;
+  const D = (n: number, typeId: string | null, name: string, category: EmployeeDocument["category"], extra: Partial<EmployeeDocument> = {}): EmployeeDocument => ({
+    id: `doc-${e.id}-${n}`, employee_id: e.id, type_id: typeId, name, category, storage_path: `${ORG_ID}/${e.id}/${n}-${name}`, size_bytes: 80_000 + hashOf(e.id + n) * 40,
+    uploaded_at: `${e.start_date}T09:00:00+08:00`, uploaded_by: "e10", status: "verified", issued_on: null, expires_on: null, reference_no: null,
+    reviewed_by: "e10", reviewed_at: `${e.start_date}T10:00:00+08:00`, review_note: null, ...extra,
+  });
+  const docs: EmployeeDocument[] = [D(1, "dt-contract", "Employment contract.pdf", "contract", { uploaded_at: `${addDays(e.start_date, -14)}T09:00:00+08:00` })];
+  if (e.status === "onboarding") return docs; // the rest is due on or after day one
+  docs.push(D(2, "dt-conduct", "Code of conduct acknowledgement.pdf", "policy"));
+  docs.push(D(3, null, "Tax declaration 2026.pdf", "tax", { uploaded_at: "2026-01-20T09:00:00+08:00", reviewed_at: "2026-01-20T10:00:00+08:00" }));
+  const h = hashOf(e.id);
+  docs.push(D(4, "dt-gov-id", h % 2 ? "Passport.pdf" : "Drivers license.pdf", "identity", { issued_on: addDays(TODAY, -400 - (h % 900)), expires_on: addDays(TODAY, 200 + (h % 1500)) }));
+  if (!ph) return docs;
+  if (e.standards_given_on) docs.push(D(5, "dt-probation", "Probation standards, signed.pdf", "contract", { issued_on: e.standards_given_on }));
+  docs.push(D(6, "dt-psa", "PSA birth certificate.pdf", "identity"));
+  docs.push(D(7, "dt-sss", "SSS E-1.pdf", "government"));
+  docs.push(D(8, "dt-tin", "BIR 1902.pdf", "government"));
+  docs.push(D(9, "dt-philhealth", "PhilHealth MDR.pdf", "government"));
+  docs.push(D(10, "dt-pagibig", "Pag-IBIG MID.pdf", "government"));
+  // NBI clearance and medical are renewed every year.
+  const nbi = addDays(TODAY, -20 - (h % 320));
+  docs.push(D(11, "dt-nbi", "NBI clearance.pdf", "clearance", { issued_on: nbi, uploaded_at: `${nbi}T09:00:00+08:00`, reviewed_at: `${nbi}T10:00:00+08:00` }));
+  const med = addDays(TODAY, -15 - ((h * 7) % 330));
+  docs.push(D(12, "dt-medical", "Annual medical exam.pdf", "medical", { issued_on: med, uploaded_at: `${med}T09:00:00+08:00`, reviewed_at: `${med}T10:00:00+08:00` }));
   return docs;
 });
+{
+  // A few files that need HR, so each state shows up.
+  const doc = (id: string) => {
+    const d = employee_documents.find((x) => x.id === id);
+    if (!d) throw new Error(`Seed document ${id} is missing`);
+    return d;
+  };
+  const set = (id: string, patch: Partial<EmployeeDocument>) => Object.assign(doc(id), patch);
+  const recent = (days: number, hm = "09:30") => `${addDays(TODAY, -days)}T${hm}:00+08:00`;
+  set("doc-e22-11", { issued_on: addDays(TODAY, -380), uploaded_at: recent(380), reviewed_at: recent(380) }); // NBI expired
+  set("doc-e19-12", { issued_on: addDays(TODAY, -350), uploaded_at: recent(350), reviewed_at: recent(350) }); // medical expiring
+  set("doc-e31-4", { expires_on: addDays(TODAY, 12) }); // passport expiring
+  // Uploaded by the employee, waiting for HR.
+  employee_documents.push({ ...doc("doc-e16-4"), id: "doc-e16-4b", name: "Passport, renewed.pdf", issued_on: addDays(TODAY, -9), expires_on: addDays(TODAY, 3650 - 9), uploaded_at: recent(1, "20:15"), uploaded_by: "e16", status: "submitted", reviewed_by: null, reviewed_at: null, storage_path: `${ORG_ID}/e16/4b-passport.pdf` });
+  employee_documents.splice(employee_documents.indexOf(doc("doc-e25-11")), 1);
+  employee_documents.push({ ...doc("doc-e25-12"), id: "doc-e25-11", type_id: "dt-nbi", name: "NBI clearance 2026.jpg", category: "clearance", issued_on: addDays(TODAY, -4), uploaded_at: recent(0, "07:55"), uploaded_by: "e25", status: "submitted", reviewed_by: null, reviewed_at: null, storage_path: `${ORG_ID}/e25/11-nbi.jpg` });
+  // Returned: unreadable photo.
+  set("doc-e29-6", { name: "Birth certificate photo.jpg", uploaded_by: "e29", status: "rejected", review_note: "The photo is blurry and the registry number can't be read. Please scan the PSA copy.", uploaded_at: recent(6), reviewed_at: recent(5) });
+  // Never submitted: Pag-IBIG MID, past its 30 days.
+  employee_documents.splice(employee_documents.indexOf(doc("doc-e21-10")), 1);
+}
 
 export const onboarding_template_tasks: OnboardingTemplateTask[] = (
   [
@@ -340,7 +407,7 @@ const COMP: Record<string, [basis: "monthly" | "hourly", rate: number, manageria
   e22: ["monthly", 52000], e25: ["hourly", 150], e29: ["monthly", 45000], e32: ["monthly", 58000],
   e34: ["monthly", 72000], e37: ["monthly", 32000],
   e39: ["monthly", 150000, true], e40: ["monthly", 45000], e41: ["monthly", 38000], e42: ["monthly", 24000], e43: ["monthly", 23000],
-  e44: ["monthly", 22000], e45: ["monthly", 36000], e46: ["monthly", 21000], e47: ["monthly", 23500], e48: ["monthly", 25000],
+  e44: ["monthly", 22000], e45: ["monthly", 36000], e46: ["monthly", 21000], e47: ["monthly", 23500], e48: ["monthly", 25000], e53: ["monthly", 21500],
 };
 const compensation: Compensation[] = Object.entries(COMP).map(([id, [basis, rate, managerial]]) => ({
   id: `comp-${id}`, employee_id: id, pay_basis: basis, rate, is_managerial: !!managerial, on_ph_payroll: true,
@@ -525,13 +592,34 @@ const pay_items: PayItem[] = [
   item("pi-reimb-e08", "e08", "pt-reimb", 2350, { label: "Client visit expenses", start_date: P1 }),
   item("pi-bonus-e19", "e19", "pt-bonus", 25000, { start_date: P0 }),
   item("pi-rice-e25", "e25", "pt-rice", 1000, { label: "Rice subsidy (part-time rate)" }), // overrides the company default
-  item("pi-sssloan-e16", "e16", "pt-sssloan", 1100, { start_date: "2026-06-01", installments: 24 }),
-  item("pi-pagloan-e32", "e32", "pt-pagloan", 950, { label: "Pag-IBIG multi-purpose loan", schedule: "second_cutoff", start_date: "2025-12-16", installments: 24 }),
-  item("pi-loan-e13", "e13", "pt-loan", 2000, { label: "Company laptop loan", start_date: "2026-09-01", installments: 12, authorization: "Signed salary deduction authorization, Aug 28, 2026" }),
   item("pi-ins-e22", "e22", "pt-hmo", 900, { authorization: "HMO enrolment form with deduction consent" }),
   item("pi-coop-e19", "e19", "pt-coop", 500, { authorization: "Cooperative membership form, Mar 2, 2026" }),
-  item("pi-adv-e25", "e25", "pt-advance", 1500, { start_date: P1, installments: 2 }), // no authorization on file yet
-  item("pi-adv-e37", "e37", "pt-advance", 3000, { label: "Emergency cash advance", start_date: P1, installments: 2, authorization: "Signed authorization, Nov 14, 2026" }),
+];
+
+// ---- Loans (lib/loans.ts) -------------------------------------------------------------
+// Loans that started before Halden carry what was already repaid; payroll pays down the rest.
+
+const loan = (id: string, employee_id: string, kind: Loan["kind"], extra: Partial<Loan>): Loan => ({
+  id, organization_id: ORG_ID, employee_id, kind, reference_no: null, purpose: null, principal: 0, paid_before: 0, monthly_amortization: 0,
+  schedule: "split", first_deduction_on: P0, authorization: null, status: "active", stop_reason: null, requested_at: null, requested_installments: null,
+  decided_by: null, decided_at: null, decision_note: null, created_by: "e10", created_at: "2026-10-30T09:00:00+08:00", ...extra,
+});
+const loans: Loan[] = [
+  loan("ln-sss-e16", "e16", "sss_salary", { reference_no: "0426-1187-34", principal: 52800, paid_before: 11000, monthly_amortization: 2200, first_deduction_on: "2026-06-01" }),
+  loan("ln-pag-e32", "e32", "pagibig_multi_purpose", { reference_no: "MPL-2025-0098812", principal: 22800, paid_before: 10450, monthly_amortization: 950, schedule: "second_cutoff", first_deduction_on: "2025-12-16" }),
+  loan("ln-co-e13", "e13", "company_loan", { purpose: "Laptop", principal: 24000, paid_before: 8000, monthly_amortization: 4000, first_deduction_on: "2026-09-01", authorization: "Signed salary deduction authorization, Aug 28, 2026" }),
+  loan("ln-adv-e37", "e37", "cash_advance", {
+    purpose: "Hospital bill", principal: 6000, monthly_amortization: 6000, first_deduction_on: P1, authorization: "Signed authorization, Nov 14, 2026",
+    requested_at: at(addDays(P1, -3), "10:12"), requested_installments: 2, decided_by: "e10", decided_at: at(addDays(P1, -2), "14:30"), created_by: "e37", created_at: at(addDays(P1, -3), "10:12"),
+  }),
+  loan("ln-adv-e19", "e19", "cash_advance", { purpose: "Moving costs", principal: 4000, paid_before: 0, monthly_amortization: 4000, first_deduction_on: "2026-08-01", authorization: "Signed authorization, Jul 28, 2026", created_at: "2026-07-28T09:00:00+08:00" }),
+  loan("ln-req-e25", "e25", "cash_advance", {
+    purpose: "School enrollment", principal: 3000, monthly_amortization: 3000, first_deduction_on: TODAY_LOCAL, status: "requested",
+    requested_at: at(TODAY_LOCAL, "08:40"), requested_installments: 2, created_by: "e25", created_at: at(TODAY_LOCAL, "08:40"),
+  }),
+];
+const loan_payments: LoanPayment[] = [
+  { id: "lp-e19-1", loan_id: "ln-adv-e19", employee_id: "e19", paid_on: "2026-08-31", amount: 4000, method: "paid_directly", note: "Paid in full at the cashier, OR 004512", recorded_by: "e10", recorded_at: "2026-08-31T16:00:00+08:00" },
 ];
 
 // ---- Leave ------------------------------------------------------------------------
@@ -618,11 +706,20 @@ for (const e of employees.filter((x) => x.department_id === "dep-ops" && x.clien
 }
 
 export const seed: Database = {
+  organization: {
+    id: ORG_ID, name: "Halden", legal_name: "Halden Technologies, Inc.", tin: "009-321-457-000", billing_email: "finance@halden.co", plan: "plus", next_plan: null,
+    status: "active", trial_ends_on: "2025-02-04", cancelled_on: null, sso_provider: "google", saml_metadata_url: null, sso_required: false, created_at: "2025-01-05T09:00:00+08:00",
+  },
+  sso_domains: [{ id: "ssod-halden", organization_id: ORG_ID, domain: "halden.co", token: "7f3a9c2e5b81", verified_at: "2025-01-06T10:12:00+08:00", added_by: "e04", added_at: "2025-01-06T09:40:00+08:00" }],
+  invoices: [],
+  announcements: [],
+  announcement_receipts: [],
   departments,
   locations,
   employees,
   employment_events,
   employee_documents,
+  document_types,
   onboarding_template_tasks,
   onboarding_cases,
   onboarding_tasks,
@@ -647,6 +744,29 @@ export const seed: Database = {
   schedule_settings,
   approval_settings: { ...DEFAULT_APPROVAL_SETTINGS },
   notifications: [] as AppNotification[],
+  loans,
+  loan_payments,
+  loan_settings: { ...DEFAULT_LOAN_SETTINGS },
+  offense_types: DEFAULT_OFFENSE_TYPES.map((t) => ({ ...t, organization_id: ORG_ID })),
+  disciplinary_cases: [],
+  competencies: DEFAULT_COMPETENCIES.map((c) => ({ ...c, organization_id: ORG_ID })),
+  review_cycles: [],
+  goals: [],
+  performance_reviews: [],
+  job_openings: [],
+  candidates: [],
+  applications: [],
+  interviews: [],
+  hmo_plans: [],
+  hmo_enrollments: [],
+  dependents: [],
+  claim_types: [],
+  claims: [],
+  resignations: [],
+  offboarding_cases: [],
+  clearance_items: [],
+  assets: [],
+  coe_requests: [],
   audit_log: [],
 };
 
@@ -660,6 +780,361 @@ export const seed: Database = {
     ...leaveNotifications(seed, lv13, "filed", TODAY_LOCAL, lv13.filed_at, id, null),
     ...leaveNotifications(seed, lv10, "approved", TODAY_LOCAL, lv10.decided_at!, id, lv10.decided_by),
   ];
+}
+
+// This morning's 201 file alerts: expiring and expired documents, and HR's weekly summary.
+{
+  let n = 0;
+  seed.notifications = [...documentNotifications(seed, TODAY_LOCAL, at(TODAY_LOCAL, "06:00"), (p) => `${p}-doc-${++n}`, ORG_ID), ...seed.notifications];
+}
+
+// Discipline cases (docs/discipline.md), each at a different step. Built in order, so earlier offenses count toward later ones.
+{
+  const mk = (id: string, employee_id: string, offense_type_id: string, incident_date: string, reporter: string, reportedAt: string, description: string, witnesses: string | null = null) => {
+    const c = buildCase({ employee_id, offense_type_id, incident_date, description, witnesses }, reporter, id, ORG_ID, reportedAt);
+    seed.disciplinary_cases.push(c);
+    return c;
+  };
+  const put = (c: DisciplinaryCase) => { seed.disciplinary_cases = seed.disciplinary_cases.map((x) => (x.id === c.id ? c : x)); return c; };
+  const nte = (c: DisciplinaryCase, iso: string, due: string, text: string) => put(issuedNte(seed, c, "e10", { nte_text: text, explanation_due: due }, iso));
+  const explain = (c: DisciplinaryCase, iso: string, text: string, hearing = false) => put(explainedCase(c, c.employee_id, { explanation: text, hearing_requested: hearing }, iso));
+  const decide = (c: DisciplinaryCase, iso: string, input: Parameters<typeof decidedCase>[3]) => put(decidedCase(seed, c, "e10", input, iso).case);
+  let n = 0;
+  const nid = () => `ntf-case-${++n}`;
+  const notes: AppNotification[] = [];
+
+  // Kristine: a written warning in May for sleeping on duty, then a 3-day suspension this cutoff for the second time.
+  let c = mk("case-e42-1", "e42", "of-sleep", "2026-05-14", "e41", at("2026-05-14", "23:10"), "Found asleep at her station for about 20 minutes during the 9 PM to 6 AM shift, with two customers in queue.", "Angelica Santiago (team lead)");
+  c = nte(c, at("2026-05-15", "10:00"), "2026-05-20", "On May 14, 2026 at about 11 PM you were found asleep at your workstation for about 20 minutes while customers waited in queue. This breaks rule A-3, sleeping on duty.");
+  c = explain(c, at("2026-05-18", "14:00"), "I had a fever and took medicine before my shift. I should have asked to go home. It won't happen again.");
+  decide(c, at("2026-05-22", "11:00"), { finding: "liable", penalty: { action: "written_warning", days: null }, reasons: "The team lead saw it and she admits it. The fever explains it but she didn't report being unwell. First offense: written warning." });
+  c = mk("case-e42-2", "e42", "of-sleep", "2026-11-06", "e41", at("2026-11-06", "02:30"), "Asleep at her station from about 2:05 to 2:25 AM. Calls were routed to her and went unanswered.", "Angelica Santiago (team lead); call logs");
+  c = nte(c, at("2026-11-07", "10:00"), "2026-11-12", "On November 6, 2026, from about 2:05 to 2:25 AM, you were asleep at your workstation and 3 calls routed to you went unanswered. This breaks rule A-3, sleeping on duty, a second time after the written warning of May 22, 2026.");
+  c = explain(c, at("2026-11-11", "16:00"), "I had worked a double shift the day before to cover for a teammate. I know it is no excuse.");
+  c = decide(c, at("2026-11-14", "15:00"), { finding: "liable", penalty: { action: "suspension", days: 3 }, suspension_start: "2026-11-18", reasons: "The call logs and the team lead's account show it. Her explanation was considered: the double shift was approved but doesn't excuse it. Second offense within 12 months: 3-day suspension, as the code of conduct sets." });
+  notes.push(decisionNotice(seed, c, c.decided_at!, nid(), ORG_ID));
+
+  // Paul: a written warning in September for tardiness; a new report this week, not yet acted on.
+  c = mk("case-e43-1", "e43", "of-tardy", "2026-08-29", "e41", at("2026-09-01", "09:00"), "Late 6 times in August, from 8 to 31 minutes.");
+  c = nte(c, at("2026-09-02", "10:00"), "2026-09-08", "In August 2026 you were late 6 times (Aug 4, 7, 12, 19, 26 and 29), from 8 to 31 minutes. This breaks rule A-1, habitual tardiness.");
+  c = explain(c, at("2026-09-05", "12:00"), "The bus route changed in August. I now leave 45 minutes earlier.");
+  decide(c, at("2026-09-12", "10:00"), { finding: "liable", penalty: { action: "written_warning", days: null }, reasons: "The time records show it and he doesn't dispute it. First offense: written warning." });
+  mk("case-e43-2", "e43", "of-tardy", "2026-11-24", "e41", at("2026-11-25", "18:00"), "Late 7 times between Nov 3 and Nov 24, from 6 to 25 minutes, after a verbal reminder on Nov 10.");
+
+  // Noel: absent without leave on Nov 19 and 20. Notice issued; his explanation is due Sunday.
+  c = mk("case-e48-1", "e48", "of-awol", "2026-11-19", "e45", at("2026-11-21", "09:00"), "Didn't report for his shifts on Nov 19 and 20 and didn't answer calls or messages. Came back on Nov 23.");
+  c = nte(c, at("2026-11-24", "10:00"), "2026-11-29", "You did not report for your scheduled shifts on November 19 and 20, 2026, without approved leave or notice to your team lead. This breaks rule A-2, absence without leave.");
+  notes.push(nteNotice(seed, c, c.nte_issued_at!, nid(), ORG_ID));
+
+  // Liza: refused an assigned shift. She explained and asked for a hearing, set for Wednesday.
+  c = mk("case-e47-1", "e47", "of-insubordination", "2026-11-13", "e41", at("2026-11-13", "20:00"), "Refused to take the Northwind Mobile queue when it was short-staffed, after being asked twice, and logged off for 2 hours.", "Angelica Santiago; Jerome Tolentino (workforce)");
+  c = nte(c, at("2026-11-16", "10:00"), "2026-11-21", "On November 13, 2026, you were asked twice by your team lead to move to the Northwind Mobile queue and refused, then logged off for about 2 hours. This breaks rule B-2, refusing a lawful order.");
+  c = explain(c, at("2026-11-20", "11:00"), "I was not trained on Northwind Mobile and was afraid of mishandling customer accounts. I logged off to take a break because I was upset. I would like a hearing to explain.", true);
+  notes.push(explainedNotice(seed, c, c.explained_at!, nid(), ORG_ID));
+  c = put(heardCase(c, { hearing_at: at("2026-12-02", "10:00"), hearing_place: "Meeting room 3, Makati office" }));
+  notes.push(hearingNotice(seed, c, at("2026-11-23", "09:00"), nid(), ORG_ID));
+
+  // Cherry Mae: explained, no hearing asked for. Ready for a decision.
+  c = mk("case-e46-1", "e46", "of-discourtesy", "2026-11-10", "e45", at("2026-11-10", "17:00"), "Told a Kestrel Bank customer on a recorded call to \"read the app instructions instead of wasting my time\".", "Call recording KB-20261110-4471");
+  c = nte(c, at("2026-11-12", "10:00"), "2026-11-17", "On a recorded call on November 10, 2026, you told a customer to \"read the app instructions instead of wasting my time\". This breaks rule B-1, discourtesy to customers.");
+  explain(c, at("2026-11-16", "15:00"), "The customer had called four times and shouted at me. I lost my patience. I apologize.");
+
+  // Joanna: shared screenshots of patient records; preventively suspended while the case runs. Heard on Thursday.
+  c = mk("case-e44-1", "e44", "of-dataleak", "2026-11-18", "e45", at("2026-11-19", "10:00"), "Sent screenshots of 3 Bluefin Health patient records to a personal Gmail address. Flagged by the client's data loss prevention tool.", "Bluefin Health DLP report BH-2211");
+  c = nte(c, at("2026-11-20", "09:00"), "2026-11-25", "On November 18, 2026, screenshots of 3 patient records were sent from your work account to a personal email address. This breaks rule C-3, sharing customer or personal data without authority, and the Data Privacy Act.");
+  c = put(preventiveCase(c, { start: "2026-11-20", days: 30, reason: "She has access to patient health records, the subject of the case. Access is suspended while the client investigates." }));
+  c = explain(c, at("2026-11-24", "16:00"), "I sent them to myself to finish a case summary at home because the queue was long. I deleted them. I did not share them with anyone else.", true);
+  notes.push(explainedNotice(seed, c, c.explained_at!, nid(), ORG_ID));
+  put(heardCase(c, { hearing_at: at("2026-11-26", "14:00"), held: true, notes: "Present: Joanna Lopez, Leah Santos (HR), Ramon Villareal (team lead). Joanna confirmed sending the screenshots and showed they were deleted from her Gmail. Bluefin Health asked to be told of the outcome." }));
+
+  // Carlo: a report that turned out to be a misunderstanding.
+  c = mk("case-e13-1", "e13", "of-discourtesy", "2026-10-02", "e06", at("2026-10-05", "10:00"), "Raised his voice at a QA engineer during standup about a reopened ticket.");
+  put(droppedCase(c, "Talked it through with both of them: a misunderstanding about the ticket. No notice needed.", at("2026-10-12", "11:00")));
+
+  seed.notifications = [...seed.notifications, ...notes];
+  // No time records on suspended days or the days Noel was absent.
+  const off = (eid: string, from: string, to: string) => (r: TimeRecord) => !(r.employee_id === eid && r.work_date >= from && r.work_date <= to);
+  const e42 = seed.disciplinary_cases.find((x) => x.id === "case-e42-2")!;
+  seed.time_records = seed.time_records.filter(off("e42", e42.suspension_start!, e42.suspension_end!)).filter(off("e44", "2026-11-20", "2026-12-31")).filter(off("e48", "2026-11-19", "2026-11-20"));
+}
+
+// Performance (docs/performance.md): a closed mid-year check-in, the 2026 annual review just launched, goals, and probation evaluations.
+{
+  let n = 0;
+  const nid = (p: string) => () => `${p}-${++n}`;
+  const score = (key: string) => { let h = 7; for (const ch of key) h = (h * 31 + ch.charCodeAt(0)) % 1000; return h < 80 ? 2 : h < 560 ? 3 : h < 900 ? 4 : 5; };
+  const rate = (r: PerformanceReview, salt: string) => {
+    const ids = [...seed.competencies.filter((c) => c.kind === (r.kind === "cycle" ? "core" : "probation")).map((c) => c.id), ...seed.goals.filter((g) => g.employee_id === r.employee_id && g.cycle_id === r.cycle_id).map((g) => g.id)];
+    return Object.fromEntries(ids.map((id) => [id, score(`${r.employee_id}${id}${salt}`)]));
+  };
+  const mid: ReviewCycle = { id: "cyc-2026-mid", organization_id: ORG_ID, name: "2026 mid-year check-in", period_start: "2026-01-01", period_end: "2026-06-30", self_due: "2026-07-10", manager_due: "2026-07-24", goal_weight: 0, status: "closed", launched_at: at("2026-06-29", "09:00"), closed_at: at("2026-08-03", "09:00") };
+  const annual: ReviewCycle = { id: "cyc-2026", organization_id: ORG_ID, name: "2026 annual review", period_start: "2026-01-01", period_end: "2026-12-31", self_due: "2026-12-11", manager_due: "2026-12-18", goal_weight: 60, status: "open", launched_at: at("2026-11-23", "09:00"), closed_at: null };
+  seed.review_cycles = [mid, annual];
+
+  // Mid-year: everyone reviewed, shared and acknowledged.
+  const midReviews = launchReviews(seed, mid, "2026-06-29", mid.launched_at!, nid("rv-mid"), ORG_ID).map((r) => {
+    let x = selfReviewed(r, { ratings: rate(r, "s"), comment: "Steady first half. I want to get faster on the harder tickets." }, at("2026-07-08", "17:00"));
+    x = managerReviewed(seed, x, { ratings: rate(r, "m"), strengths: "Dependable and easy to work with. Customers and teammates trust them.", improvements: "Take on one stretch project in the second half." }, at("2026-07-20", "15:00"));
+    return { ...x, status: "acknowledged" as const, shared_at: at("2026-07-22", "10:00"), acknowledged_at: at("2026-07-23", "09:00") };
+  });
+
+  // Goals for the year, for a few people.
+  const G = (id: string, employee_id: string, title: string, weight: number, progress: number, due: string | null = "2026-12-31", by = employees.find((e) => e.id === employee_id)!.manager_id!): Goal => ({
+    id, organization_id: ORG_ID, employee_id, cycle_id: annual.id, title, description: null, weight, due_date: due, progress, status: progress === 100 ? "done" : "active", created_by: by, created_at: at("2026-01-15", "10:00"),
+  });
+  seed.goals = [
+    G("goal-e16-1", "e16", "Ship the new payslip PDF export", 40, 100, "2026-09-30"),
+    G("goal-e16-2", "e16", "Cut p95 API latency to under 300 ms", 40, 70),
+    G("goal-e16-3", "e16", "Mentor one new engineer through onboarding", 20, 100, "2026-06-30", "e16"),
+    G("goal-e42-1", "e42", "Keep CSAT at 90% or higher", 50, 90),
+    G("goal-e42-2", "e42", "Average handle time under 6 minutes", 30, 80),
+    G("goal-e42-3", "e42", "Pass the Northwind product certification", 20, 100, "2026-08-31", "e42"),
+    G("goal-e43-1", "e43", "Keep CSAT at 90% or higher", 50, 75),
+    G("goal-e43-2", "e43", "Schedule adherence of 95%", 50, 60),
+    G("goal-e13-1", "e13", "Own the time records service end to end", 60, 100),
+    G("goal-e13-2", "e13", "Write the runbook for the payroll close", 40, 100, "2026-10-31"),
+  ];
+
+  // Annual: launched on Monday. Some self reviews are in; one review is already shared.
+  const annualReviews = launchReviews(seed, annual, TODAY_LOCAL, annual.launched_at!, nid("rv-2026"), ORG_ID).map((r) => {
+    if (!["e16", "e42", "e43", "e13", "e12", "e46"].includes(r.employee_id)) return r;
+    let x = selfReviewed(r, { ratings: rate(r, "s2"), comment: "Hit most of what I set out to do. Next year I want to lead something end to end." }, at("2026-11-25", "16:00"));
+    if (r.employee_id === "e13" || r.employee_id === "e12") {
+      x = managerReviewed({ ...seed, review_cycles: [mid, annual] }, x, { ratings: rate(r, "m2"), strengths: "Owned the time records service and made the payroll close predictable.", improvements: "Bring others along: write more of it down and pair more." }, at("2026-11-26", "14:00"));
+      if (r.employee_id === "e13") x = { ...x, status: "shared", shared_at: at("2026-11-26", "16:00") };
+    }
+    return x;
+  });
+
+  // Bianca is on probation until Dec 11. Mid-probation went fine; the final evaluation is due and not done.
+  const e53 = employees.find((e) => e.id === "e53")!;
+  let m = probationReview(seed, e53, "probation_mid", "rv-e53-mid", ORG_ID, at("2026-09-08", "09:00"));
+  m = managerReviewed(seed, m, { ratings: { "ps-attendance": 4, "ps-quality": 3, "ps-targets": 3, "ps-policies": 4, "ps-training": 4 }, strengths: "Never late, and customers like her. Finished the Northwind training a week early.", improvements: "Quality score is 86%, just over the line. Work on account verification steps.", recommendation: "regularize" }, at("2026-09-11", "15:00"));
+  m = { ...m, status: "acknowledged", shared_at: at("2026-09-11", "16:00"), acknowledged_at: at("2026-09-12", "09:00"), employee_comment: "Thanks. I'll ask Kristine to review my calls." };
+  const f = probationReview(seed, e53, "probation_final", "rv-e53-final", ORG_ID, at("2026-11-20", "09:00"));
+  seed.performance_reviews = [...midReviews, ...annualReviews, m, f];
+}
+
+// Recruitment (docs/recruitment.md): agent hiring for Northwind Mobile, an engineering role that hired Diego, a request waiting
+// for approval, and last year's batch whose rejected applicants are past the retention period.
+{
+  const hr = { id: "e10", role: "hr" as const };
+  const opening = (id: string, input: Parameters<typeof buildOpening>[0], by: { id: string; role: AppRole }, iso: string, patch: Partial<JobOpening> = {}) => {
+    const o = { ...buildOpening(input, by, id, ORG_ID, iso), ...patch };
+    seed.job_openings.push(o);
+    return o;
+  };
+  opening("op-csr-nw", { title: "Customer Service Representative, Northwind Mobile", department_id: "dep-ops", location_id: "loc-mnl", client_id: "cl-northwind", hiring_manager_id: "e41", headcount: 3, employment_type: "full_time", salary_min: 20000, salary_max: 24000, target_start: "2027-01-05", description: "Answer calls and chats from Northwind Mobile subscribers about billing, plans and devices. Night shift, 10 PM to 7 AM, in Makati. You need clear spoken and written English, patience, and comfort with a ticketing tool. BPO experience helps but isn't required: we train for three weeks." }, hr, at("2026-10-20", "09:00"));
+  opening("op-swe", { title: "Software Engineer, Platform", department_id: "dep-eng", location_id: "loc-mnl", client_id: null, hiring_manager_id: "e06", headcount: 2, employment_type: "full_time", salary_min: 70000, salary_max: 95000, target_start: "2026-12-01", description: "Build and run the services behind time, payroll and scheduling. TypeScript, Postgres and a bit of infrastructure. Two or more years building production web services; you've been on call or want to learn." }, hr, at("2026-09-01", "09:00"));
+  opening("op-pss-ceb", { title: "Patient Support Representative, Bluefin Health", department_id: "dep-ops", location_id: "loc-ceb", client_id: "cl-bluefin", hiring_manager_id: "e45", headcount: 2, employment_type: "full_time", salary_min: 18000, salary_max: 22000, target_start: "2027-01-18", description: "Help Bluefin Health members book appointments, understand claims and reach their care team. Day shift in Cebu. Handles health information, so you'll complete privacy training before going live." }, { id: "e45", role: "employee" }, at("2026-11-25", "14:00"));
+  opening("op-csr-2025", { title: "Customer Service Representative", department_id: "dep-ops", location_id: "loc-mnl", client_id: "cl-northwind", hiring_manager_id: "e41", headcount: 5, employment_type: "full_time", salary_min: 19000, salary_max: 22000, target_start: "2025-09-01", description: "The 2025 Northwind Mobile batch. Night shift, Makati. Clear English and a calm phone manner." }, hr, at("2025-07-01", "09:00"), { status: "closed", closed_at: at("2025-09-30", "09:00") });
+
+  let k = 0;
+  const add = (opening_id: string, first: string, last: string, source: Candidate["source"], iso: string, extra: Partial<Parameters<typeof buildApplication>[2]> = {}) => {
+    const n = ++k;
+    const r = buildApplication(seed, opening_id, { first_name: first, last_name: last, email: `${first.toLowerCase()}.${last.toLowerCase().replace(/ /g, "")}@mail.example`, phone: `0917 555 ${String(1000 + n * 37).slice(-4)}`, source, resume_name: `${first} ${last} resume.pdf`, ...extra }, source === "referral" ? null : "e10", { candidate: `cand-${n}`, application: `app-${n}` }, ORG_ID, iso);
+    seed.candidates.push(r.candidate);
+    seed.applications.push(r.application);
+    return r.application;
+  };
+  const put = (a: Application) => { seed.applications = seed.applications.map((x) => (x.id === a.id ? a : x)); return a; };
+  const move = (a: Application, stage: Application["stage"], iso: string, note: string | null = null, by = "e10") => put(movedApplication(a, { stage, note }, by, iso));
+  let iv = 0;
+  const interview = (a: Application, kind: Interview["kind"], iso: string, who: string, fb?: { rating: number; recommendation: Interview["recommendation"]; notes: string }, place = "Video call") => {
+    const i = { ...buildInterview(a, { kind, at: iso, place, interviewer_id: who }, `iv-${++iv}`, ORG_ID), ...(fb ? { ...fb, submitted_at: iso.replace(/T\d\d/, (m) => `T${String(Math.min(23, +m.slice(1) + 2)).padStart(2, "0")}`) } : {}) };
+    seed.interviews.push(i);
+    return i;
+  };
+
+  // Northwind Mobile agents.
+  add("op-csr-nw", "Mika", "Aguilar", "career_site", at("2026-11-25", "21:00"));
+  add("op-csr-nw", "Joel", "Ramirez", "referral", at("2026-11-26", "08:00"), { referred_by: "e42", notes: "Worked with Kristine at a previous account. Strong on billing calls." });
+  let a = add("op-csr-nw", "Trisha", "Lacson", "job_board", at("2026-11-18", "10:00"));
+  move(a, "screening", at("2026-11-20", "10:00"));
+  a = add("op-csr-nw", "Kevin", "Soriano", "walk_in", at("2026-11-19", "13:00"));
+  move(a, "screening", at("2026-11-21", "15:00"));
+  a = add("op-csr-nw", "Hazel", "Dimaculangan", "job_board", at("2026-11-03", "09:00"));
+  move(a, "screening", at("2026-11-05", "10:00")); a = move(a, "interview", at("2026-11-10", "10:00"));
+  interview(a, "phone", at("2026-11-12", "14:00"), "e41", { rating: 4, recommendation: "yes", notes: "Clear English, calm when I played an angry customer. Available for nights." }, "Phone");
+  interview(a, "final", at("2026-11-26", "15:00"), "e41", undefined, "Meeting room 2, Makati office");
+  a = add("op-csr-nw", "Ronald", "Javier", "career_site", at("2026-11-02", "12:00"));
+  move(a, "screening", at("2026-11-04", "10:00")); a = move(a, "interview", at("2026-11-07", "10:00"));
+  interview(a, "phone", at("2026-11-10", "11:00"), "e41", { rating: 3, recommendation: "yes", notes: "Good attitude, a little slow on the system navigation test. Worth the skills test." }, "Phone");
+  interview(a, "skills", at("2026-12-01", "09:00"), "e40", undefined, "Training room, Makati office");
+  a = add("op-csr-nw", "Camille", "Domingo", "referral", at("2026-10-28", "09:00"), { referred_by: "e43" });
+  move(a, "screening", at("2026-10-30", "10:00")); a = move(a, "interview", at("2026-11-03", "10:00"));
+  interview(a, "phone", at("2026-11-05", "10:00"), "e41", { rating: 5, recommendation: "strong_yes", notes: "Two years on a telco account. Handled the retention scenario better than most of our agents." }, "Phone");
+  interview(a, "final", at("2026-11-18", "16:00"), "e39", { rating: 4, recommendation: "yes", notes: "Wants to grow into a QA role. Good fit for nights." }, "Meeting room 2, Makati office");
+  a = put(offeredApplication(a, { salary: 22000, start_date: "2027-01-05", expires: "2026-12-01" }, "e10", at("2026-11-24", "11:00")));
+  a = add("op-csr-nw", "Marvin", "Abad", "job_board", at("2026-10-29", "10:00"));
+  move(a, "screening", at("2026-10-31", "10:00")); move(seed.applications.find((x) => x.id === a.id)!, "rejected", at("2026-11-10", "10:00"), "Didn't pass the English assessment.");
+  a = add("op-csr-nw", "Jenny", "Caballero", "career_site", at("2026-10-25", "10:00"));
+  move(a, "screening", at("2026-10-27", "10:00")); move(seed.applications.find((x) => x.id === a.id)!, "withdrawn", at("2026-11-02", "10:00"), "Took a day-shift job closer to home.");
+
+  // Platform engineers: Diego was hired and starts Monday; one more in the panel stage.
+  a = add("op-swe", "Diego", "Salazar", "job_board", at("2026-09-08", "10:00"));
+  move(a, "screening", at("2026-09-10", "10:00")); a = move(a, "interview", at("2026-09-15", "10:00"));
+  interview(a, "skills", at("2026-09-22", "14:00"), "e12", { rating: 4, recommendation: "yes", notes: "Clean solution to the take-home, good tests. Talked through trade-offs clearly." });
+  interview(a, "panel", at("2026-10-01", "10:00"), "e06", { rating: 4, recommendation: "strong_yes", notes: "Strong on Postgres; has been on call before. Team liked him." });
+  a = put(offeredApplication(a, { salary: 72000, start_date: "2026-12-01", expires: "2026-10-15" }, "e10", at("2026-10-05", "11:00")));
+  a = put(respondedApplication(a, true, "e10", at("2026-10-08", "16:00")));
+  put(hiredApplication(a, "e34", "e10", at("2026-10-09", "10:00")));
+  a = add("op-swe", "Ria", "Mercado", "agency", at("2026-10-20", "10:00"));
+  move(a, "screening", at("2026-10-22", "10:00")); a = move(a, "interview", at("2026-10-28", "10:00"));
+  interview(a, "skills", at("2026-11-06", "14:00"), "e12", { rating: 4, recommendation: "yes", notes: "Solid take-home. Less infrastructure experience, keen to learn it." });
+  interview(a, "panel", at("2026-12-01", "10:00"), "e06", undefined);
+  a = add("op-swe", "Jun", "Dela Rosa", "career_site", at("2026-11-20", "10:00"));
+  move(a, "screening", at("2026-11-23", "10:00"));
+  a = add("op-swe", "Alyssa", "Ocampo", "job_board", at("2026-09-20", "10:00"));
+  move(a, "screening", at("2026-09-22", "10:00")); move(seed.applications.find((x) => x.id === a.id)!, "rejected", at("2026-10-10", "10:00"), "Needs more backend experience for this level.");
+
+  // Last year's batch: two applicants not hired. One agreed to be kept on file; the other is past retention.
+  a = add("op-csr-2025", "Ella", "Fajardo", "job_board", at("2025-07-10", "10:00"));
+  move(a, "rejected", at("2025-08-15", "10:00"), "Not available for night shifts.");
+  a = add("op-csr-2025", "Ian", "Magno", "walk_in", at("2025-07-12", "10:00"), { consent_future: true });
+  move(a, "rejected", at("2025-08-15", "10:00"), "Batch was full. Keep for the next one.");
+}
+
+// Benefits: two HMO plans, most regular Philippine staff enrolled, some dependents, and this month's claims.
+{
+  const plan = (id: string, provider: string, name: string, room: HmoPlan["room"], annual_limit: number, premium: number, free_dependents: number) =>
+    seed.hmo_plans.push({ id, organization_id: ORG_ID, provider, name, room, annual_limit, premium, free_dependents, eligibility: "regular", active: true });
+  plan("hmo-std", "Maxicare", "Gold", "semi_private", 150000, 1250, 1);
+  plan("hmo-lead", "Intellicare", "Platinum", "private", 300000, 2100, 2);
+
+  const dep = (id: string, employee_id: string, first_name: string, last_name: string, relationship: Dependent["relationship"], birth_date: string, proof: string, status: Dependent["status"] = "approved", filed = "2026-01-05") =>
+    seed.dependents.push({ id, organization_id: ORG_ID, employee_id, first_name, last_name, relationship, birth_date, proof, status, note: null, filed_at: at(filed, "10:00"), decided_by: status === "approved" ? "e10" : null, decided_at: status === "approved" ? at(filed, "15:00") : null });
+  dep("dep-e16-1", "e16", "Clara", "Ramos", "spouse", "1994-09-12", "Marriage certificate (PSA)");
+  dep("dep-e16-2", "e16", "Lucas", "Ramos", "child", "2021-03-03", "Birth certificate (PSA)");
+  dep("dep-e42-1", "e42", "Lorna", "Dizon", "parent", "1968-04-02", "Kristine's birth certificate (PSA)");
+  dep("dep-e41-1", "e41", "Marco", "Santiago", "sibling", "2006-01-15", "Birth certificates (PSA)");
+  dep("dep-e19-1", "e19", "Sofia", "Navarro", "child", "2019-07-21", "Birth certificate (PSA)");
+  dep("dep-e43-1", "e43", "Andrea", "Ignacio", "spouse", "1998-02-14", "Marriage certificate (PSA), uploaded Nov 25", "pending", "2026-11-25");
+
+  const enroll = (employee_id: string, plan_id: string, dependent_ids: string[] = [], consent_ref: string | null = null, pay_item_id: string | null = null) =>
+    seed.hmo_enrollments.push({ id: `hmo-${employee_id}`, organization_id: ORG_ID, employee_id, plan_id, start_date: "2026-01-01", end_date: null, dependent_ids, consent_ref, pay_item_id, created_by: "e10", created_at: at("2025-12-15", "10:00") });
+  for (const id of ["e02", "e04", "e39"]) enroll(id, "hmo-lead");
+  for (const id of ["e08", "e10", "e13", "e21", "e22", "e29", "e40", "e43", "e44", "e45", "e46", "e47", "e48"]) enroll(id, "hmo-std");
+  enroll("e42", "hmo-std", ["dep-e42-1"]);
+  enroll("e41", "hmo-std", ["dep-e41-1"]);
+  enroll("e19", "hmo-std", ["dep-e19-1"]);
+  // Miguel covers his wife and son: one past the free one, ₱1,250 a month from his pay, with his signed consent.
+  enroll("e16", "hmo-std", ["dep-e16-1", "dep-e16-2"], "HMO dependent consent form, signed Jan 5, 2026", "pi-hmo-e16");
+  seed.pay_items.push({ id: "pi-hmo-e16", type_id: null, employee_id: "e16", direction: "deduction", category: "insurance", de_minimis_kind: null, label: "HMO dependents, Maxicare", amount: 625, schedule: "every_cutoff", start_date: "2026-01-01", end_date: null, installments: null, authorization: "HMO dependent consent form, signed Jan 5, 2026", created_by: "e10", created_at: at("2026-01-05", "15:00") });
+
+  const type = (id: string, name: string, description: string, limit_amount: number | null, limit_per: ClaimType["limit_per"], eligibility: ClaimType["eligibility"] = "everyone") =>
+    seed.claim_types.push({ id, organization_id: ORG_ID, name, description, limit_amount, limit_per, receipt_required: true, file_within_days: 60, eligibility, active: true });
+  type("ct-medical", "Medical reimbursement", "Consultations, tests and medicine the HMO doesn't cover.", 15000, "year");
+  type("ct-transport", "Client visit transportation", "Taxi, ride-hailing and parking for visits to client sites.", 3000, "month");
+  type("ct-internet", "Internet for remote work", "Your home internet plan, for people approved to work remotely.", 1500, "month", "regular");
+  type("ct-training", "Training and certification", "Courses and exam fees agreed with your manager.", 20000, "year", "regular");
+
+  let n = 0;
+  const claim = (employee_id: string, type_id: string, expense_date: string, amount: number, description: string, filed: string, decision?: { by: string; at: string; status: "approved" | "rejected" | "cancelled"; amount?: number; note?: string; pay_start?: string }) => {
+    const id = `clm-${++n}`;
+    const t = seed.claim_types.find((x) => x.id === type_id)!;
+    const approved = decision?.status === "approved";
+    const pay_item_id = approved ? `pi-${id}` : null;
+    seed.claims.push({
+      id, organization_id: ORG_ID, employee_id, type_id, expense_date, amount, description, receipt_no: `OR-${String(48210 + n * 137)}`, receipt_name: `Receipt ${expense_date}.jpg`,
+      status: decision?.status ?? "submitted", approved_amount: approved ? decision!.amount ?? amount : null, decision_note: decision?.note ?? null, filed_at: at(filed, "09:30"),
+      decided_by: decision && decision.status !== "cancelled" ? decision.by : null, decided_at: decision ? at(decision.at, "14:00") : null, pay_item_id,
+    });
+    if (approved) seed.pay_items.push({ id: pay_item_id!, type_id: null, employee_id, direction: "earning", category: "reimbursement", de_minimis_kind: null, label: `${t.name} claim, ${expense_date}`, amount: decision!.amount ?? amount, schedule: "once", start_date: decision!.pay_start ?? decision!.at, end_date: null, installments: null, authorization: null, created_by: decision!.by, created_at: at(decision!.at, "14:00") });
+  };
+  claim("e43", "ct-medical", "2026-10-28", 2200, "Dermatology consultation and prescribed cream", "2026-10-30", { by: "e41", at: "2026-11-05", status: "approved" });
+  claim("e19", "ct-internet", "2026-11-10", 1499, "PLDT Fiber, November bill", "2026-11-12", { by: "e08", at: "2026-11-18", status: "approved" });
+  claim("e43", "ct-internet", "2026-11-08", 1799, "Converge plan with router rental, November", "2026-11-10", { by: "e41", at: "2026-11-18", status: "approved", amount: 1500, note: "Up to the monthly limit; the router rental isn't covered." });
+  claim("e47", "ct-transport", "2026-11-14", 900, "Grab to Ortigas", "2026-11-16", { by: "e41", at: "2026-11-19", status: "rejected", note: "Not a client visit: Liza was on the floor that day. File it if it was for the Bluefin onsite." });
+  claim("e16", "ct-training", "2026-11-02", 8500, "AWS Certified Developer exam", "2026-11-04", { by: "e16", at: "2026-11-06", status: "cancelled" });
+  claim("e16", "ct-medical", "2026-11-21", 3450, "Lab tests and follow-up consult, not covered by Maxicare", "2026-11-24");
+  claim("e42", "ct-transport", "2026-11-25", 1280, "Taxi to and from the Northwind office for the quarterly review", "2026-11-26");
+}
+
+// ---- Offboarding (docs/offboarding.md) ----
+{
+  const asset = (id: string, kind: Asset["kind"], name: string, serial: string | null, value: number, employee_id: string | null, issued_on: string | null, returned_on: string | null = null) =>
+    seed.assets.push({ id, organization_id: ORG_ID, kind, name, serial, value, employee_id, issued_on, returned_on });
+  asset("ast-mbp-01", "laptop", "MacBook Pro 14 (M3)", "C02XK1LQMD6T", 98000, "e13", "2023-02-06");
+  asset("ast-id-e13", "id_card", "Company ID", "HLD-0013", 250, "e13", "2023-02-06");
+  asset("ast-ac-e13", "access_card", "Makati office access card", "AC-MNL-0413", 500, "e13", "2023-02-06");
+  asset("ast-mbp-02", "laptop", "MacBook Pro 14 (M3)", "C02XK2PRMD6T", 98000, "e16", "2023-07-17");
+  asset("ast-tp-01", "laptop", "ThinkPad T14 Gen 4", "PF4N2K8Q", 62000, "e42", "2024-03-11");
+  asset("ast-hs-01", "headset", "Jabra Evolve2 40", "JB-40-118237", 6500, "e42", "2024-03-11");
+  asset("ast-tp-02", "laptop", "ThinkPad T14 Gen 4", "PF4N2K9X", 62000, "e47", "2025-02-03");
+  asset("ast-hs-02", "headset", "Jabra Evolve2 40", "JB-40-120544", 6500, "e47", "2025-02-03");
+  asset("ast-id-e47", "id_card", "Company ID", "HLD-0047", 250, "e47", "2025-02-03");
+  asset("ast-ph-01", "phone", "iPhone 15", "F2LZK0QHN72J", 52000, "e10", "2024-10-01");
+  asset("ast-tp-03", "laptop", "ThinkPad T14 Gen 4", "PF4N3A1C", 62000, null, null, "2026-07-15"); // back from Jomar, in stock
+  asset("ast-hs-03", "headset", "Jabra Evolve2 40", "JB-40-099812", 6500, null, null);
+
+  // Liza resigned on Nov 25 and asks to leave Dec 12, short of the 30 days.
+  seed.resignations.push({ id: "rsg-e47", organization_id: ORG_ID, employee_id: "e47", letter_date: "2026-11-25", proposed_last_day: "2026-12-12", reason: "Moving to Davao with my family.", short_notice: true, status: "submitted", last_day: null, waiver_note: null, filed_at: at("2026-11-25", "18:20"), decided_by: null, decided_at: null });
+
+  // Carlo resigned on Nov 9; accepted with Dec 9 as his last day. His team and HR are clearing him.
+  seed.resignations.push({ id: "rsg-e13", organization_id: ORG_ID, employee_id: "e13", letter_date: "2026-11-09", proposed_last_day: "2026-12-09", reason: "Joining a startup.", short_notice: false, status: "accepted", last_day: "2026-12-09", waiver_note: null, filed_at: at("2026-11-09", "10:15"), decided_by: "e10", decided_at: at("2026-11-10", "09:30") });
+  const e13 = seed.employees.find((e) => e.id === "e13")!;
+  Object.assign(e13, { end_date: "2026-12-09", separation_reason: "resignation", separation_notice_date: "2026-11-09" });
+  seed.employment_events.push({ id: "ev-e13-sep-2026-12-09", employee_id: "e13", effective_date: "2026-12-09", kind: "separated", job_title: e13.job_title, department_id: e13.department_id, note: null });
+  const k13 = buildOffboardingCase(e13, "2026-12-09", "resignation", "rsg-e13", "obc-e13", ORG_ID, "e10", at("2026-11-10", "09:30"));
+  seed.offboarding_cases.push(k13);
+  let i = 0;
+  const items13 = clearanceFor(seed, e13, k13.id, ORG_ID, () => `cli-e13-${++i}`);
+  for (const it of items13) {
+    if (it.title.startsWith("Turn over")) Object.assign(it, { done_at: at("2026-11-24", "16:00"), done_by: "e06", note: "Handed the payments retry service to Arjun. Runbook updated." });
+    if (it.title === "Exit interview") Object.assign(it, { done_at: at("2026-11-26", "15:00"), done_by: "e10" });
+  }
+  k13.exit_interview = "Leaving for a startup role with more ownership. Liked the team and Priya's support; felt on-call was uneven across the platform team. Open to coming back.";
+  seed.clearance_items.push(...items13);
+
+  // Jomar left in July: cleared, paid and closed.
+  const e51 = seed.employees.find((e) => e.id === "e51")!;
+  const k51 = { ...buildOffboardingCase(e51, "2026-07-15", "resignation", null, "obc-e51", ORG_ID, "e10", at("2026-06-16", "10:00")), final_pay_released_on: "2026-08-07", final_pay_amount: 31862.4, form_2316_given_on: "2026-07-15", exit_interview: "Going back to school full time.", closed_at: at("2026-08-07", "16:00") };
+  seed.offboarding_cases.push(k51);
+  i = 0;
+  const items51 = clearanceFor({ ...seed, assets: [] }, e51, k51.id, ORG_ID, () => `cli-e51-${++i}`).map((it) => ({ ...it, done_at: at("2026-07-15", "17:00"), done_by: it.owner === "manager" ? "e45" : it.owner === "admin" ? "e04" : "e10" }));
+  items51.splice(items51.findIndex((x) => x.area === "finance"), 0, { ...items51[0], id: `cli-e51-${++i}`, area: "it", owner: "admin", title: "Return ThinkPad T14 Gen 4", asset_id: "ast-tp-03", sort: 99, done_by: "e04" });
+  seed.clearance_items.push(...items51);
+
+  // Certificates of employment: one issued, one due tomorrow, one for a former employee.
+  const coe = (id: string, employee_id: string, purpose: string, include_pay: boolean, requested: string, by: string) =>
+    seed.coe_requests.push({ id, organization_id: ORG_ID, employee_id, purpose, include_pay, requested_at: requested, requested_by: by, issued_at: null, issued_by: null, number: null, text: null });
+  coe("coe-e42", "e42", "a Japan tourist visa application", true, at("2026-10-05", "11:00"), "e42");
+  const r42 = seed.coe_requests[seed.coe_requests.length - 1];
+  Object.assign(r42, { issued_at: at("2026-10-06", "14:00"), issued_by: "e10", number: "COE-2026-0001", text: coeText(seed, r42, "COE-2026-0001", "2026-10-06", seed.employees.find((e) => e.id === "e10")!) });
+  coe("coe-e16", "e16", "a Pag-IBIG housing loan", true, at("2026-11-25", "09:40"), "e16");
+  coe("coe-e49", "e49", "a new job", false, at("2026-11-27", "08:30"), "e10");
+}
+
+// ---- The company account: invoices and announcements (docs/saas.md) ----
+{
+  // Invoices for the last three months, all paid within their 15 days. Seats as the employee list stood then.
+  let n = 0;
+  for (const month of ["2026-08", "2026-09", "2026-10"]) {
+    const inv = buildInvoice(seed, seed.organization, month, `inv-${month}`, `HLD-${month.replace("-", "")}-${String(++n).padStart(4, "0")}`)!;
+    seed.invoices.push({ ...inv, number: `HLD-${month.replace("-", "")}-0001`, paid_on: addDays(inv.issued_on, 9) });
+  }
+
+  const ann = (id: string, title: string, body: string, publish: string, extra: Partial<Announcement> = {}) =>
+    seed.announcements.push({ id, organization_id: ORG_ID, title, body, audience: { location_ids: [], department_ids: [], client_ids: [] }, pinned: false, requires_ack: false, publish_at: publish, expires_on: null, draft: false, created_by: "e10", created_at: publish, updated_at: publish, ...extra });
+  ann("ann-13th", "13th month pay goes out on December 15",
+    "Everyone who worked at least a month this year gets their 13th month pay with the December 15 payroll: one twelfth of the basic pay you earned in 2026. It's tax-free up to ₱90,000 together with your other bonuses. Your payslip shows the amount.",
+    at("2026-11-20", "10:00"), { pinned: true });
+  ann("ann-code-2026", "Updated code of conduct: please read and acknowledge",
+    "We've updated the code of conduct. The changes: tardiness now counts per calendar month, the section on client data covers screenshots and personal phones, and the penalties for absence without leave are clearer. It takes effect December 1. Read it under My documents, then acknowledge here.",
+    at("2026-11-24", "09:00"), { requires_ack: true, expires_on: "2026-12-31", created_by: "e04" });
+  ann("ann-nw-floor", "Northwind floor moves to the 12th floor on December 6",
+    "From the December 6 night shift, the Northwind Mobile team sits on the 12th floor. Your access cards are updated already. Lockers move on December 5; bring a bag for your things.",
+    at("2026-11-26", "16:00"), { audience: { location_ids: ["loc-mnl"], department_ids: [], client_ids: ["cl-northwind"] }, created_by: "e39" });
+  ann("ann-party", "Year-end party: save the date",
+    "The year-end party is on December 19 at 6 PM, at the Makati office. Cebu joins at the same time at Ayala Center. Night-shift teams have the 20th off instead.",
+    at("2026-12-01", "09:00"), { created_by: "e10" });
+  ann("ann-draft-hmo", "HMO renewal for 2027", "Draft: the renewal terms from Maxicare and Intellicare, once finance signs off.", at("2026-11-27", "09:00"), { draft: true });
+
+  // Who has read them so far.
+  const live = seed.employees.filter((e) => e.status !== "offboarded");
+  live.forEach((e, i) => { if (i % 4 !== 3) seed.announcement_receipts.push({ id: `ar-13th-${e.id}`, organization_id: ORG_ID, announcement_id: "ann-13th", employee_id: e.id, read_at: at("2026-11-21", "09:00"), acknowledged_at: null }); });
+  live.forEach((e, i) => { if (i % 3 === 0 && e.id !== "e16") seed.announcement_receipts.push({ id: `ar-code-${e.id}`, organization_id: ORG_ID, announcement_id: "ann-code-2026", employee_id: e.id, read_at: at("2026-11-25", "10:00"), acknowledged_at: i % 2 ? null : at("2026-11-25", "10:05") }); });
 }
 
 // The previous period was finalized at its cutoff, which saved everyone's payslip.

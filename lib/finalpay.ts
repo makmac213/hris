@@ -3,10 +3,12 @@
 // Labor Code Art. 298–300 [283–285] (separation pay, notice), RA 7641 (retirement pay), PD 851 (13th month),
 // Art. 95 (SIL conversion), NIRC Sec. 32(B)(6) (tax exemptions). Sources in docs/final-pay.md.
 
+import { dismissalOnFile } from "./discipline";
 import type { Database, Employee, SeparationReason } from "./types";
 import { addDays, formatDate } from "./format";
 import { computePayslip, effectiveItems, itemsFor, periodFor, peso, rates, RULES, thirteenthMonthPay, type PayLine, type Payslip } from "./payroll";
 import { convertibleDays, SIL_ID } from "./leave";
+import { balanceBefore, LOAN_KINDS } from "./loans";
 import { ageOn, creditedYears, separationLabel } from "./employment";
 import { annualTax, periodsFrom, yearToDate } from "./yearend";
 
@@ -142,6 +144,17 @@ export function finalPay(db: Database, employee: Employee, lastDay: string, reas
     else if (item.authorization) deductions.push(line);
     else checks.push({ ok: false, text: `${item.label}: ${peso(left * item.amount)} unpaid, but there's no signed authorization on file, so it can't be deducted from final pay (Art. 113).` });
   }
+  // Loans (lib/loans.ts): the balance left after the last payroll.
+  const after = periodFor(addDays(periodFor(lastDay).end_date, 1));
+  for (const loan of (db.loans ?? []).filter((l) => l.employee_id === e.id && (l.status === "active" || l.status === "paused"))) {
+    const left = balanceBefore(db, loan, after);
+    if (left <= 0.004) continue;
+    const info = LOAN_KINDS[loan.kind];
+    const line = { key: `bal-${loan.id}`, label: `${info.label}${loan.reference_no ? ` (${loan.reference_no})` : ""}, remaining balance`, detail: `${peso(loan.principal)} loan, balance after the last payroll`, amount: left };
+    if (info.agency) statutoryLoans.push(line);
+    else if (loan.authorization) deductions.push(line);
+    else checks.push({ ok: false, text: `${info.label}: ${peso(left)} unpaid, but there's no signed authorization on file, so it can't be deducted from final pay (Art. 113).` });
+  }
 
   // Annualize the year up to the last day: final pay often brings a refund of excess withholding.
   let taxAdjustment = 0;
@@ -159,7 +172,12 @@ export function finalPay(db: Database, employee: Employee, lastDay: string, reas
   const days = noticeDate ? (Date.parse(lastDay) - Date.parse(noticeDate)) / 86400000 : null;
   if (reason === "resignation") checks.push({ ok: days !== null && days >= 30, text: days === null ? "No resignation letter date on file. The law asks for 30 days' written notice (Art. 300)." : days >= 30 ? `Resignation notice given ${days} days ahead.` : `Notice was ${days} days, under the 30 the law asks for. The company can waive it; record that it did.` });
   if (AUTHORIZED.includes(reason)) checks.push({ ok: days !== null && days >= 30, text: days !== null && days >= 30 ? `Notice to the employee and DOLE served ${days} days ahead.` : "Authorized-cause separation needs written notice to the employee and to DOLE at least one month ahead (Art. 298). Without it the dismissal can be held procedurally defective, with nominal damages." });
-  if (reason === "just_cause") checks.push({ ok: false, text: "Confirm the two-notice process was followed and documented before the last day." });
+  if (reason === "just_cause") {
+    const c = dismissalOnFile(db, e.id);
+    checks.push(c
+      ? { ok: true, text: `Two-notice process on file: notice to explain ${formatDate(c.nte_issued_at!.slice(0, 10))}, decision ${formatDate(c.decided_at!.slice(0, 10))}.` }
+      : { ok: false, text: "No decided discipline case on file. Dismissal for just cause needs a notice to explain, a chance to be heard, and a notice of decision (docs/discipline.md)." });
+  }
   if (reason === "failed_probation" && !e.standards_given_on) checks.push({ ok: false, text: "No written probation standards on file. Without them, they're regular and can't be let go for failing probation." });
   if (sep.rule.taxExempt && sep.amount > 0) checks.push({ ok: true, text: `Separation pay is tax-exempt: separation for a cause beyond the employee's control (NIRC Sec. 32(B)(6)(b)).${reason === "retrenchment" ? " Get the BIR certificate of tax exemption." : ""}` });
   checks.push({ ok: true, text: `Release by ${formatDate(addDays(lastDay, 30))}, within 30 days of the last day, unless company policy or a CBA says sooner (Labor Advisory 06-20). Give the certificate of employment within 3 days of a request, and BIR Form 2316 on the day of separation.` });

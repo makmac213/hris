@@ -68,6 +68,7 @@ These are the same rules as the web app:
   - `not_found` (404)
   - `validation_failed` (422)
   - `conflict` (409), used for things like a decided request, or a date in a finalized payroll period
+  - `payment_required` (402): the account is read-only until an invoice is paid or a plan is chosen. Recording time and billing still work. See [saas.md](saas.md#plans-and-billing).
   - `rate_limited` (429)
   - `internal` (500)
 - **Idempotency:** `POST` requests accept an `Idempotency-Key` header. A retry with the same key returns the first response instead of doing the work twice. This matters for time devices on poor connections. Keys are kept for 24 hours.
@@ -104,6 +105,41 @@ These are the same rules as the web app:
 | `GET /payslips` | Own issued payslips, newest first. Admin and HR can pass `employee_id`. Filters: `period_id`, `include_estimate=true` for the open period. See [payslips.md](payslips.md). | Self, admin, HR |
 | `GET /payslips/{id}` | One payslip with its day-by-day time. The id is `period_id:employee_id`. | Self, admin, HR |
 | `GET /year-end/{year}` | Annualization and 2316 figures for everyone | Admin, HR |
+| `GET`, `POST /loans`, `GET`, `PATCH /loans/{id}`, `POST /loans/{id}/payments` | Loans and advances with balance and ledger; entering, pausing, stopping, payments outside payroll. See [loans.md](loans.md#api). | Read: self, admin, HR. Write: admin, HR |
+| `POST /loan-requests`, `POST /loans/{id}/decision`, `…/{id}/cancel` | Ask for a cash advance or company loan; admin or HR decides; withdraw while waiting | The person; admin and HR decide, never their own |
+| `GET`, `PATCH /loan-settings` | Company policy for requests | Read: anyone. Write: admin, HR |
+| `GET`, `POST /employees/{id}/documents` | The 201 file: each requirement and its state, and the documents. See [documents.md](documents.md#api). | The person, admin, HR. Never managers |
+| `POST /documents/{id}/review` | Verify or return an uploaded document | Admin, HR, never their own |
+| `GET`, `POST /document-types`, `PATCH /document-types/{id}` | What the 201 file asks for | Read: anyone. Write: admin, HR |
+| `GET /document-alerts`, `POST /document-alerts/run` | Missing, returned, waiting, expiring and expired documents; the daily job that sends the notices | Admin, HR |
+| `GET`, `POST /offense-types`, `PATCH /offense-types/{id}` | The code of conduct. See [discipline.md](discipline.md#api). | Read: anyone. Write: admin, HR |
+| `GET`, `POST /cases`, `GET /cases/{id}` | Discipline cases; report an incident | HR all; the person from the notice on; the reporting manager the state only |
+| `POST /cases/{id}/nte`, `…/extend`, `…/explanation`, `…/hearing`, `…/preventive-suspension`, `…/decision`, `…/drop` | The steps of a case under the two-notice rule | Admin and HR, never their own case; the person writes the explanation |
+| `GET`, `POST /review-cycles`, `POST /review-cycles/{id}/launch`, `…/close` | Review cycles. See [performance.md](performance.md#api). | Read: anyone. Write: admin, HR |
+| `GET`, `POST /competencies`, `PATCH /competencies/{id}` | Competencies and probation standards | Read: anyone. Write: admin, HR |
+| `GET`, `POST /goals`, `PATCH /goals/{id}` | Goals; weights in a cycle add up to 100 | The person, their manager, admin, HR |
+| `GET`, `POST /reviews`, `GET /reviews/{id}`, `POST /reviews/{id}/self`, `…/manager`, `…/share`, `…/acknowledge` | Reviews and probationary evaluations, step by step | The person, their manager, admin, HR |
+| `POST /reviews/{id}/probation-decision`, `GET /probation` | Regularize or not, before probation ends; who's on probation | Admin, HR decide; managers see their team |
+| `GET`, `POST /hmo-plans`, `PATCH /hmo-plans/{id}`, `GET`, `POST /hmo-enrollments`, `POST /hmo-enrollments/{id}/end` | HMO plans and coverage. See [benefits.md](benefits.md#api). | Plans: anyone reads; admin, HR write. Enrollments: admin, HR; the person reads theirs |
+| `GET`, `POST /dependents`, `POST /dependents/{id}/decision` | Declare dependents; HR approves | The person and admin, HR. Never managers |
+| `GET`, `POST /claim-types`, `PATCH /claim-types/{id}` | Claim types and limits | Read: anyone. Write: admin, HR |
+| `GET`, `POST /claims`, `GET /claims/{id}`, `POST /claims/{id}/decision`, `…/cancel` | Expense claims, paid with the next payroll once approved | The person; their approvers decide, never their own |
+| `GET /benefits/{employee_id}` | One person's coverage, dependents, claims, limits and allowances | The person, admin, HR |
+| `GET`, `POST /resignations`, `POST /resignations/{id}/accept`, `…/withdraw` | Resign with 30 days' notice; accepting records the separation and opens the case. See [offboarding.md](offboarding.md#api). | The person files and withdraws; their manager reads; admin, HR accept |
+| `GET`, `POST /offboarding`, `GET /offboarding/{id}`, `POST /offboarding/{id}/items/{item_id}` | Offboarding cases and clearance; the case closes when nothing is left | Admin, HR; the manager ticks Team items; the person reads theirs, without exit notes |
+| `POST /offboarding/{id}/final-pay`, `…/form-2316`, `…/exit-interview` | Final pay released (due 30 days after the last day), 2316 given, exit interview | Admin, HR |
+| `GET`, `POST /assets`, `PATCH /assets/{id}` | The asset register; moving an asset records the return | Admin, HR; people read what they hold |
+| `GET`, `POST /coe-requests`, `POST /coe-requests/{id}/issue` | Certificates of employment, due 3 days after the request | The person asks; admin, HR record and issue |
+| `POST /signup`, `POST /auth/discover` | Start a company on a trial; how an email signs in. No token. See [saas.md](saas.md#api). | Anyone |
+| `GET`, `PATCH /organization` | The company's profile and account state | Read: everyone in it. Write: admin |
+| `GET`, `PUT /organization/sso`, `POST /organization/sso/domains`, `…/domains/{domain}/verify` | Single sign-on and domains | Admin |
+| `GET /billing`, `PUT /billing/plan`, `GET /billing/invoices` | Plan, this month so far, invoices | Admin |
+| `GET`, `POST /announcements`, `PATCH /announcements/{id}`, `POST …/read`, `…/acknowledge`, `GET …/receipts` | Announcements and who read them | Everyone reads theirs; admin, HR post and see receipts |
+| `GET`, `POST /openings`, `GET`, `PATCH /openings/{id}`, `POST /openings/{id}/approve` | Openings. See [recruitment.md](recruitment.md#api). | Read: anyone sees open roles without pay; admin, HR and the hiring manager see theirs. Write: admin, HR; managers request |
+| `GET`, `POST /applications`, `GET /applications/{id}`, `POST /applications/{id}/stage`, `…/interviews` | Applicants, stages and interviews | Admin, HR, the hiring manager; interviewers read theirs |
+| `POST /interviews/{id}/feedback` | Rating, recommendation and notes | The interviewer |
+| `POST /applications/{id}/offer`, `…/offer-response`, `…/hire` | Offer, answer, and hire into an employee with pay and onboarding | Admin, HR |
+| `GET`, `POST /referrals`, `POST /candidates/anonymize` | Refer someone and follow their stage; anonymize applicants past retention | Anyone; anonymize: admin, HR |
 | `GET`, `POST`, `PATCH`, `DELETE /departments`, `/branches`, `/clients` and `…/{id}/members` | Organization. See [scheduling.md](scheduling.md#api). | Read: anyone. Write: admin, HR |
 | `GET`, `PATCH /approval-settings` | Which roles approve, besides each person's direct supervisor. See [approvals.md](approvals.md). | Read: anyone. Write: admin, HR |
 | `GET /approvers?employee_id=` | Who can decide a person's requests | The person, their supervisor, approvers, admin, HR |
