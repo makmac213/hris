@@ -88,7 +88,7 @@ test("alerts and notifications: the person for their expiring document, HR once 
 
 beforeEach(() => { resetMemoryRepo(); });
 async function call(method: string, path: string, as: string, body?: unknown) {
-  const res = await handle(new Request(`http://localhost/api/v1${path}`, { method, headers: { authorization: `Bearer dev:${as}`, ...(body !== undefined ? { "content-type": "application/json" } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) }));
+  const res = await handle(new Request(`http://localhost/api/v1${path}`, { method, headers: { authorization: `Bearer dev:${as}`, ...(body !== undefined ? { "content-type": "application/json" } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) }), () => NOW);
   const text = await res.text();
   return { status: res.status, body: text ? JSON.parse(text) : null };
 }

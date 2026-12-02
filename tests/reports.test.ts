@@ -3,11 +3,11 @@ import assert from "node:assert/strict";
 import { REPORTS, availableReports, parseParams, runReport, viewerFor } from "@/lib/reports";
 import { toCsv } from "@/lib/reports/csv";
 import { diffDatabases } from "@/lib/audit";
-import { seed } from "@/lib/mock-data";
+import { seed, SEED_NOW } from "@/lib/mock-data";
 import type { Database } from "@/lib/types";
 import { displayName } from "@/lib/format";
 
-const now = new Date().toISOString();
+const now = SEED_NOW;
 const today = now.slice(0, 10);
 const who = (id: string) => viewerFor(seed, seed.employees.find((e) => e.id === id)!);
 const run = (key: string, id: string, q: Record<string, string> = {}) => runReport(seed, key, who(id), parseParams(seed, today, q), now);

@@ -77,7 +77,7 @@ export async function handle(req: Request, now: () => string = () => new Date().
     const who = auth.principal.kind === "key" ? `key:${auth.principal.key.id}` : `user:${auth.principal.employee.id}`;
     const scope = `${who}:${req.method}:${path}`;
     if (idemKey) {
-      const hit = await auth.repo.getIdempotent(scope, idemKey);
+      const hit = await auth.repo.getIdempotent(scope, idemKey, at);
       if (hit) return json(hit.status, hit.body, requestId, { "idempotent-replayed": "true" });
     }
 

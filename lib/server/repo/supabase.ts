@@ -217,9 +217,9 @@ export class SupabaseRepository implements Repository, SystemRepository {
     await this.sb.from("api_keys").update({ last_used_at: at }).eq("id", id);
   }
 
-  async getIdempotent(scope: string, key: string) {
+  async getIdempotent(scope: string, key: string, now: string) {
     const { data } = await this.sb.from("api_idempotency").select("status, body, created_at").eq("scope", scope).eq("key", key)
-      .gt("created_at", new Date(Date.now() - 24 * 3600 * 1000).toISOString()).maybeSingle();
+      .gt("created_at", new Date(Date.parse(now) - 24 * 3600 * 1000).toISOString()).maybeSingle();
     return (data as StoredResponse | null) ?? null;
   }
 
