@@ -464,3 +464,38 @@ test("employees: status changes through PATCH but leaving goes through separatio
   assert.equal(reg.status, 200, JSON.stringify(reg.body));
   assert.equal(reg.body.regularized_on, SEED_NOW.slice(0, 10));
 });
+
+test("payroll setup: admin and HR only; categories match direction; statutory types and leave keep their legal floor", async () => {
+  assert.equal((await call("PATCH", "/payroll-settings", { as: "e16", body: { minimum_wage_daily: 1 } })).status, 403);
+  const ps = await call("PATCH", "/payroll-settings", { as: "e10", body: { pay_unworked_special_days: true } });
+  assert.equal(ps.status, 200);
+  assert.equal(ps.body.pay_unworked_special_days, true);
+  assert.equal((await call("PATCH", "/payroll-settings", { as: "e10", body: { workdays_per_year: 300 } })).status, 422);
+
+  assert.equal((await call("PATCH", "/employees/e16/compensation", { as: "e16", body: { rate: 999999 } })).status, 403, "nobody sets their own pay");
+  assert.equal((await call("PATCH", "/employees/e16/compensation", { as: "e10", body: { rate: 52000 } })).body.rate, 52000);
+  const own = await call("PATCH", "/employees/e16/payroll-settings", { as: "e10", body: { employer_pays_sss: true, pagibig_voluntary: 200 } });
+  assert.equal(own.status, 200, JSON.stringify(own.body));
+  assert.equal(own.body.pagibig_voluntary, 200);
+
+  const item = { employee_id: "e16", direction: "deduction", category: "rice", label: "Rice", amount: 100, schedule: "every_cutoff", start_date: "2026-12-01" };
+  assert.equal((await call("POST", "/pay-items", { as: "e10", body: item })).status, 422, "rice isn't a deduction");
+  const added = await call("POST", "/pay-items", { as: "e10", body: { ...item, direction: "earning", category: "de_minimis", de_minimis_kind: "rice" } });
+  assert.equal(added.status, 201, JSON.stringify(added.body));
+  assert.equal(added.body.created_by, "e10");
+  assert.equal((await call("POST", `/pay-items/${added.body.id}/end`, { as: "e10", body: { end_date: "2026-12-31" } })).body.end_date, "2026-12-31");
+
+  assert.equal((await call("PATCH", "/pay-item-types/pt-sssloan", { as: "e10", body: { category: "company_loan" } })).status, 409);
+  assert.equal((await call("PATCH", "/pay-item-types/pt-sssloan", { as: "e10", body: { name: "SSS salary loan (monthly)" } })).status, 200);
+
+  assert.equal((await call("PATCH", "/leave-types/lt-sil", { as: "e10", body: { days: 3 } })).status, 422, "below the legal minimum");
+  assert.equal((await call("PATCH", "/leave-types/lt-sil", { as: "e10", body: { active: false } })).status, 422);
+  const lt = await call("POST", "/leave-types", { as: "e10", body: { name: "Study leave", days: 3, accrual: "annual" } });
+  assert.equal(lt.status, 201, JSON.stringify(lt.body));
+  assert.equal(lt.body.statutory, false);
+
+  const adj = { employee_id: "e16", leave_type_id: "lt-vl", year: 2026, days: 0.3, note: "Correction" };
+  assert.equal((await call("POST", "/leave-adjustments", { as: "e10", body: adj })).status, 422, "halves only");
+  assert.equal((await call("POST", "/leave-adjustments", { as: "e10", body: { ...adj, days: 1.5 } })).status, 201);
+  assert.equal((await call("POST", "/leave-adjustments", { as: "e16", body: { ...adj, days: 10 } })).status, 403);
+});

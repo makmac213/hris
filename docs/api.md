@@ -104,6 +104,13 @@ These are the same rules as the web app:
 | `GET`, `POST /correction-requests`, `…/{id}/decision`, `…/{id}/cancel` | Time corrections. Approval adds a correction record and keeps the original. | Same as overtime |
 | `GET /leave-types` | Leave policies, statutory and company | Anyone |
 | `GET`, `POST /leave-requests`, `…/{id}/decision`, `…/{id}/cancel` | Leave, checked against balances and eligibility | Same as overtime |
+| `GET /payroll-settings`, `PATCH /payroll-settings` | Company payroll settings | Admin, HR |
+| `PATCH /employees/{id}/payroll-settings` | Contribution overrides (null: company setting) and voluntary Pag-IBIG | Admin, HR |
+| `PATCH /employees/{id}/compensation` | Pay basis, rate, managerial | Admin, HR |
+| `POST /pay-items`, `POST /pay-items/{id}/end` | Add a person's earning or deduction; stop it from a date | Admin, HR |
+| `POST /pay-item-types`, `PATCH /pay-item-types/{id}` | Company pay item types; statutory ones keep their legal fields | Admin, HR |
+| `POST /leave-types`, `PATCH /leave-types/{id}` | Leave policies; statutory leave can only be made more generous | Admin, HR |
+| `POST /leave-adjustments` | Add or remove days (in halves) from a balance, with a reason | Admin, HR |
 | `GET /payroll-periods` | Periods and their status | Admin, HR |
 | `GET /payroll-periods/{id}/payslips` | The register: computed while open, the issued payslips once finalized | Admin, HR |
 | `POST /payroll-periods/{id}/finalize` | Lock the period and issue everyone's payslip. Refused while requests are pending or anyone is below minimum wage. | Admin, HR |

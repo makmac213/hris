@@ -475,13 +475,13 @@ export function finalizePayroll(periodId: string, byId: string) {
     ...db,
     payroll_periods: db.payroll_periods.map((p) => (p.id === periodId ? { ...p, status: "finalized", finalized_at: now, finalized_by: byId } : p)),
     payslips: [...db.payslips.filter((x) => x.period_id !== periodId), ...issued],
-  });
+  }, () => api("POST", `/payroll-periods/${encodeURIComponent(periodId)}/finalize`));
 }
 
 // ---- Payroll settings and pay items ------------------------------------------------
 
 export function updatePayrollSettings(patch: Partial<PayrollSettings>) {
-  commit({ ...db, payroll_settings: { ...db.payroll_settings, ...patch } });
+  commit({ ...db, payroll_settings: { ...db.payroll_settings, ...patch } }, () => api("PATCH", "/payroll-settings", patch));
 }
 
 export function setEmployeePayrollSettings(employeeId: string, patch: Partial<Omit<EmployeePayrollSettings, "employee_id">>) {
@@ -489,28 +489,35 @@ export function setEmployeePayrollSettings(employeeId: string, patch: Partial<Om
     employee_id: employeeId, employer_pays_sss: null, employer_pays_philhealth: null, employer_pays_pagibig: null, pagibig_voluntary: 0,
   };
   const next = { ...existing, ...patch };
-  commit({ ...db, employee_payroll_settings: [...db.employee_payroll_settings.filter((s) => s.employee_id !== employeeId), next] });
+  const { employee_id: _e, ...body } = next;
+  commit({ ...db, employee_payroll_settings: [...db.employee_payroll_settings.filter((s) => s.employee_id !== employeeId), next] },
+    () => api("PATCH", `/employees/${encodeURIComponent(employeeId)}/payroll-settings`, body));
 }
 
 export function updateCompensation(employeeId: string, patch: Partial<Pick<Compensation, "pay_basis" | "rate" | "is_managerial">>) {
-  commit({ ...db, compensation: db.compensation.map((c) => (c.employee_id === employeeId ? { ...c, ...patch } : c)) });
+  commit({ ...db, compensation: db.compensation.map((c) => (c.employee_id === employeeId ? { ...c, ...patch } : c)) },
+    () => api("PATCH", `/employees/${encodeURIComponent(employeeId)}/compensation`, patch));
 }
 
 export function addPayItem(input: Omit<PayItem, "id" | "created_at">): PayItem {
   const row: PayItem = { ...input, id: `pi-${Date.now().toString(36)}`, created_at: new Date().toISOString() };
-  commit({ ...db, pay_items: [...db.pay_items, row] });
+  const { created_by: _by, ...body } = input;
+  commit({ ...db, pay_items: [...db.pay_items, row] }, () => api("POST", "/pay-items", body));
   return row;
 }
 
 /** Stop a recurring item from the given date. Items are never deleted, so past payslips stay explainable. */
 export function endPayItem(id: string, endDate: string) {
-  commit({ ...db, pay_items: db.pay_items.map((p) => (p.id === id ? { ...p, end_date: endDate } : p)) });
+  commit({ ...db, pay_items: db.pay_items.map((p) => (p.id === id ? { ...p, end_date: endDate } : p)) },
+    () => api("POST", `/pay-items/${encodeURIComponent(id)}/end`, { end_date: endDate }));
 }
 
 export function savePayItemType(row: Omit<PayItemType, "id"> & { id?: string }): PayItemType {
   const saved: PayItemType = { ...row, id: row.id ?? `pt-${Date.now().toString(36)}` };
   const exists = db.pay_item_types.some((t) => t.id === saved.id);
-  commit({ ...db, pay_item_types: exists ? db.pay_item_types.map((t) => (t.id === saved.id ? saved : t)) : [...db.pay_item_types, saved] });
+  const { id: _id, is_statutory: _s, ...body } = saved;
+  commit({ ...db, pay_item_types: exists ? db.pay_item_types.map((t) => (t.id === saved.id ? saved : t)) : [...db.pay_item_types, saved] },
+    () => (exists ? api("PATCH", `/pay-item-types/${encodeURIComponent(saved.id)}`, body) : api("POST", "/pay-item-types", body)));
   return saved;
 }
 
@@ -544,12 +551,15 @@ export function decideLeave(id: string, approverId: string, approve: boolean, no
 export function saveLeaveType(row: Omit<LeaveType, "id"> & { id?: string }): LeaveType {
   const id = row.id ?? `lt-${Date.now().toString(36)}`;
   const safe: LeaveType = { ...row, id, days: Math.max(row.days, row.legal_min_days) };
-  commit({ ...db, leave_types: db.leave_types.some((t) => t.id === id) ? db.leave_types.map((t) => (t.id === id ? safe : t)) : [...db.leave_types, safe] });
+  const exists = db.leave_types.some((t) => t.id === id);
+  const { id: _id, statutory: _s, legal_basis: _b, legal_min_days: _m, ...body } = safe;
+  commit({ ...db, leave_types: exists ? db.leave_types.map((t) => (t.id === id ? safe : t)) : [...db.leave_types, safe] },
+    () => (exists ? api("PATCH", `/leave-types/${encodeURIComponent(id)}`, body) : api("POST", "/leave-types", body)));
   return safe;
 }
 
 export function adjustLeave(input: Omit<LeaveAdjustment, "id">) {
-  commit({ ...db, leave_adjustments: [...db.leave_adjustments, { ...input, id: `la-${Date.now().toString(36)}` }] });
+  commit({ ...db, leave_adjustments: [...db.leave_adjustments, { ...input, id: `la-${Date.now().toString(36)}` }] }, () => api("POST", "/leave-adjustments", input));
 }
 
 // ---- Employment terms and separation ----------------------------------------------
@@ -684,7 +694,7 @@ export function saveLoan(input: LoanInput, byId: string): { errors: Record<strin
   const errors = validateLoan(db, input);
   if (Object.keys(errors).length) return { errors };
   const loan = buildLoan(input, uid("ln"), ORG_ID, byId, new Date().toISOString());
-  commit({ ...db, loans: [...db.loans, loan] });
+  commit({ ...db, loans: [...db.loans, loan] }, () => api("POST", "/loans", input));
   return { errors, loan };
 }
 
@@ -693,7 +703,7 @@ export function requestLoan(employeeId: string, input: LoanRequestInput): { erro
   const errors = validateLoanRequest(db, emp, input, TODAY);
   if (Object.keys(errors).length) return { errors };
   const loan = buildRequest(input, emp, uid("ln"), ORG_ID, new Date().toISOString(), TODAY);
-  commit({ ...db, loans: [...db.loans, loan] });
+  commit({ ...db, loans: [...db.loans, loan] }, () => api("POST", "/loan-requests", input));
   return { errors, loan };
 }
 
@@ -702,19 +712,20 @@ export function decideLoan(id: string, deciderId: string, input: DecisionInput):
   const errors = validateDecision(loan, input.approve, input, deciderId);
   if (Object.keys(errors).length) return errors;
   const next = decidedLoan(loan, input, deciderId, new Date().toISOString());
-  commit({ ...db, loans: db.loans.map((l) => (l.id === id ? next : l)) });
+  commit({ ...db, loans: db.loans.map((l) => (l.id === id ? next : l)) }, () => api("POST", `/loans/${encodeURIComponent(id)}/decision`, input));
   return {};
 }
 
 export function cancelLoanRequest(id: string) {
-  commit({ ...db, loans: db.loans.map((l) => (l.id === id && l.status === "requested" ? { ...l, status: "cancelled" as const } : l)) });
+  commit({ ...db, loans: db.loans.map((l) => (l.id === id && l.status === "requested" ? { ...l, status: "cancelled" as const } : l)) },
+    () => api("POST", `/loans/${encodeURIComponent(id)}/cancel`));
 }
 
 export function updateLoan(id: string, patch: LoanPatch): Record<string, string> {
   const loan = db.loans.find((l) => l.id === id)!;
   const errors = validateLoanPatch(loan, patch);
   if (Object.keys(errors).length) return errors;
-  commit({ ...db, loans: db.loans.map((l) => (l.id === id ? patchedLoan(l, patch) : l)) });
+  commit({ ...db, loans: db.loans.map((l) => (l.id === id ? patchedLoan(l, patch) : l)) }, () => api("PATCH", `/loans/${encodeURIComponent(id)}`, patch));
   return {};
 }
 
@@ -723,12 +734,12 @@ export function recordLoanPayment(loanId: string, input: Pick<LoanPayment, "amou
   const errors = validatePayment(db, loan, input, TODAY);
   if (Object.keys(errors).length) return errors;
   const row: LoanPayment = { id: uid("lp"), loan_id: loanId, employee_id: loan.employee_id, paid_on: input.paid_on, amount: Math.round(input.amount * 100) / 100, method: input.method, note: input.note?.trim() || null, recorded_by: byId, recorded_at: new Date().toISOString() };
-  commit({ ...db, loan_payments: [...db.loan_payments, row] });
+  commit({ ...db, loan_payments: [...db.loan_payments, row] }, () => api("POST", `/loans/${encodeURIComponent(loanId)}/payments`, { amount: input.amount, paid_on: input.paid_on, method: input.method, note: input.note ?? null }));
   return {};
 }
 
 export function updateLoanSettings(patch: Partial<LoanSettings>) {
-  commit({ ...db, loan_settings: { ...db.loan_settings, ...patch } });
+  commit({ ...db, loan_settings: { ...db.loan_settings, ...patch } }, () => api("PATCH", "/loan-settings", patch));
 }
 
 // ---- Documents: the 201 file (lib/documents.ts) -------------------------------------
