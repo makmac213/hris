@@ -99,10 +99,10 @@ export class MemoryRepository implements Repository {
   async findApiKey(hash: string) { return this.keys.find((k) => k.hash === hash) ?? null; }
   async touchApiKey(id: string, at: string) { this.keys = this.keys.map((k) => (k.id === id ? { ...k, last_used_at: at } : k)); }
 
-  async getIdempotent(scope: string, key: string) {
+  async getIdempotent(scope: string, key: string, now: string) {
     const hit = this.idem.get(`${scope}:${key}`);
     if (!hit) return null;
-    if (Date.now() - Date.parse(hit.created_at) > 24 * 3600 * 1000) { this.idem.delete(`${scope}:${key}`); return null; }
+    if (Date.parse(now) - Date.parse(hit.created_at) > 24 * 3600 * 1000) { this.idem.delete(`${scope}:${key}`); return null; }
     return hit;
   }
   async putIdempotent(scope: string, key: string, res: StoredResponse) { this.idem.set(`${scope}:${key}`, res); }

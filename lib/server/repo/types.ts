@@ -62,7 +62,7 @@ export interface Repository {
   findApiKey(hash: string): Promise<ApiKey | null>;
   touchApiKey(id: string, at: string): Promise<void>;
 
-  getIdempotent(scope: string, key: string): Promise<StoredResponse | null>;
+  getIdempotent(scope: string, key: string, now: string): Promise<StoredResponse | null>; // only keys saved in the 24 hours before now
   putIdempotent(scope: string, key: string, res: StoredResponse): Promise<void>;
 
   /** The company's account row (name, plan, status, sign-in settings). */
