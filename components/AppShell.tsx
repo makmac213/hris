@@ -5,7 +5,7 @@ import { approverRoles } from "@/lib/approvals";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
-import { PROTOTYPE_USERS, canApprove, markNotificationsRead, setCurrentUser, today, useCurrentUser, useDb, useSignedIn, useUnsaved } from "@/lib/store";
+import { PROTOTYPE_USERS, canApprove, dismissSaveError, markNotificationsRead, setCurrentUser, today, useCurrentUser, useDb, useSaveError, useSignedIn, useUnsaved } from "@/lib/store";
 import { coverageGaps, datesFrom } from "@/lib/schedule";
 import { caseAlerts, isOpen } from "@/lib/discipline";
 import { performanceAlerts } from "@/lib/performance";
@@ -29,6 +29,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [dark, setDark] = useDarkMode();
   const signedIn = useSignedIn();
   const unsaved = useUnsaved();
+  const saveError = useSaveError();
   useEffect(() => setOpen(false), [pathname]);
 
   const activeOnboarding = db.onboarding_cases.filter((c) => c.status === "in_progress").length;
@@ -194,7 +195,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       </aside>
       {open && <div className="sidebar-scrim" onClick={() => setOpen(false)} />}
-      <main id="main" className="main">{unsaved && <div className="acct-banner acct-banner-warn" role="status"><span>Changes from the web app aren't saved yet. Nothing was changed. Saving through the server comes in the next update.</span></div>}{banner && <div className={`acct-banner acct-banner-${banner.severity}`} role="status"><span>{banner.text}</span>{me.role === "admin" && <Link href="/settings" className="link">Billing</Link>}</div>}{children}</main>
+      <main id="main" className="main">{saveError && <div className="acct-banner acct-banner-warn" role="alert"><span>Not saved: {saveError}</span><button type="button" className="link" onClick={dismissSaveError}>Close</button></div>}{unsaved && !saveError && <div className="acct-banner acct-banner-warn" role="status"><span>Saving this part from the web app comes in a later update. Nothing was changed.</span><button type="button" className="link" onClick={dismissSaveError}>Close</button></div>}{banner && <div className={`acct-banner acct-banner-${banner.severity}`} role="status"><span>{banner.text}</span>{me.role === "admin" && <Link href="/settings" className="link">Billing</Link>}</div>}{children}</main>
     </div>
   );
 }

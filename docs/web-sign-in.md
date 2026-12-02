@@ -30,17 +30,34 @@ Either way, the person comes back to `/auth/callback`, which trades the code for
 
 **"View as" is gone once signed in.** It stays in the prototype (`HALDEN_DATA=memory`), which has no sign-in and uses the sample company.
 
-**Saving is off in the web app for now.** When signed in, the screens don't change anything in the browser alone. If someone tries, a banner says nothing was saved. The API already saves everything; step 2 connects the screens to it.
+**Saving moves to the server one module at a time (step 2).** When signed in, a module that has moved saves through the API. A module that hasn't moved yet doesn't change anything in the browser alone: if someone tries, a banner says nothing was saved.
 
 ## Step 2: saving through the server
 
 The screens call the store (`lib/store.ts`), which today changes data in the browser. Step 2 changes the store's write functions, one module at a time, to call the matching `/api/v1` endpoint with the session, then refresh the data from the server. The services already enforce every rule, so nothing new is decided in the browser. Suggested order, most used first:
 
-1. Time in and out, overtime, corrections and leave, and approvals
+1. Time in and out, overtime, corrections and leave, and approvals (done, see below)
 2. Employee records, onboarding, documents (with the signed upload from H5)
 3. Payroll, payslips, loans and year-end
 4. Schedule, discipline, performance, recruitment, benefits and offboarding
 5. Company settings, announcements and billing
+
+### How a save works
+
+A write function in the store applies the change in the browser so the screen answers at once, then calls the API with the person's own session token (`lib/web-api.ts`). When the call finishes, the store fetches `GET /auth/state`, which is the same visible data the page load sends (`lib/visibility.ts`), and replaces its copy. A refused save is undone that way, and the API's message shows in a banner. The browser never decides anything on its own: the service checks every rule again, as for any other API client.
+
+### Done: time, requests, leave and approvals
+
+| Store function | API call |
+| --- | --- |
+| `recordTime` | `POST /time-records/photos`, upload the photo to the signed URL, then `POST /time-records` with that path |
+| `fileOvertime`, `fileCorrection`, `fileLeave` | `POST /overtime-requests`, `/correction-requests`, `/leave-requests` |
+| `cancelRequest`, `cancelLeave` | `POST /{kind}-requests/{id}/cancel` |
+| `decideRequest`, `decideLeave` | `POST /{kind}-requests/{id}/decision` |
+| `updateApprovalSettings` | `PATCH /approval-settings` |
+| `markNotificationsRead` | `POST /notifications/read` |
+
+Time photos go to the private `time-photos` bucket in the person's own folder. `POST /time-records` accepts only a path in that folder with a real JPG, PNG or WebP under 2 MB stored there (finding L1), and migration `0020_time_photos.sql` holds the same shape in the database. Larger photo views ask `GET /time-records/{id}/photo` for a one-minute link; small thumbnails stay placeholders, to keep the number of calls down.
 
 Reports move to `GET /api/v1/reports/{key}`. That way executives see company totals computed on the server, without the browser getting everyone's pay.
 

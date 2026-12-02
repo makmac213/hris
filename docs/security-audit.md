@@ -11,13 +11,14 @@ A review of the whole HRIS for exploits and vulnerabilities before real employee
 | Item | Status |
 | --- | --- |
 | C1, M7 | Fixed: migration `0019_security.sql` revokes every table, sequence and function grant from `anon` and `authenticated`, and adds a restrictive company isolation policy on every table. The API is the only way to the data; `userClient` is gone. |
-| C2 | Step 1 done: sign-in, every page needs a session, and the browser only receives what the person may see ([web-sign-in.md](web-sign-in.md)). Step 2, saving through the API, is next. Until then, saving from the web app is off when signed in. |
+| C2 | Step 1 done: sign-in, every page needs a session, and the browser only receives what the person may see ([web-sign-in.md](web-sign-in.md)). Step 2, saving through the API, is in progress: time, requests, leave and approvals are done. Modules not moved yet don't save from the web app when signed in. |
 | H1 | Fixed: every child table has `organization_id` with a trigger that refuses a row whose parent is in another company. The repository is bound to one company and scopes every select, update, upsert and remove. |
 | H2 | Fixed: SSO links only through the company's provider, with an email the provider verified, and for Microsoft only from the company's tenant (`ssoIdentityProblem` in `lib/saas.ts`). SAML waits for the provider id Halden support sets. |
 | H3 | Fixed: 1 MB body cap before reading, and rate limits per address, per token and on the open routes (`lib/server/ratelimit.ts`). Production needs the Upstash variables for shared counters. |
 | H4 | Fixed: sign-up is two steps. `POST /signup` always answers the same and creates nothing; `POST /signup/confirm` creates the company from the emailed link and links the admin. Optional Turnstile. |
 | H5 | Fixed: the server makes every path, uploads go through signed URLs, the stored file's real size and type (from its first bytes) are checked, and downloads are 60 second links. Buckets are private with size and type limits. |
-| M1 to M6, L1 to L7 | Open |
+| L1 | Fixed: time photos are uploaded to the person's own folder in the private bucket through a signed URL, and a record is accepted only with a path there that holds a real image (`lib/server/services/time.ts`, migration `0020_time_photos.sql`). |
+| M1 to M6, L2 to L7 | Open |
 
 The fixes are covered by new tests in `tests/saas.test.ts` and `tests/documents.test.ts`. The Supabase parts (migration 0019, the repository, Storage and Auth calls) still need a run against a Supabase branch database before launch.
 
