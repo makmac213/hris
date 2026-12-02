@@ -211,14 +211,42 @@ export interface EmploymentEvent {
   note: string | null;
 }
 
+export type DocumentCategory = "contract" | "identity" | "government" | "clearance" | "medical" | "education" | "employment" | "tax" | "policy" | "other";
+export type DocumentStatus = "submitted" | "verified" | "rejected";
+
+/** A kind of document the company keeps in the 201 file, and its rules (docs/documents.md). */
+export interface DocumentType {
+  id: string;
+  organization_id: string;
+  name: string;
+  category: DocumentCategory;
+  description: string | null;
+  required: "all" | "ph" | "optional"; // ph: people at a branch in a Philippine region
+  due_days: number; // from the start date; negative = before day one
+  validity_months: number | null; // null: doesn't expire
+  sensitive: boolean; // Data Privacy Act: only the person, admin and HR
+  employee_can_upload: boolean;
+  sets_probation_standards: boolean; // verifying it fills standards_given_on (Art. 296)
+  active: boolean;
+}
+
 export interface EmployeeDocument {
   id: string;
   employee_id: string;
-  name: string;
-  category: "contract" | "identity" | "tax" | "policy" | "other";
+  type_id: string | null;
+  name: string; // file name
+  category: DocumentCategory;
   storage_path: string;
   size_bytes: number;
   uploaded_at: string;
+  uploaded_by: string | null;
+  status: DocumentStatus;
+  issued_on: string | null;
+  expires_on: string | null;
+  reference_no: string | null; // the ID or certificate number
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  review_note: string | null;
 }
 
 export interface OnboardingTemplateTask {
@@ -429,7 +457,8 @@ export interface ApprovalSettings {
   approver_roles: ("hr" | "operations")[];
 }
 
-export type NotificationKind = "leave_approved_on_shift" | "short_notice_leave" | "missing_time_out";
+export type NotificationKind = "leave_approved_on_shift" | "short_notice_leave" | "missing_time_out" | "document_expiring" | "document_expired" | "document_returned" | "documents_summary"
+  | "nte_issued" | "case_explained" | "hearing_scheduled" | "case_decided";
 
 export interface AppNotification {
   id: string;
@@ -497,12 +526,468 @@ export interface LoanSettings {
   one_open_at_a_time: boolean; // one company loan, advance or request at a time
 }
 
+export type OffenseGravity = "minor" | "less_serious" | "serious" | "grave";
+export type OffenseCategory = "attendance" | "conduct" | "integrity" | "safety" | "performance" | "other";
+export type JustCause = "serious_misconduct" | "willful_disobedience" | "gross_neglect" | "fraud" | "breach_of_trust" | "crime" | "analogous";
+export type PenaltyAction = "verbal_warning" | "written_warning" | "suspension" | "dismissal";
+export interface PenaltyStep { action: PenaltyAction; days: number | null } // days: suspension only
+
+export interface OffenseType {
+  id: string;
+  organization_id: string;
+  code: string;
+  name: string;
+  category: OffenseCategory;
+  gravity: OffenseGravity;
+  just_cause: JustCause | null; // needed for dismissal (Art. 297)
+  ladder: PenaltyStep[]; // 1st, 2nd, ... offense; past the end the last step repeats
+  reset_months: number; // an earlier offense counts toward the next step within this many months
+  description: string | null;
+  active: boolean;
+}
+
+export type CaseFinding = "cleared" | "liable";
+
+export interface DisciplinaryCase {
+  id: string;
+  organization_id: string;
+  employee_id: string;
+  offense_type_id: string;
+  incident_date: string;
+  description: string; // what happened, where
+  witnesses: string | null;
+  reported_by: string;
+  reported_at: string;
+  // Notice to explain
+  nte_issued_by: string | null;
+  nte_issued_at: string | null;
+  nte_text: string | null; // the specific acts and the rule broken
+  nte_possible_penalty: PenaltyStep | null; // the heaviest it can lead to, stated in the notice
+  explanation_due: string | null; // date, at least 5 calendar days after the notice
+  // Explanation
+  explanation: string | null;
+  explained_at: string | null;
+  explanation_recorded_by: string | null; // HR, for a paper explanation; null when the employee wrote it
+  hearing_requested: boolean;
+  // Hearing
+  hearing_at: string | null;
+  hearing_place: string | null;
+  hearing_held: boolean;
+  hearing_notes: string | null;
+  // Preventive suspension (Omnibus Rules, Book V, Rule XIV)
+  preventive_start: string | null;
+  preventive_end: string | null;
+  preventive_reason: string | null;
+  // Decision
+  finding: CaseFinding | null;
+  penalty: PenaltyStep | null;
+  suspension_start: string | null;
+  suspension_end: string | null; // the last suspended workday
+  decision_reasons: string | null;
+  decided_by: string | null;
+  decided_at: string | null;
+  effective_date: string | null;
+  dropped_reason: string | null;
+  dropped_at: string | null;
+}
+
+export type CompetencyKind = "core" | "probation";
+export interface Competency {
+  id: string;
+  organization_id: string;
+  kind: CompetencyKind; // core: every review; probation: the standards for regularization (Art. 296)
+  name: string;
+  description: string | null;
+  active: boolean;
+}
+
+export type CycleStatus = "draft" | "open" | "closed";
+export interface ReviewCycle {
+  id: string;
+  organization_id: string;
+  name: string;
+  period_start: string;
+  period_end: string;
+  self_due: string;
+  manager_due: string;
+  goal_weight: number; // 0 to 100: share of the overall rating from goals
+  status: CycleStatus;
+  launched_at: string | null;
+  closed_at: string | null;
+}
+
+export type GoalStatus = "active" | "done" | "dropped";
+export interface Goal {
+  id: string;
+  organization_id: string;
+  employee_id: string;
+  cycle_id: string | null;
+  title: string;
+  description: string | null;
+  weight: number; // percent
+  due_date: string | null;
+  progress: number; // 0 to 100
+  status: GoalStatus;
+  created_by: string;
+  created_at: string;
+}
+
+export type ReviewKind = "cycle" | "probation_mid" | "probation_final";
+export type ReviewStatus = "self_review" | "manager_review" | "submitted" | "shared" | "acknowledged";
+export type Ratings = Record<string, number>; // competency or goal id to 1..5
+
+export interface PerformanceReview {
+  id: string;
+  organization_id: string;
+  employee_id: string;
+  reviewer_id: string;
+  kind: ReviewKind;
+  cycle_id: string | null;
+  due_date: string; // the manager's due date
+  self_due: string | null;
+  status: ReviewStatus;
+  self_ratings: Ratings;
+  self_comment: string | null;
+  self_submitted_at: string | null;
+  manager_ratings: Ratings;
+  strengths: string | null;
+  improvements: string | null;
+  overall: number | null;
+  recommendation: "regularize" | "not_regularize" | null; // probation only
+  manager_submitted_at: string | null;
+  shared_at: string | null;
+  acknowledged_at: string | null;
+  employee_comment: string | null;
+  // Probation decision (final evaluation)
+  decision: "regularized" | "not_regularized" | null;
+  decision_date: string | null; // regularization date, or the last day
+  decided_by: string | null;
+  decided_at: string | null;
+  created_at: string;
+}
+
+export type OpeningStatus = "requested" | "open" | "on_hold" | "filled" | "closed";
+export interface JobOpening {
+  id: string;
+  organization_id: string;
+  title: string;
+  department_id: string;
+  location_id: string;
+  client_id: string | null;
+  hiring_manager_id: string;
+  headcount: number;
+  employment_type: EmploymentType;
+  salary_min: number; // monthly
+  salary_max: number;
+  description: string;
+  target_start: string | null;
+  status: OpeningStatus;
+  requested_by: string;
+  created_at: string;
+  opened_at: string | null;
+  closed_at: string | null;
+}
+
+export type CandidateSource = "career_site" | "job_board" | "referral" | "walk_in" | "agency";
+export interface Candidate {
+  id: string;
+  organization_id: string;
+  first_name: string;
+  last_name: string;
+  email: string | null;
+  phone: string | null;
+  source: CandidateSource;
+  referred_by: string | null;
+  resume_name: string | null;
+  notes: string | null;
+  consent_future: boolean; // may be considered for future openings (keeps data past the retention period)
+  created_at: string;
+  anonymized_at: string | null;
+}
+
+export type ApplicationStage = "applied" | "screening" | "interview" | "offer" | "hired" | "rejected" | "withdrawn";
+export interface StageChange { stage: ApplicationStage; at: string; by: string | null; note: string | null }
+export type OfferStatus = "sent" | "accepted" | "declined" | "withdrawn";
+
+export interface Application {
+  id: string;
+  organization_id: string;
+  candidate_id: string;
+  opening_id: string;
+  stage: ApplicationStage;
+  history: StageChange[];
+  rejection_reason: string | null;
+  offer_salary: number | null;
+  offer_start: string | null;
+  offer_expires: string | null;
+  offer_status: OfferStatus | null;
+  offer_sent_at: string | null;
+  offer_responded_at: string | null;
+  employee_id: string | null; // once hired
+  created_at: string;
+  closed_at: string | null; // hired, rejected or withdrawn
+}
+
+export type InterviewKind = "phone" | "skills" | "panel" | "final";
+export type InterviewRecommendation = "strong_yes" | "yes" | "no" | "strong_no";
+export interface Interview {
+  id: string;
+  organization_id: string;
+  application_id: string;
+  kind: InterviewKind;
+  at: string;
+  place: string | null;
+  interviewer_id: string;
+  rating: number | null;
+  recommendation: InterviewRecommendation | null;
+  notes: string | null;
+  submitted_at: string | null;
+}
+
+// ---- Benefits and claims (docs/benefits.md) ----
+
+export type HmoRoom = "ward" | "semi_private" | "private";
+export interface HmoPlan {
+  id: string;
+  organization_id: string;
+  provider: string;
+  name: string;
+  room: HmoRoom;
+  annual_limit: number; // maximum benefit limit per person per year
+  premium: number; // monthly, per covered person, paid by the company to the HMO
+  free_dependents: number; // dependents the company pays for
+  eligibility: "from_hire" | "regular";
+  active: boolean;
+}
+
+export interface HmoEnrollment {
+  id: string;
+  organization_id: string;
+  employee_id: string;
+  plan_id: string;
+  start_date: string;
+  end_date: string | null;
+  dependent_ids: string[]; // covered dependents, in the order added
+  consent_ref: string | null; // signed consent for the extra-dependent deduction (Art. 113)
+  pay_item_id: string | null; // the deduction for extra dependents
+  created_by: string;
+  created_at: string;
+}
+
+export type DependentRelationship = "spouse" | "child" | "parent" | "sibling";
+export interface Dependent {
+  id: string;
+  organization_id: string;
+  employee_id: string;
+  first_name: string;
+  last_name: string;
+  relationship: DependentRelationship;
+  birth_date: string;
+  proof: string | null; // marriage or birth certificate reference
+  status: "pending" | "approved" | "returned";
+  note: string | null; // why it was returned
+  filed_at: string;
+  decided_by: string | null;
+  decided_at: string | null;
+}
+
+export interface ClaimType {
+  id: string;
+  organization_id: string;
+  name: string;
+  description: string | null;
+  limit_amount: number | null;
+  limit_per: "year" | "month";
+  receipt_required: boolean;
+  file_within_days: number;
+  eligibility: "everyone" | "regular";
+  active: boolean;
+}
+
+export type ClaimStatus = "submitted" | "approved" | "rejected" | "cancelled";
+export interface Claim {
+  id: string;
+  organization_id: string;
+  employee_id: string;
+  type_id: string;
+  expense_date: string;
+  amount: number;
+  description: string;
+  receipt_no: string | null;
+  receipt_name: string | null;
+  status: ClaimStatus;
+  approved_amount: number | null;
+  decision_note: string | null;
+  filed_at: string;
+  decided_by: string | null;
+  decided_at: string | null;
+  pay_item_id: string | null; // the reimbursement on the next payroll
+}
+
+// ---- Offboarding, clearance and COE (docs/offboarding.md) ----
+
+export interface Resignation {
+  id: string;
+  organization_id: string;
+  employee_id: string;
+  letter_date: string;
+  proposed_last_day: string;
+  reason: string | null;
+  short_notice: boolean; // the employee asks to leave before 30 days
+  status: "submitted" | "accepted" | "withdrawn";
+  last_day: string | null; // as accepted
+  waiver_note: string | null; // why a shorter notice was agreed
+  filed_at: string;
+  decided_by: string | null;
+  decided_at: string | null;
+}
+
+export interface OffboardingCase {
+  id: string;
+  organization_id: string;
+  employee_id: string;
+  last_day: string;
+  reason: SeparationReason;
+  resignation_id: string | null;
+  final_pay_due: string; // last day + 30 (LA 06-20)
+  final_pay_released_on: string | null;
+  final_pay_amount: number | null;
+  form_2316_given_on: string | null;
+  exit_interview: string | null;
+  created_by: string;
+  created_at: string;
+  closed_at: string | null;
+}
+
+export type ClearanceArea = "team" | "it" | "finance" | "admin" | "hr";
+export interface ClearanceItem {
+  id: string;
+  organization_id: string;
+  case_id: string;
+  area: ClearanceArea;
+  owner: "manager" | "hr" | "admin";
+  title: string;
+  asset_id: string | null;
+  sort: number;
+  done_at: string | null;
+  done_by: string | null;
+  note: string | null;
+}
+
+export type AssetKind = "laptop" | "phone" | "headset" | "id_card" | "access_card" | "other";
+export interface Asset {
+  id: string;
+  organization_id: string;
+  kind: AssetKind;
+  name: string;
+  serial: string | null;
+  value: number;
+  employee_id: string | null; // who has it now
+  issued_on: string | null;
+  returned_on: string | null; // the last return
+}
+
+export interface CoeRequest {
+  id: string;
+  organization_id: string;
+  employee_id: string;
+  purpose: string;
+  include_pay: boolean;
+  requested_at: string;
+  requested_by: string;
+  issued_at: string | null;
+  issued_by: string | null;
+  number: string | null;
+  text: string | null; // the certificate as issued
+}
+
+// ---- SaaS: the company account, sign-in, billing, announcements (docs/saas.md) ----
+
+export type PlanId = "standard" | "plus";
+export type AccountStatus = "trial" | "active" | "cancelled"; // past due and read-only are worked out from invoices
+export type SsoProvider = "password" | "google" | "microsoft" | "saml";
+
+export interface Organization {
+  id: string;
+  name: string;
+  legal_name: string | null; // the registered name, on certificates
+  tin: string | null;
+  billing_email: string | null;
+  plan: PlanId;
+  next_plan: PlanId | null; // takes effect from the next invoice
+  status: AccountStatus;
+  trial_ends_on: string;
+  cancelled_on: string | null;
+  sso_provider: SsoProvider;
+  saml_metadata_url: string | null;
+  sso_required: boolean;
+  created_at: string;
+}
+
+export interface SsoDomain {
+  id: string;
+  organization_id: string;
+  domain: string; // lowercase, unique across companies
+  token: string; // the TXT record's value: halden-verify=<token>
+  verified_at: string | null;
+  added_by: string;
+  added_at: string;
+}
+
+export interface Invoice {
+  id: string;
+  organization_id: string;
+  number: string;
+  month: string; // YYYY-MM billed
+  plan: PlanId;
+  seats: number;
+  unit_price: number;
+  subtotal: number; // seats × price, or the plan's minimum
+  vat: number;
+  total: number;
+  issued_on: string;
+  due_on: string;
+  paid_on: string | null;
+}
+
+export interface AnnouncementAudience { location_ids: string[]; department_ids: string[]; client_ids: string[] } // all empty: everyone
+export interface Announcement {
+  id: string;
+  organization_id: string;
+  title: string;
+  body: string;
+  audience: AnnouncementAudience;
+  pinned: boolean;
+  requires_ack: boolean;
+  publish_at: string; // instant; in the future while scheduled
+  expires_on: string | null;
+  draft: boolean;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AnnouncementReceipt {
+  id: string;
+  organization_id: string;
+  announcement_id: string;
+  employee_id: string;
+  read_at: string;
+  acknowledged_at: string | null;
+}
+
 export interface Database {
+  organization: Organization;
+  sso_domains: SsoDomain[];
+  invoices: Invoice[];
+  announcements: Announcement[];
+  announcement_receipts: AnnouncementReceipt[];
   departments: Department[];
   locations: Location[];
   employees: Employee[];
   employment_events: EmploymentEvent[];
   employee_documents: EmployeeDocument[];
+  document_types: DocumentType[];
   onboarding_template_tasks: OnboardingTemplateTask[];
   onboarding_cases: OnboardingCase[];
   onboarding_tasks: OnboardingTask[];
@@ -530,5 +1015,25 @@ export interface Database {
   loans: Loan[];
   loan_payments: LoanPayment[];
   loan_settings: LoanSettings;
+  offense_types: OffenseType[];
+  disciplinary_cases: DisciplinaryCase[];
+  competencies: Competency[];
+  review_cycles: ReviewCycle[];
+  goals: Goal[];
+  performance_reviews: PerformanceReview[];
+  job_openings: JobOpening[];
+  candidates: Candidate[];
+  applications: Application[];
+  interviews: Interview[];
+  hmo_plans: HmoPlan[];
+  hmo_enrollments: HmoEnrollment[];
+  dependents: Dependent[];
+  claim_types: ClaimType[];
+  claims: Claim[];
+  resignations: Resignation[];
+  offboarding_cases: OffboardingCase[];
+  clearance_items: ClearanceItem[];
+  assets: Asset[];
+  coe_requests: CoeRequest[];
   audit_log: AuditEntry[];
 }

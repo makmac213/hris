@@ -7,6 +7,13 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { PROTOTYPE_USERS, canApprove, markNotificationsRead, setCurrentUser, today, useCurrentUser, useDb } from "@/lib/store";
 import { coverageGaps, datesFrom } from "@/lib/schedule";
+import { caseAlerts, isOpen } from "@/lib/discipline";
+import { performanceAlerts } from "@/lib/performance";
+import { recruitmentAlerts } from "@/lib/recruitment";
+import { benefitAlerts, claimsToDecide } from "@/lib/benefits";
+import { offboardingAlerts } from "@/lib/offboarding";
+import { unreadFor } from "@/lib/announcements";
+import { accountBanner } from "@/lib/saas";
 import { availableReports, viewerFor } from "@/lib/reports";
 import { Avatar, Icon } from "@/components/ui";
 import type { IconName } from "@/components/ui/Icon";
@@ -28,8 +35,25 @@ export function AppShell({ children }: { children: ReactNode }) {
   const roleApproves = approverRoles(db).includes(me.role);
   const seesReports = availableReports(viewerFor(db, me)).length > 0;
   const reportsItem: NavItem = { href: "/reports", label: "Reports", icon: "chart" };
+  const docsToReview = canManage ? db.employee_documents.filter((d) => d.status === "submitted" && d.employee_id !== me.id).length : 0;
+  const casesWaiting = canManage ? caseAlerts(db, today(), `${today()}${new Date().toISOString().slice(10)}`).filter((a) => a.employee.id !== me.id).length : 0;
+  const myCases = db.disciplinary_cases.filter((c) => c.employee_id === me.id && c.nte_issued_at);
+  const myOpenCases = myCases.filter((c) => !c.explained_at && isOpen(c, today())).length;
+  const myCasesItem: NavItem[] = myCases.length ? [{ href: "/my-cases", label: "My cases", icon: "scale", count: myOpenCases }] : [];
+  const perfAlerts = canManage || isManager ? performanceAlerts(db, me, today()).length : 0;
+  const myReviewsWaiting = db.performance_reviews.filter((r) => r.employee_id === me.id && (r.status === "self_review" || r.status === "shared")).length;
+  const hiring = canManage || db.job_openings.some((o) => o.hiring_manager_id === me.id) || db.interviews.some((i) => i.interviewer_id === me.id && !i.submitted_at);
+  const hiringAlerts = hiring ? recruitmentAlerts(db, me, today(), `${today()}${new Date().toISOString().slice(10)}`).length : 0;
+  const jobsItem: NavItem = { href: "/jobs", label: "Jobs", icon: "briefcase" };
   const loanRequests = canManage ? db.loans.filter((l) => l.status === "requested" && l.employee_id !== me.id).length : 0;
-  const pendingForMe = [...db.overtime_requests, ...db.correction_requests, ...db.leave_requests].filter((r) => r.status === "pending" && canApprove(db, me, r.employee_id)).length;
+  const pendingForMe = [...db.overtime_requests, ...db.correction_requests, ...db.leave_requests].filter((r) => r.status === "pending" && canApprove(db, me, r.employee_id)).length + claimsToDecide(db, me).length;
+  const benefitsWaiting = canManage ? benefitAlerts(db, me, today()).length : 0;
+  const leavingTeam = !canManage && db.offboarding_cases.some((k) => !k.closed_at && db.employees.find((e) => e.id === k.employee_id)?.manager_id === me.id);
+  const offboardingWaiting = canManage || leavingTeam ? offboardingAlerts(db, me, today()).length : 0;
+  const myEmploymentItem: NavItem = { href: "/my-employment", label: "My employment", icon: "idcard" };
+  const nowIso = `${today()}${new Date().toISOString().slice(10)}`;
+  const announcementsItem: NavItem = { href: "/announcements", label: "Announcements", icon: "megaphone", count: unreadFor(db, me, nowIso) };
+  const banner = me.role === "admin" ? accountBanner(db.organization, db.invoices, today()) : null;
 
   const groups: { title: string; items: NavItem[] }[] = canManage
     ? [
@@ -38,7 +62,16 @@ export function AppShell({ children }: { children: ReactNode }) {
           { href: "/org-chart", label: "Org chart", icon: "org" },
           { href: "/organization", label: "Organization", icon: "building" },
           { href: "/onboarding", label: "Onboarding", icon: "checklist", count: activeOnboarding },
+          { href: "/documents", label: "Documents", icon: "file", count: docsToReview },
+          { href: "/discipline", label: "Discipline", icon: "scale", count: casesWaiting },
+          { href: "/performance", label: "Performance", icon: "target", count: perfAlerts },
+          { href: "/recruitment", label: "Recruitment", icon: "briefcase", count: hiringAlerts },
+          { href: "/offboarding", label: "Offboarding", icon: "door", count: offboardingWaiting },
           reportsItem,
+        ] },
+        { title: "Company", items: [
+          announcementsItem,
+          ...(me.role === "admin" ? [{ href: "/settings", label: "Company settings", icon: "settings" as IconName }] : []),
         ] },
         { title: "Time and pay", items: [
           { href: "/schedule", label: "Schedule", icon: "shift", count: openGaps },
@@ -46,13 +79,20 @@ export function AppShell({ children }: { children: ReactNode }) {
           { href: "/approvals", label: "Approvals", icon: "check", count: pendingForMe },
           { href: "/payroll", label: "Payroll", icon: "wallet" },
           { href: "/loans", label: "Loans", icon: "receipt", count: loanRequests },
+          { href: "/benefits", label: "Benefits", icon: "heart", count: benefitsWaiting },
           { href: "/leave", label: "Leave policies", icon: "sun" },
           { href: "/time/shift-codes", label: "Shift codes", icon: "clock" },
         ] },
         { title: "Me", items: [
           { href: "/my-time", label: "My time", icon: "clock" },
           { href: "/my-leave", label: "My leave", icon: "sun" },
-          { href: "/my-pay", label: "My pay", icon: "file" },
+          { href: "/my-pay", label: "My pay", icon: "wallet" },
+          { href: "/my-benefits", label: "My benefits", icon: "heart" },
+          { href: "/my-documents", label: "My documents", icon: "file" },
+          { href: "/my-reviews", label: "My reviews", icon: "target", count: myReviewsWaiting },
+          ...myCasesItem,
+          myEmploymentItem,
+          jobsItem,
         ] },
       ]
     : [
@@ -65,12 +105,22 @@ export function AppShell({ children }: { children: ReactNode }) {
           { href: "/my-time", label: "My time", icon: "clock" },
           { href: "/my-leave", label: "My leave", icon: "sun" },
           { href: "/my-pay", label: "My pay", icon: "wallet" },
+          { href: "/my-benefits", label: "My benefits", icon: "heart" },
+          { href: "/my-documents", label: "My documents", icon: "file" },
+          { href: "/my-reviews", label: "My reviews", icon: "target", count: myReviewsWaiting },
+          ...myCasesItem,
           ...(isManager && !roleApproves ? [{ href: "/approvals", label: "Team approvals", icon: "check" as IconName, count: pendingForMe }] : []),
           ...(isManager && !canSchedule ? [{ href: "/schedule", label: "Team schedule", icon: "shift" as IconName }] : []),
+          ...(isManager ? [{ href: "/performance", label: "Team performance", icon: "target" as IconName, count: perfAlerts }] : []),
+          ...(hiring ? [{ href: "/recruitment", label: "Hiring", icon: "briefcase" as IconName, count: hiringAlerts }] : []),
+          ...(leavingTeam ? [{ href: "/offboarding", label: "Team offboarding", icon: "door" as IconName, count: offboardingWaiting }] : []),
+          myEmploymentItem,
         ] },
         { title: "Company", items: [
+          announcementsItem,
           { href: "/employees", label: "Employees", icon: "users" },
           { href: "/org-chart", label: "Org chart", icon: "org" },
+          jobsItem,
         ] },
       ];
 
@@ -138,7 +188,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       </aside>
       {open && <div className="sidebar-scrim" onClick={() => setOpen(false)} />}
-      <main id="main" className="main">{children}</main>
+      <main id="main" className="main">{banner && <div className={`acct-banner acct-banner-${banner.severity}`} role="status"><span>{banner.text}</span>{me.role === "admin" && <Link href="/settings" className="link">Billing</Link>}</div>}{children}</main>
     </div>
   );
 }

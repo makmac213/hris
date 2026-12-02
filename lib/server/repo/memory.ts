@@ -1,8 +1,8 @@
 // In-memory repository, seeded from the sample company. Used in development, tests and demos.
 // One instance per server process; a restart resets it, like the prototype.
 
-import { ORG_ID, seed } from "@/lib/mock-data";
-import type { ApprovalSettings, AuditEntry, Database, PayrollSettings, ScheduleSettings } from "@/lib/types";
+import { seed } from "@/lib/mock-data";
+import type { ApprovalSettings, AuditEntry, Database, Organization, PayrollSettings, ScheduleSettings } from "@/lib/types";
 import type { ApiKey, Repository, Row, SettingsKey, StoredResponse, Table } from "./types";
 
 export class MemoryRepository implements Repository {
@@ -12,14 +12,25 @@ export class MemoryRepository implements Repository {
   private idem = new Map<string, StoredResponse>();
   private seq = 0;
   /** Supabase auth user id → employee id. In memory, an employee's id doubles as their user id. */
+  readonly orgId: string;
   constructor(initial: Database = seed) {
     this.db = structuredClone(initial);
+    this.orgId = initial.organization.id;
   }
 
   async snapshot(orgId: string): Promise<Database> {
-    if (orgId !== ORG_ID) throw new Error(`Unknown organization ${orgId}`);
+    if (orgId !== this.orgId) throw new Error(`Unknown organization ${orgId}`);
     return this.db;
   }
+
+  async updateOrganization(_orgId: string, patch: Partial<Organization>) {
+    this.db = { ...this.db, organization: { ...this.db.organization, ...patch } };
+    return this.db.organization;
+  }
+
+  /** For the tenant registry (repo/index.ts). */
+  peek() { return this.db; }
+  keyList() { return this.keys; }
 
   async insert<T extends Table>(table: T, row: Row<T>): Promise<Row<T>> {
     this.db = { ...this.db, [table]: [...(this.db[table] as Row<T>[]), row] };

@@ -20,6 +20,13 @@ All planning and documentation for the project lives here. Start with the roadma
 | [Who approves requests](approvals.md) | Direct supervisor plus approver roles, for leave, overtime and corrections |
 | [Organization and scheduling](scheduling.md) | Departments, branches, clients; the operations schedule, leave gaps, cover and notifications |
 | [Loans and advances](loans.md) | SSS and Pag-IBIG loans, company loans and cash advances: balances, the ledger, requests, final pay and remittance |
+| [Employee documents (201 file)](documents.md) | Document types, uploads and HR review, due dates, expiry alerts, privacy, probation standards |
+| [Discipline and incidents](discipline.md) | Code of conduct, notice to explain, hearing, decision, suspensions in payroll, dismissal |
+| [Performance and probation reviews](performance.md) | Review cycles, goals, self and manager reviews, probationary evaluations and the regularization decision |
+| [Benefits and claims](benefits.md) | HMO plans, enrollment and dependents, expense claims paid through payroll, allowances in one place |
+| [SaaS basics](saas.md) | Companies and sign-up, single sign-on, plans and invoices, announcements |
+| [Offboarding](offboarding.md) | Resignations, clearance by area, asset returns, final pay and 2316 deadlines, certificates of employment |
+| [Recruitment](recruitment.md) | Openings, applicants, interviews and feedback, offers, hiring into onboarding, referrals, applicant data retention |
 | [Reports and audit trail](reports.md) | HR, executive, payroll and audit reports; who sees which; filters, CSV and PDF export, the API, and the audit log |
 
 Modules:
@@ -32,8 +39,14 @@ Modules:
 | [Leave, employment terms, final pay and year-end tax](modules/leave-and-separation.md) | Built (PR #2) |
 | [REST API](api.md) | Built (PR #3) |
 | [Organization and scheduling](scheduling.md) | Built (`feature/scheduling`) |
-| [Loans and advances](loans.md) | SSS and Pag-IBIG loans, company loans and cash advances: balances, the ledger, requests, final pay and remittance |
 | [Reports and audit trail](reports.md) | Built (`feature/reports`) |
-| [Loans and advances](loans.md) | Built (`claude/project-thread-g7qxli`) |
+| [Loans and advances](loans.md) | Built (PR #8) |
+| [Employee documents (201 file)](documents.md) | Built |
+| [Discipline and incidents](discipline.md) | Built |
+| [Performance and probation reviews](performance.md) | Built |
+| [Recruitment](recruitment.md) | Built |
+| [Benefits and claims](benefits.md) | Built |
+| [Offboarding](offboarding.md) | Built |
+| [SaaS basics](saas.md) | Built |
 
 Write new planning docs here too: one file per topic, linked from this page.

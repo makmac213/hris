@@ -9,8 +9,33 @@ import { actorFor, diffDatabases } from "./audit";
 import { issuePayslips } from "./payslips";
 import { useSyncExternalStore } from "react";
 import { formatInstant } from "./time";
-import { formatDate } from "./format";
-import type { Loan, LoanPayment, LoanSettings, ApprovalSettings, Client, Department, Location, ScheduleSettings, LeaveAdjustment, LeaveRequest, LeaveType, SeparationReason, AppRole, Compensation, CorrectionKind, CorrectionRequest, Database, Employee, EmployeePayrollSettings, OnboardingCase, OnboardingTask, OvertimeRequest, PayItem, PayItemType, PayrollSettings, ShiftCode, TimeRecord } from "./types";
+import { addDays as addDaysIso, formatDate } from "./format";
+import {
+  buildCase, decidedCase, decisionNotice, droppedCase, explainedCase, explainedNotice, hearingNotice, heardCase, issuedNte, nteNotice, preventiveCase,
+  validateDecision as validateCaseDecision, validateDrop, validateExplanation, validateExtend, validateHearing, validateNte, validateOffense, validatePreventive, validateReport,
+  type DecisionInput as CaseDecisionInput, type ExplanationInput, type HearingInput, type NteInput, type PreventiveInput, type ReportInput,
+} from "./discipline";
+import {
+  launchReviews, managerReviewed, probationDecided, probationReview, selfReviewed, validateAcknowledge, validateCycle, validateGoal, validateManager,
+  validateProbationDecision, validateSelf, validateShare, validateStartProbation, type CycleInput, type GoalInput, type ManagerInput, type ProbationDecisionInput, type SelfInput,
+} from "./performance";
+import {
+  anonymized, buildApplication, buildInterview, buildOpening, hireCompensation, hiredApplication, hireInput, movedApplication, offeredApplication, openingAfterHire, respondedApplication,
+  retentionDue, scrubbedInterview, validateApplication, validateFeedback, validateHire, validateInterview, validateOffer, validateOfferResponse, validateOpening,
+  validateOpeningStatus, validateRequester, validateStage, type CandidateInput, type FeedbackInput, type InterviewInput, type OfferInput, type OpeningInput, type StageInput,
+} from "./recruitment";
+import {
+  buildClaim, buildDependent, buildEnrollment, decidedClaim, enrollmentDeduction, validateClaim, validateClaimDecision, validateDependent, validateDependentDecision,
+  validateEnrollment, type ClaimDecision, type ClaimInput, type DependentInput, type EnrollmentInput,
+} from "./benefits";
+import {
+  buildResignation, coeNumber, coeText, openCase, readyToClose, validateAccept, validateAsset, validateCoe, validateFinalPay, validateResignation, validateTick, validate2316,
+  validateWithdraw, type AcceptInput, type AssetInput, type ResignationInput,
+} from "./offboarding";
+import { planChange, validateDomain, validatePlanChange, validateSso, type SsoInput } from "./saas";
+import { buildAnnouncement, validateAnnouncement, type AnnouncementInput } from "./announcements";
+import { buildDocument, probationPatch, returnedNotice, reviewed, validateDocument, validateReview, validateType, type NewDocumentInput, type ReviewInput } from "./documents";
+import type { Organization, PlanId, ClaimType, HmoPlan, Competency, Goal, PerformanceReview, ReviewCycle, ReviewKind, DisciplinaryCase, OffenseType, DocumentType, Loan, LoanPayment, LoanSettings, ApprovalSettings, Client, Department, Location, ScheduleSettings, LeaveAdjustment, LeaveRequest, LeaveType, SeparationReason, AppRole, Compensation, CorrectionKind, CorrectionRequest, Database, Employee, EmployeePayrollSettings, OnboardingCase, OnboardingTask, OvertimeRequest, PayItem, PayItemType, PayrollSettings, ShiftCode, TimeRecord } from "./types";
 import { type AssignmentInput, assignmentId, checkAssignments, leaveNotifications, lockReason, scheduleFor, toAssignments, workDateFor as workDateForDb } from "./schedule";
 import { buildOnboardingTasks, ORG_ID, seed, TEMPLATE_ID, TODAY } from "./mock-data";
 import { probationEndFor } from "./employment";
@@ -69,6 +94,7 @@ export const PROTOTYPE_USERS = [
   { id: "e06", label: "Priya Raman", sub: "Manager" },
   { id: "e16", label: "Miguel Ramos", sub: "Employee" },
   { id: "e25", label: "Paolo Mendoza", sub: "Employee, half-day" },
+  { id: "e48", label: "Noel Pascual", sub: "Employee, with a notice to explain" },
 ];
 
 // ---- Queries -------------------------------------------------------------
@@ -431,10 +457,15 @@ export function regularize(id: string, on: string) {
   });
 }
 
-export function separateEmployee(id: string, lastDay: string, reason: SeparationReason, noticeDate: string | null) {
+/** Records the last day and reason, and opens the offboarding case with its clearance (docs/offboarding.md). */
+export function separateEmployee(id: string, lastDay: string, reason: SeparationReason, noticeDate: string | null, extra: Partial<Database> = {}, resignationId: string | null = null) {
   const e = db.employees.find((x) => x.id === id)!;
+  const { kase, items } = openCase(db, e, lastDay, reason, resignationId, currentUserId, caseNow(), ORG_ID, uid);
   commit({
     ...db,
+    ...extra,
+    offboarding_cases: [...db.offboarding_cases, kase],
+    clearance_items: [...db.clearance_items, ...items],
     employees: db.employees.map((x) => (x.id === id ? { ...x, end_date: lastDay, separation_reason: reason, separation_notice_date: noticeDate, status: lastDay < TODAY ? "offboarded" as const : x.status } : x)),
     employment_events: [...db.employment_events, { id: `ev-${id}-sep-${lastDay}`, employee_id: id, effective_date: lastDay, kind: "separated", job_title: e.job_title, department_id: e.department_id, note: null }],
   });
@@ -590,4 +621,647 @@ export function recordLoanPayment(loanId: string, input: Pick<LoanPayment, "amou
 
 export function updateLoanSettings(patch: Partial<LoanSettings>) {
   commit({ ...db, loan_settings: { ...db.loan_settings, ...patch } });
+}
+
+// ---- Documents: the 201 file (lib/documents.ts) -------------------------------------
+
+export function addDocument(ownerId: string, uploaderId: string, input: NewDocumentInput): Record<string, string> {
+  const owner = db.employees.find((e) => e.id === ownerId)!;
+  const uploader = db.employees.find((e) => e.id === uploaderId)!;
+  const errors = validateDocument(db, owner, uploader, input);
+  if (Object.keys(errors).length) return errors;
+  const doc = buildDocument(db, owner, uploader, input, uid("doc"), ORG_ID, new Date().toISOString());
+  const patch = probationPatch({ ...db, employee_documents: [...db.employee_documents, doc] }, doc);
+  commit({ ...db, employee_documents: [...db.employee_documents, doc], employees: patch ? db.employees.map((e) => (e.id === ownerId ? { ...e, ...patch } : e)) : db.employees });
+  return {};
+}
+
+export function reviewDocument(id: string, reviewerId: string, input: ReviewInput): Record<string, string> {
+  const doc = db.employee_documents.find((d) => d.id === id)!;
+  const errors = validateReview(doc, reviewerId, input);
+  if (Object.keys(errors).length) return errors;
+  const nowIso = new Date().toISOString();
+  const r = reviewed(db, doc, reviewerId, input, nowIso);
+  commit({
+    ...db,
+    employee_documents: db.employee_documents.map((d) => (d.id === id ? r.doc : d)),
+    employees: r.employeePatch ? db.employees.map((e) => (e.id === doc.employee_id ? { ...e, ...r.employeePatch } : e)) : db.employees,
+    notifications: input.verify ? db.notifications : [returnedNotice(db, r.doc, nowIso, uid("ntf"), ORG_ID), ...db.notifications],
+  });
+  return {};
+}
+
+export function saveDocumentType(row: Omit<DocumentType, "id" | "organization_id"> & { id?: string }): Record<string, string> {
+  const errors = validateType(row);
+  if (Object.keys(errors).length) return errors;
+  const saved: DocumentType = { ...row, id: row.id ?? uid("dt"), organization_id: ORG_ID, name: row.name.trim() };
+  commit({ ...db, document_types: db.document_types.some((t) => t.id === saved.id) ? db.document_types.map((t) => (t.id === saved.id ? saved : t)) : [...db.document_types, saved] });
+  return {};
+}
+
+// ---- Discipline (docs/discipline.md) ------------------------------------------------------
+
+/** Now, on the prototype's fixed date. */
+const caseNow = () => `${TODAY}${new Date().toISOString().slice(10)}`;
+const caseById = (id: string) => db.disciplinary_cases.find((c) => c.id === id)!;
+const withCase = (c: DisciplinaryCase, extra: Partial<Database> = {}) =>
+  commit({ ...db, disciplinary_cases: db.disciplinary_cases.map((x) => (x.id === c.id ? c : x)), ...extra });
+
+export function reportIncident(reporterId: string, input: ReportInput): Record<string, string> & { id?: string } {
+  const reporter = db.employees.find((e) => e.id === reporterId)!;
+  const errors = validateReport(db, reporter, input, TODAY);
+  if (Object.keys(errors).length) return errors;
+  const c = buildCase(input, reporterId, uid("case"), ORG_ID, caseNow());
+  commit({ ...db, disciplinary_cases: [...db.disciplinary_cases, c] });
+  return {};
+}
+
+export function issueNoticeToExplain(id: string, actorId: string, input: NteInput): Record<string, string> {
+  const c = caseById(id);
+  const errors = validateNte(c, actorId, input, TODAY);
+  if (Object.keys(errors).length) return errors;
+  const now = caseNow();
+  const next = issuedNte(db, c, actorId, input, now);
+  withCase(next, { notifications: [nteNotice(db, next, now, uid("ntf"), ORG_ID), ...db.notifications] });
+  return {};
+}
+
+export function extendExplanation(id: string, actorId: string, due: string): Record<string, string> {
+  const c = caseById(id);
+  const errors = validateExtend(c, actorId, due, TODAY);
+  if (Object.keys(errors).length) return errors;
+  const next = { ...c, explanation_due: due };
+  withCase(next, { notifications: [{ ...nteNotice(db, next, caseNow(), uid("ntf"), ORG_ID), title: "More time to explain" }, ...db.notifications] });
+  return {};
+}
+
+export function submitExplanation(id: string, actorId: string, input: ExplanationInput): Record<string, string> {
+  const c = caseById(id);
+  const actor = db.employees.find((e) => e.id === actorId)!;
+  const errors = validateExplanation(c, actor, input, TODAY);
+  if (Object.keys(errors).length) return errors;
+  const now = caseNow();
+  const next = explainedCase(c, actorId, input, now);
+  withCase(next, { notifications: actorId === c.employee_id && c.nte_issued_by ? [explainedNotice(db, next, now, uid("ntf"), ORG_ID), ...db.notifications] : db.notifications });
+  return {};
+}
+
+export function saveHearing(id: string, actorId: string, input: HearingInput): Record<string, string> {
+  const c = caseById(id);
+  const now = caseNow();
+  const errors = validateHearing(c, actorId, input, TODAY, now);
+  if (Object.keys(errors).length) return errors;
+  const next = heardCase(c, input);
+  withCase(next, { notifications: input.held ? db.notifications : [hearingNotice(db, next, now, uid("ntf"), ORG_ID), ...db.notifications] });
+  return {};
+}
+
+export function startPreventiveSuspension(id: string, actorId: string, input: PreventiveInput): Record<string, string> {
+  const c = caseById(id);
+  const errors = validatePreventive(c, actorId, input, TODAY);
+  if (Object.keys(errors).length) return errors;
+  withCase(preventiveCase(c, input));
+  return {};
+}
+
+export function decideCase(id: string, actorId: string, input: CaseDecisionInput): Record<string, string> {
+  const c = caseById(id);
+  const errors = validateCaseDecision(db, c, actorId, input, TODAY);
+  if (Object.keys(errors).length) return errors;
+  const now = caseNow();
+  const r = decidedCase(db, c, actorId, input, now);
+  const e = db.employees.find((x) => x.id === c.employee_id)!;
+  withCase(r.case, {
+    notifications: [decisionNotice(db, r.case, now, uid("ntf"), ORG_ID), ...db.notifications],
+    employees: r.employeePatch ? db.employees.map((x) => (x.id === e.id ? { ...x, ...r.employeePatch } : x)) : db.employees,
+    employment_events: r.employeePatch
+      ? [...db.employment_events, { id: `ev-${e.id}-sep-${r.case.effective_date}`, employee_id: e.id, effective_date: r.case.effective_date!, kind: "separated" as const, job_title: e.job_title, department_id: e.department_id, note: "Dismissed for just cause" }]
+      : db.employment_events,
+  });
+  return {};
+}
+
+export function dropCase(id: string, actorId: string, reason: string): Record<string, string> {
+  const c = caseById(id);
+  const errors = validateDrop(c, actorId, reason, TODAY);
+  if (Object.keys(errors).length) return errors;
+  withCase(droppedCase(c, reason, caseNow()));
+  return {};
+}
+
+export function saveOffenseType(row: Omit<OffenseType, "id" | "organization_id"> & { id?: string }): Record<string, string> {
+  const errors = validateOffense(db, row);
+  if (Object.keys(errors).length) return errors;
+  const saved: OffenseType = { ...row, id: row.id ?? uid("of"), organization_id: ORG_ID, code: row.code.trim(), name: row.name.trim() };
+  commit({ ...db, offense_types: db.offense_types.some((t) => t.id === saved.id) ? db.offense_types.map((t) => (t.id === saved.id ? saved : t)) : [...db.offense_types, saved] });
+  return {};
+}
+
+// ---- Performance (docs/performance.md) ------------------------------------------------------
+
+const reviewById = (id: string) => db.performance_reviews.find((r) => r.id === id)!;
+const withReview = (r: PerformanceReview, extra: Partial<Database> = {}) =>
+  commit({ ...db, performance_reviews: db.performance_reviews.map((x) => (x.id === r.id ? r : x)), ...extra });
+
+export function saveCycle(input: CycleInput & { id?: string }): Record<string, string> {
+  const errors = validateCycle(input);
+  if (Object.keys(errors).length) return errors;
+  const old = db.review_cycles.find((c) => c.id === input.id);
+  const row: ReviewCycle = { ...(old ?? { status: "draft" as const, launched_at: null, closed_at: null }), ...input, id: input.id ?? uid("cyc"), organization_id: ORG_ID, name: input.name.trim() };
+  commit({ ...db, review_cycles: old ? db.review_cycles.map((c) => (c.id === row.id ? row : c)) : [...db.review_cycles, row] });
+  return {};
+}
+
+export function launchCycle(id: string): number {
+  const c = db.review_cycles.find((x) => x.id === id)!;
+  const now = caseNow();
+  const open = { ...c, status: "open" as const, launched_at: c.launched_at ?? now };
+  const made = launchReviews(db, open, TODAY, now, () => uid("rv"), ORG_ID);
+  commit({ ...db, review_cycles: db.review_cycles.map((x) => (x.id === id ? open : x)), performance_reviews: [...db.performance_reviews, ...made] });
+  return made.length;
+}
+
+export function closeCycle(id: string) {
+  commit({ ...db, review_cycles: db.review_cycles.map((x) => (x.id === id ? { ...x, status: "closed" as const, closed_at: caseNow() } : x)) });
+}
+
+export function saveCompetency(row: Omit<Competency, "id" | "organization_id"> & { id?: string }): Record<string, string> {
+  if (!row.name.trim()) return { name: "Name it." };
+  const saved: Competency = { ...row, id: row.id ?? uid("cp"), organization_id: ORG_ID, name: row.name.trim() };
+  commit({ ...db, competencies: db.competencies.some((c) => c.id === saved.id) ? db.competencies.map((c) => (c.id === saved.id ? saved : c)) : [...db.competencies, saved] });
+  return {};
+}
+
+export function saveGoal(actorId: string, input: GoalInput & { id?: string }): Record<string, string> {
+  const actor = db.employees.find((e) => e.id === actorId)!;
+  const errors = validateGoal(db, actor, input, input.id);
+  if (Object.keys(errors).length) return errors;
+  const old = db.goals.find((g) => g.id === input.id);
+  const row: Goal = {
+    ...(old ?? { created_by: actorId, created_at: caseNow() }), id: input.id ?? uid("goal"), organization_id: ORG_ID, employee_id: input.employee_id, cycle_id: input.cycle_id,
+    title: input.title.trim(), description: input.description?.trim() || null, weight: input.weight, due_date: input.due_date || null, progress: input.progress ?? old?.progress ?? 0,
+    status: input.status ?? old?.status ?? "active",
+  } as Goal;
+  commit({ ...db, goals: old ? db.goals.map((g) => (g.id === row.id ? row : g)) : [...db.goals, row] });
+  return {};
+}
+
+export function startProbationReview(actorId: string, employeeId: string, kind: ReviewKind): Record<string, string> & { id?: string } {
+  const actor = db.employees.find((e) => e.id === actorId)!;
+  const errors = validateStartProbation(db, actor, employeeId, kind, TODAY);
+  if (Object.keys(errors).length) return errors;
+  const r = probationReview(db, db.employees.find((e) => e.id === employeeId)!, kind, uid("rv"), ORG_ID, caseNow());
+  commit({ ...db, performance_reviews: [...db.performance_reviews, r] });
+  return { id: r.id };
+}
+
+export function submitSelfReview(id: string, actorId: string, input: SelfInput): Record<string, string> {
+  const r = reviewById(id);
+  const errors = validateSelf(db, r, actorId, input);
+  if (Object.keys(errors).length) return errors;
+  withReview(selfReviewed(r, input, caseNow()));
+  return {};
+}
+
+export function submitManagerReview(id: string, actorId: string, input: ManagerInput): Record<string, string> {
+  const r = reviewById(id);
+  const errors = validateManager(db, r, db.employees.find((e) => e.id === actorId)!, input, TODAY);
+  if (Object.keys(errors).length) return errors;
+  withReview(managerReviewed(db, r, input, caseNow()));
+  return {};
+}
+
+export function shareReview(id: string, actorId: string): Record<string, string> {
+  const r = reviewById(id);
+  const errors = validateShare(db, r, db.employees.find((e) => e.id === actorId)!);
+  if (Object.keys(errors).length) return errors;
+  withReview({ ...r, status: "shared", shared_at: caseNow() });
+  return {};
+}
+
+export function acknowledgeReview(id: string, actorId: string, comment: string): Record<string, string> {
+  const r = reviewById(id);
+  const errors = validateAcknowledge(r, actorId);
+  if (Object.keys(errors).length) return errors;
+  withReview({ ...r, status: "acknowledged", acknowledged_at: caseNow(), employee_comment: comment.trim() || null });
+  return {};
+}
+
+export function decideProbation(id: string, actorId: string, input: ProbationDecisionInput): Record<string, string> {
+  const r = reviewById(id);
+  const errors = validateProbationDecision(db, r, db.employees.find((e) => e.id === actorId)!, input, TODAY);
+  if (Object.keys(errors).length) return errors;
+  const d = probationDecided(db, r, actorId, input, caseNow());
+  const e = db.employees.find((x) => x.id === r.employee_id)!;
+  withReview(d.review, {
+    employees: db.employees.map((x) => (x.id === e.id ? { ...x, ...d.employeePatch } : x)),
+    employment_events: [...db.employment_events, input.decision === "regularized"
+      ? { id: `ev-${e.id}-reg-${input.date}`, employee_id: e.id, effective_date: input.date, kind: "regularized" as const, job_title: e.job_title, department_id: e.department_id, note: "Regularized after the final probation evaluation" }
+      : { id: `ev-${e.id}-sep-${input.date}`, employee_id: e.id, effective_date: input.date, kind: "separated" as const, job_title: e.job_title, department_id: e.department_id, note: "Didn't meet the standards for regularization" }],
+  });
+  return {};
+}
+
+// ---- Recruitment (docs/recruitment.md) ------------------------------------------------------
+
+const actorById = (id: string) => db.employees.find((e) => e.id === id)!;
+const appById = (id: string) => db.applications.find((a) => a.id === id)!;
+const withApp = (a: (typeof db.applications)[number], extra: Partial<Database> = {}) =>
+  commit({ ...db, applications: db.applications.map((x) => (x.id === a.id ? a : x)), ...extra });
+const failed = (e: Record<string, string>) => Object.keys(e).length > 0;
+
+/** Create (HR: open; a manager: requested) or edit an opening. */
+export function saveOpening(actorId: string, input: OpeningInput & { id?: string }): Record<string, string> & { id?: string } {
+  const actor = actorById(actorId);
+  const old = db.job_openings.find((o) => o.id === input.id);
+  const errors = { ...validateOpening(db, input), ...(old ? (["admin", "hr"].includes(actor.role) ? {} : { body: "Admin or HR edits openings." }) : validateRequester(db, actor, input)) };
+  if (failed(errors)) return errors;
+  if (old) {
+    const { id: _id, ...rest } = input;
+    commit({ ...db, job_openings: db.job_openings.map((o) => (o.id === old.id ? { ...o, ...rest, title: rest.title.trim(), description: rest.description.trim() } : o)) });
+    return { id: old.id };
+  }
+  const row = buildOpening(input, actor, uid("op"), ORG_ID, caseNow());
+  commit({ ...db, job_openings: [...db.job_openings, row] });
+  return { id: row.id };
+}
+
+export function setOpeningStatus(actorId: string, id: string, status: "open" | "on_hold" | "closed"): Record<string, string> {
+  const o = db.job_openings.find((x) => x.id === id)!;
+  const errors = validateOpeningStatus(db, actorById(actorId), o, status);
+  if (failed(errors)) return errors;
+  const now = caseNow();
+  commit({ ...db, job_openings: db.job_openings.map((x) => (x.id === id ? { ...x, status, opened_at: x.opened_at ?? (status === "open" ? now : null), closed_at: status === "closed" ? now : null } : x)) });
+  return {};
+}
+
+export function addApplicant(actorId: string, openingId: string, input: CandidateInput): Record<string, string> & { id?: string } {
+  const errors = validateApplication(db, actorById(actorId), openingId, input);
+  if (failed(errors)) return errors;
+  const { candidate, application, isNew } = buildApplication(db, openingId, input, actorId, { candidate: uid("cand"), application: uid("app") }, ORG_ID, caseNow());
+  commit({ ...db, candidates: isNew ? [...db.candidates, candidate] : db.candidates.map((c) => (c.id === candidate.id ? candidate : c)), applications: [...db.applications, application] });
+  return { id: application.id };
+}
+
+export function referCandidate(actorId: string, openingId: string, input: Omit<CandidateInput, "source" | "referred_by">): Record<string, string> {
+  return addApplicant(actorId, openingId, { ...input, source: "referral", referred_by: actorId });
+}
+
+export function moveApplication(actorId: string, id: string, input: StageInput): Record<string, string> {
+  const a = appById(id);
+  const errors = validateStage(db, actorById(actorId), a, input);
+  if (failed(errors)) return errors;
+  withApp(movedApplication(a, input, actorId, caseNow()));
+  return {};
+}
+
+export function scheduleInterview(actorId: string, id: string, input: InterviewInput): Record<string, string> {
+  const a = appById(id);
+  const errors = validateInterview(db, actorById(actorId), a, input, caseNow());
+  if (failed(errors)) return errors;
+  const moved = a.stage === "interview" ? a : movedApplication(a, { stage: "interview" }, actorId, caseNow());
+  withApp(moved, { interviews: [...db.interviews, buildInterview(a, input, uid("iv"), ORG_ID)] });
+  return {};
+}
+
+export function submitFeedback(actorId: string, interviewId: string, input: FeedbackInput): Record<string, string> {
+  const i = db.interviews.find((x) => x.id === interviewId)!;
+  const errors = validateFeedback(i, actorId, input, caseNow());
+  if (failed(errors)) return errors;
+  commit({ ...db, interviews: db.interviews.map((x) => (x.id === i.id ? { ...x, rating: input.rating, recommendation: input.recommendation, notes: input.notes.trim(), submitted_at: caseNow() } : x)) });
+  return {};
+}
+
+export function makeOffer(actorId: string, id: string, input: OfferInput): Record<string, string> {
+  const a = appById(id);
+  const errors = validateOffer(db, actorById(actorId), a, input, TODAY);
+  if (failed(errors)) return errors;
+  withApp(offeredApplication(a, input, actorId, caseNow()));
+  return {};
+}
+
+export function recordOfferResponse(actorId: string, id: string, accepted: boolean): Record<string, string> {
+  const a = appById(id);
+  const errors = validateOfferResponse(actorById(actorId), a, accepted, TODAY);
+  if (failed(errors)) return errors;
+  withApp(respondedApplication(a, accepted, actorId, caseNow()));
+  return {};
+}
+
+/** Creates the employee and their onboarding, links the application, and fills the opening at headcount. */
+export function hireApplicant(actorId: string, id: string): Record<string, string> & { employee_id?: string } {
+  const a = appById(id);
+  const errors = validateHire(db, actorById(actorId), a);
+  if (failed(errors)) return errors;
+  const employee = createEmployee(hireInput(db, a));
+  const now = caseNow();
+  const hired = hiredApplication(a, employee.id, actorId, now);
+  const apps = db.applications.map((x) => (x.id === a.id ? hired : x));
+  const o = db.job_openings.find((x) => x.id === a.opening_id)!;
+  const filled = openingAfterHire({ ...db, applications: apps }, o, now);
+  commit({
+    ...db, applications: apps, job_openings: filled ? db.job_openings.map((x) => (x.id === o.id ? filled : x)) : db.job_openings,
+    compensation: [...db.compensation, hireCompensation(db, a, employee.id, uid("comp"))],
+  });
+  return { employee_id: employee.id };
+}
+
+/** RA 10173: anonymize candidates past retention. Returns how many. */
+export function anonymizeCandidates(): number {
+  const due = retentionDue(db, TODAY);
+  if (!due.length) return 0;
+  const ids = new Set(due.map((c) => c.id));
+  const apps = new Set(db.applications.filter((a) => ids.has(a.candidate_id)).map((a) => a.id));
+  const now = caseNow();
+  commit({
+    ...db,
+    candidates: db.candidates.map((c) => (ids.has(c.id) ? anonymized(c, now) : c)),
+    interviews: db.interviews.map((i) => (apps.has(i.application_id) ? scrubbedInterview(i) : i)),
+  });
+  return due.length;
+}
+
+// ---- Benefits and claims (docs/benefits.md) -------------------------------------------------
+
+export function saveHmoPlan(row: Omit<HmoPlan, "id" | "organization_id"> & { id?: string }): Record<string, string> {
+  const e: Record<string, string> = {};
+  if (!row.provider.trim()) e.provider = "The HMO.";
+  if (!row.name.trim()) e.name = "The plan's name.";
+  if (!(row.annual_limit > 0)) e.annual_limit = "The maximum benefit limit.";
+  if (!(row.premium > 0)) e.premium = "The monthly premium per person.";
+  if (!Number.isInteger(row.free_dependents) || row.free_dependents < 0) e.free_dependents = "0 or more.";
+  if (Object.keys(e).length) return e;
+  const saved: HmoPlan = { ...row, id: row.id ?? uid("hmo"), organization_id: ORG_ID, provider: row.provider.trim(), name: row.name.trim() };
+  commit({ ...db, hmo_plans: db.hmo_plans.some((p) => p.id === saved.id) ? db.hmo_plans.map((p) => (p.id === saved.id ? saved : p)) : [...db.hmo_plans, saved] });
+  return {};
+}
+
+/** Enroll, or change coverage: the current enrollment and its deduction end the day before. */
+export function enrollHmo(actorId: string, input: EnrollmentInput): Record<string, string> {
+  const errors = validateEnrollment(db, actorById(actorId), input);
+  if (failed(errors)) return errors;
+  const plan = db.hmo_plans.find((p) => p.id === input.plan_id)!;
+  const now = caseNow();
+  const item = enrollmentDeduction(plan, input, uid("pi"), actorId, now);
+  const row = buildEnrollment(input, uid("hmo"), ORG_ID, actorId, now, item?.id ?? null);
+  const before = addDaysIso(input.start_date, -1);
+  const current = db.hmo_enrollments.find((x) => x.employee_id === input.employee_id && (!x.end_date || x.end_date >= input.start_date));
+  commit({
+    ...db,
+    hmo_enrollments: [...db.hmo_enrollments.map((x) => (x.id === current?.id ? { ...x, end_date: before } : x)), row],
+    pay_items: [...db.pay_items.map((p) => (p.id === current?.pay_item_id ? { ...p, end_date: before } : p)), ...(item ? [item] : [])],
+  });
+  return {};
+}
+
+export function endHmo(actorId: string, id: string, date: string): Record<string, string> {
+  const x = db.hmo_enrollments.find((r) => r.id === id)!;
+  if (!["admin", "hr"].includes(actorById(actorId).role)) return { body: "Admin or HR ends coverage." };
+  if (!date || date < x.start_date) return { date: "On or after the start of coverage." };
+  commit({ ...db, hmo_enrollments: db.hmo_enrollments.map((r) => (r.id === id ? { ...r, end_date: date } : r)), pay_items: db.pay_items.map((p) => (p.id === x.pay_item_id ? { ...p, end_date: date } : p)) });
+  return {};
+}
+
+export function declareDependent(actorId: string, employeeId: string, input: DependentInput): Record<string, string> {
+  const actor = actorById(actorId);
+  if (actorId !== employeeId && !["admin", "hr"].includes(actor.role)) return { body: "Only you, admin and HR declare your dependents." };
+  const errors = validateDependent(db, employeeId, input, TODAY);
+  if (failed(errors)) return errors;
+  commit({ ...db, dependents: [...db.dependents, buildDependent(employeeId, input, uid("dep"), ORG_ID, caseNow(), actor)] });
+  return {};
+}
+
+export function decideDependent(actorId: string, id: string, approve: boolean, note: string | null): Record<string, string> {
+  const d = db.dependents.find((x) => x.id === id)!;
+  const errors = validateDependentDecision(actorById(actorId), d, approve, note);
+  if (failed(errors)) return errors;
+  commit({ ...db, dependents: db.dependents.map((x) => (x.id === id ? { ...x, status: approve ? "approved" as const : "returned" as const, note: approve ? null : note!.trim(), decided_by: actorId, decided_at: caseNow() } : x)) });
+  return {};
+}
+
+export function saveClaimType(row: Omit<ClaimType, "id" | "organization_id"> & { id?: string }): Record<string, string> {
+  const e: Record<string, string> = {};
+  if (!row.name.trim()) e.name = "Name it.";
+  if (row.limit_amount != null && !(row.limit_amount > 0)) e.limit_amount = "A peso amount, or no limit.";
+  if (!Number.isInteger(row.file_within_days) || row.file_within_days < 1) e.file_within_days = "1 day or more.";
+  if (Object.keys(e).length) return e;
+  const saved: ClaimType = { ...row, id: row.id ?? uid("ct"), organization_id: ORG_ID, name: row.name.trim() };
+  commit({ ...db, claim_types: db.claim_types.some((t) => t.id === saved.id) ? db.claim_types.map((t) => (t.id === saved.id ? saved : t)) : [...db.claim_types, saved] });
+  return {};
+}
+
+export function fileClaim(actorId: string, input: ClaimInput): Record<string, string> {
+  const me = actorById(actorId);
+  const errors = validateClaim(db, me, input, TODAY);
+  if (failed(errors)) return errors;
+  commit({ ...db, claims: [...db.claims, buildClaim(me, input, uid("clm"), ORG_ID, caseNow())] });
+  return {};
+}
+
+export function decideClaim(actorId: string, id: string, d: ClaimDecision): Record<string, string> {
+  const c = db.claims.find((x) => x.id === id)!;
+  const errors = validateClaimDecision(db, actorById(actorId), c, d);
+  if (failed(errors)) return errors;
+  const r = decidedClaim(db, c, d, actorId, caseNow(), TODAY, uid("pi"));
+  commit({ ...db, claims: db.claims.map((x) => (x.id === id ? r.claim : x)), pay_items: r.payItem ? [...db.pay_items, r.payItem] : db.pay_items });
+  return {};
+}
+
+export function cancelClaim(actorId: string, id: string): Record<string, string> {
+  const c = db.claims.find((x) => x.id === id)!;
+  if (c.employee_id !== actorId) return { body: "Only the person who filed it cancels a claim." };
+  if (c.status !== "submitted") return { body: "It's already decided." };
+  commit({ ...db, claims: db.claims.map((x) => (x.id === id ? { ...x, status: "cancelled" as const, decided_at: caseNow() } : x)) });
+  return {};
+}
+
+// ---- Offboarding, clearance and COE (docs/offboarding.md) -------------------------------------
+
+export function fileResignation(actorId: string, input: ResignationInput): Record<string, string> {
+  const me = actorById(actorId);
+  const errors = validateResignation(db, me, input, TODAY);
+  if (failed(errors)) return errors;
+  commit({ ...db, resignations: [...db.resignations, buildResignation(me, input, uid("rsg"), ORG_ID, caseNow())] });
+  return {};
+}
+
+export function withdrawResignation(actorId: string, id: string): Record<string, string> {
+  const r = db.resignations.find((x) => x.id === id)!;
+  const errors = validateWithdraw(actorById(actorId), r);
+  if (failed(errors)) return errors;
+  commit({ ...db, resignations: db.resignations.map((x) => (x.id === id ? { ...x, status: "withdrawn" as const, decided_by: actorId, decided_at: caseNow() } : x)) });
+  return {};
+}
+
+/** Accepting records the separation and opens the case. */
+export function acceptResignation(actorId: string, id: string, input: AcceptInput): Record<string, string> {
+  const r = db.resignations.find((x) => x.id === id)!;
+  const errors = validateAccept(actorById(actorId), r, input);
+  if (failed(errors)) return errors;
+  const accepted = { ...r, status: "accepted" as const, last_day: input.last_day, waiver_note: input.waiver_note?.trim() || null, decided_by: actorId, decided_at: caseNow() };
+  separateEmployee(r.employee_id, input.last_day, "resignation", r.letter_date, { resignations: db.resignations.map((x) => (x.id === id ? accepted : x)) }, id);
+  return {};
+}
+
+/** A case for a separation recorded without one. */
+export function startOffboarding(actorId: string, employeeId: string): Record<string, string> & { id?: string } {
+  const actor = actorById(actorId);
+  if (!["admin", "hr"].includes(actor.role)) return { body: "Admin or HR starts a case." };
+  const e = db.employees.find((x) => x.id === employeeId);
+  if (!e?.end_date || !e.separation_reason) return { body: "Record the separation first." };
+  if (db.offboarding_cases.some((k) => k.employee_id === employeeId)) return { body: "They already have a case." };
+  const { kase, items } = openCase(db, e, e.end_date, e.separation_reason, null, actorId, caseNow(), ORG_ID, uid);
+  commit({ ...db, offboarding_cases: [...db.offboarding_cases, kase], clearance_items: [...db.clearance_items, ...items] });
+  return { id: kase.id };
+}
+
+/** Closes the case once nothing is left. */
+function commitCase(next: Database, caseId: string) {
+  const k = next.offboarding_cases.find((x) => x.id === caseId)!;
+  commit(readyToClose(next, k) ? { ...next, offboarding_cases: next.offboarding_cases.map((x) => (x.id === caseId ? { ...x, closed_at: caseNow() } : x)) } : next);
+}
+
+/** Tick or untick an item. A return item records the asset as returned (or back with them). */
+export function tickClearance(actorId: string, caseId: string, itemId: string, done: boolean, note: string | null = null): Record<string, string> {
+  const k = db.offboarding_cases.find((x) => x.id === caseId);
+  const item = db.clearance_items.find((x) => x.id === itemId);
+  const errors = validateTick(db, actorById(actorId), k, item, done);
+  if (failed(errors)) return errors;
+  const asset = item!.asset_id ? db.assets.find((a) => a.id === item!.asset_id) : undefined;
+  commitCase({
+    ...db,
+    clearance_items: db.clearance_items.map((x) => (x.id === itemId ? { ...x, done_at: done ? caseNow() : null, done_by: done ? actorId : null, note: done ? note?.trim() || null : null } : x)),
+    assets: asset ? db.assets.map((a) => (a.id === asset.id ? (done ? { ...a, employee_id: null, returned_on: TODAY } : { ...a, employee_id: k!.employee_id, returned_on: null }) : a)) : db.assets,
+  }, caseId);
+  return {};
+}
+
+export function recordFinalPay(actorId: string, caseId: string, input: { released_on: string; amount: number }): Record<string, string> {
+  const k = db.offboarding_cases.find((x) => x.id === caseId)!;
+  const errors = validateFinalPay(actorById(actorId), k, input, TODAY);
+  if (failed(errors)) return errors;
+  commitCase({ ...db, offboarding_cases: db.offboarding_cases.map((x) => (x.id === caseId ? { ...x, final_pay_released_on: input.released_on, final_pay_amount: Math.round(input.amount * 100) / 100 } : x)) }, caseId);
+  return {};
+}
+
+export function record2316(actorId: string, caseId: string, givenOn: string): Record<string, string> {
+  const k = db.offboarding_cases.find((x) => x.id === caseId)!;
+  const errors = validate2316(actorById(actorId), k, givenOn, TODAY);
+  if (failed(errors)) return errors;
+  commitCase({ ...db, offboarding_cases: db.offboarding_cases.map((x) => (x.id === caseId ? { ...x, form_2316_given_on: givenOn } : x)) }, caseId);
+  return {};
+}
+
+export function saveExitInterview(actorId: string, caseId: string, notes: string): Record<string, string> {
+  if (!["admin", "hr"].includes(actorById(actorId).role)) return { body: "Admin or HR keeps exit interview notes." };
+  if (notes.trim().length < 5) return { notes: "What they said." };
+  commit({ ...db, offboarding_cases: db.offboarding_cases.map((x) => (x.id === caseId ? { ...x, exit_interview: notes.trim() } : x)) });
+  return {};
+}
+
+/** Add or change an asset. Giving it to someone else, or to no one, records the return. */
+export function saveAsset(actorId: string, input: AssetInput & { id?: string }): Record<string, string> {
+  if (!["admin", "hr"].includes(actorById(actorId).role)) return { body: "Admin or HR keeps the register." };
+  const errors = validateAsset(db, input, input.id);
+  if (failed(errors)) return errors;
+  const old = input.id ? db.assets.find((a) => a.id === input.id) : undefined;
+  const holder = input.employee_id || null;
+  const moved = old && old.employee_id !== holder;
+  const row = {
+    id: old?.id ?? uid("ast"), organization_id: ORG_ID, kind: input.kind, name: input.name.trim(), serial: input.serial?.trim() || null, value: input.value,
+    employee_id: holder, issued_on: holder ? (moved || !old ? input.issued_on! : old.issued_on) : null,
+    returned_on: moved && old!.employee_id ? TODAY : old?.returned_on ?? null,
+  };
+  commit({ ...db, assets: old ? db.assets.map((a) => (a.id === old.id ? row : a)) : [...db.assets, row] });
+  return {};
+}
+
+export function requestCoe(actorId: string, employeeId: string, input: { purpose: string; include_pay?: boolean }): Record<string, string> {
+  const errors = validateCoe(db, actorById(actorId), employeeId, input);
+  if (failed(errors)) return errors;
+  commit({ ...db, coe_requests: [...db.coe_requests, { id: uid("coe"), organization_id: ORG_ID, employee_id: employeeId, purpose: input.purpose.trim(), include_pay: !!input.include_pay, requested_at: caseNow(), requested_by: actorId, issued_at: null, issued_by: null, number: null, text: null }] });
+  return {};
+}
+
+export function issueCoe(actorId: string, id: string): Record<string, string> {
+  const actor = actorById(actorId);
+  if (!["admin", "hr"].includes(actor.role)) return { body: "Admin or HR issues certificates." };
+  const r = db.coe_requests.find((x) => x.id === id)!;
+  if (r.issued_at) return { body: "Already issued." };
+  const number = coeNumber(db, TODAY.slice(0, 4));
+  commit({ ...db, coe_requests: db.coe_requests.map((x) => (x.id === id ? { ...x, issued_at: caseNow(), issued_by: actorId, number, text: coeText(db, r, number, TODAY, actor) } : x)) });
+  return {};
+}
+
+// ---- The company account and announcements (docs/saas.md) -------------------------------------
+
+export function updateCompany(actorId: string, patch: Partial<Pick<Organization, "name" | "legal_name" | "tin" | "billing_email">>): Record<string, string> {
+  if (actorById(actorId).role !== "admin") return { body: "Only admin changes the company profile." };
+  const e: Record<string, string> = {};
+  if (patch.name !== undefined && patch.name.trim().length < 2) e.name = "The company's name.";
+  if (patch.tin && !/^\d{3}-\d{3}-\d{3}-\d{3,5}$/.test(patch.tin)) e.tin = "Like 009-321-457-000.";
+  if (patch.billing_email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(patch.billing_email)) e.billing_email = "An email address.";
+  if (failed(e)) return e;
+  commit({ ...db, organization: { ...db.organization, ...patch, legal_name: patch.legal_name?.trim() || db.organization.legal_name, tin: patch.tin?.trim() || null, billing_email: patch.billing_email?.trim() || null } });
+  return {};
+}
+
+export function addSsoDomain(actorId: string, domain: string): Record<string, string> {
+  if (actorById(actorId).role !== "admin") return { body: "Only admin sets up sign-in." };
+  const d = domain.trim().toLowerCase().replace(/^@/, "");
+  const errors = validateDomain(db.sso_domains, ORG_ID, d);
+  if (failed(errors)) return errors;
+  commit({ ...db, sso_domains: [...db.sso_domains, { id: uid("ssod"), organization_id: ORG_ID, domain: d, token: Math.random().toString(16).slice(2, 14), verified_at: null, added_by: actorId, added_at: caseNow() }] });
+  return {};
+}
+
+/** The prototype can't look up DNS, so checking marks the domain verified. The API checks the TXT record. */
+export function verifySsoDomain(id: string) {
+  commit({ ...db, sso_domains: db.sso_domains.map((d) => (d.id === id ? { ...d, verified_at: caseNow() } : d)) });
+}
+
+export function removeSsoDomain(id: string): Record<string, string> {
+  const d = db.sso_domains.find((x) => x.id === id)!;
+  if (d.verified_at && db.organization.sso_provider !== "password" && db.sso_domains.filter((x) => x.verified_at).length === 1) return { body: "Switch sign-in back to email and password before removing the last verified domain." };
+  commit({ ...db, sso_domains: db.sso_domains.filter((x) => x.id !== id) });
+  return {};
+}
+
+export function saveSso(actorId: string, input: SsoInput): Record<string, string> {
+  const errors = validateSso(db.organization, db.sso_domains, actorById(actorId), input);
+  if (failed(errors)) return errors;
+  commit({ ...db, organization: { ...db.organization, sso_provider: input.provider, saml_metadata_url: input.provider === "saml" ? input.saml_metadata_url!.trim() : null, sso_required: !!input.required } });
+  return {};
+}
+
+export function choosePlan(actorId: string, plan: PlanId): Record<string, string> {
+  if (actorById(actorId).role !== "admin") return { body: "Only admin changes the plan." };
+  const errors = validatePlanChange(db.organization, plan, TODAY);
+  if (failed(errors)) return errors;
+  commit({ ...db, organization: { ...db.organization, ...planChange(db.organization, plan, TODAY) } });
+  return {};
+}
+
+export function saveAnnouncement(actorId: string, input: AnnouncementInput & { id?: string }): Record<string, string> {
+  const now = caseNow();
+  const errors = validateAnnouncement(db, actorById(actorId), input, now);
+  if (failed(errors)) return errors;
+  const old = input.id ? db.announcements.find((a) => a.id === input.id) : undefined;
+  const row = old ? { ...buildAnnouncement(input, old.id, ORG_ID, old.created_by, now), created_at: old.created_at, publish_at: input.publish_at || (old.draft && !input.draft ? now : old.publish_at) } : buildAnnouncement(input, uid("ann"), ORG_ID, actorId, now);
+  commit({ ...db, announcements: old ? db.announcements.map((a) => (a.id === old.id ? row : a)) : [...db.announcements, row] });
+  return {};
+}
+
+/** Opening the feed marks what's in it read. */
+export function markAnnouncementsRead(employeeId: string, ids: string[]) {
+  const fresh = ids.filter((id) => !db.announcement_receipts.some((r) => r.announcement_id === id && r.employee_id === employeeId));
+  if (!fresh.length) return;
+  const now = caseNow();
+  commit({ ...db, announcement_receipts: [...db.announcement_receipts, ...fresh.map((id) => ({ id: uid("ar"), organization_id: ORG_ID, announcement_id: id, employee_id: employeeId, read_at: now, acknowledged_at: null }))] });
+}
+
+export function acknowledgeAnnouncement(employeeId: string, id: string) {
+  const now = caseNow();
+  const r = db.announcement_receipts.find((x) => x.announcement_id === id && x.employee_id === employeeId);
+  commit({ ...db, announcement_receipts: r ? db.announcement_receipts.map((x) => (x.id === r.id ? { ...x, acknowledged_at: now } : x)) : [...db.announcement_receipts, { id: uid("ar"), organization_id: ORG_ID, announcement_id: id, employee_id: employeeId, read_at: now, acknowledged_at: now }] });
 }

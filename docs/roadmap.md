@@ -12,19 +12,26 @@
 | 4 | Departments, branches and clients; operations schedule with rotating rest days, leave gaps, cover and notifications; schedule drives attendance, leave days and payroll; approvals by direct supervisor plus configurable approver roles | `feature/scheduling` |
 | 5 | Reports: HR (headcount, turnover, attendance, tardiness, leave, probation), executive dashboard, payroll (register, SSS, PhilHealth and Pag-IBIG contributions, withholding, alphalist, 13th month), audit (audit trail, approvals, corrections); CSV and PDF export; the reports API | `feature/reports` |
 | 6 | Loans and advances: SSS and Pag-IBIG loans, company loans and cash advances with a balance and ledger; employee requests within company policy; balances in final pay; loan balance and remittance reports | [loans.md](loans.md) |
+| 7 | Employee documents (201 file): document types with due dates and validity, uploads reviewed by HR, expiry and missing-document alerts, private documents kept from managers, signed probation standards recorded | [documents.md](documents.md) |
+| 8 | Discipline under due process: code of conduct with penalty ladders, incident reports, notice to explain, explanation, hearing, decision; suspensions in payroll; preventive suspension; dismissal into final pay | [discipline.md](discipline.md) |
+| 9 | Performance: review cycles with goals and competencies, self and manager reviews, sharing and acknowledgement; probationary evaluations at day 90 and before probation ends, with the regularization decision | [performance.md](performance.md) |
+| 10 | Recruitment: openings (requested by managers, approved by HR) with RA 10911 age checks and minimum-wage pay ranges; applicants by stage; interviews with feedback; offers inside the range; Hire creates the employee, their pay and onboarding; referrals and the job board; applicant data anonymized after 12 months (RA 10173) | [recruitment.md](recruitment.md) |
+| 11 | Benefits and claims: HMO plans with eligibility, enrollment and dependents (spouse, children, and parents or siblings for single employees, with age limits); extra dependents as a consented payroll deduction; expense claims with limits and receipts, decided by the usual approvers and paid untaxed with the next payroll; allowances shown with the rest | [benefits.md](benefits.md) |
+| 12 | Offboarding: resignations with 30 days' notice or an agreed waiver; a case per separation with clearance by area (team, IT, finance, admin, HR) and a return item per company asset; the final pay deadline (30 days) and the 2316, never held by clearance; the asset register; certificates of employment within 3 days, without the reason for leaving | [offboarding.md](offboarding.md) |
+| 13 | SaaS basics: companies as tenants with sign-up and the Philippine defaults; single sign-on with Google, Microsoft or SAML on verified domains, optionally required; per-employee plans with monthly invoices, 12% VAT and a read-only state when unpaid; announcements by branch, department or client, with read and acknowledgement tracking | [saas.md](saas.md) |
 
 ## Next
 
 The remaining gaps, built in this order, one pull request each:
 
 1. Loans and deductions (done, phase 6)
-2. Employee documents (201 file) with expiry alerts
-3. Discipline and incidents: notices to explain, hearings and sanctions under due process
-4. Performance: goals, reviews and probationary evaluations before regularization
-5. Recruitment: openings, applicants and offers into onboarding
-6. Benefits and claims: HMO and dependents, reimbursements, allowances
-7. Offboarding: clearance, asset return and the certificate of employment
-8. SaaS basics: multi-company tenants, single sign-on, subscription billing and announcements
+2. Employee documents (201 file) with expiry alerts (done, phase 7)
+3. Discipline and incidents: notices to explain, hearings and sanctions under due process (done, phase 8)
+4. Performance: goals, reviews and probationary evaluations before regularization (done, phase 9)
+5. Recruitment: openings, applicants and offers into onboarding (done, phase 10)
+6. Benefits and claims: HMO and dependents, reimbursements, allowances (done, phase 11)
+7. Offboarding: clearance, asset return and the certificate of employment (done, phase 12)
+8. SaaS basics: multi-company tenants, single sign-on, subscription billing and announcements (done, phase 13)
 
 - **REST API** (`/api/v1`): built against the in-memory store. Next, connect Supabase, then move the web screens onto the same services. See [api.md](api.md).
 

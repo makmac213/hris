@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { insertCase } from "./offboarding";
 import type { Employee, EmploymentStatusPH, SeparationReason } from "@/lib/types";
 import { PROBATION_MAX_DAYS, employmentAlerts, legalStatus, probationEndFor } from "@/lib/employment";
 import { finalPay } from "@/lib/finalpay";
@@ -160,7 +161,7 @@ export async function finalPayPreview(ctx: Ctx, id: string, query: unknown) {
 export async function separate(ctx: Ctx, id: string, body: unknown) {
   requirePrivileged(ctx, "employees:write");
   const input = parse(Separation, body);
-  const { e } = await find(ctx, id);
+  const { db, e } = await find(ctx, id);
   if (e.end_date) throw conflict(`A last day is already recorded (${e.end_date}).`);
   if (input.last_day < e.start_date) throw invalid({ last_day: "The last day can't be before the start date." });
   const [row] = await ctx.repo.update("employees", "id", id, {
@@ -168,7 +169,8 @@ export async function separate(ctx: Ctx, id: string, body: unknown) {
     status: input.last_day < today(ctx) ? "offboarded" : e.status,
   });
   await ctx.repo.insert("employment_events", { id: ctx.repo.newId("ev"), employee_id: id, effective_date: input.last_day, kind: "separated", job_title: e.job_title, department_id: e.department_id, note: null });
-  return { employee: row, final_pay_due_by: addDays(input.last_day, 30) };
+  const kase = await insertCase(ctx, db, e, input.last_day, input.reason, null);
+  return { employee: row, final_pay_due_by: addDays(input.last_day, 30), offboarding_case_id: kase.id };
 }
 
 export async function leaveBalances(ctx: Ctx, id: string, query: unknown) {
