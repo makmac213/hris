@@ -29,6 +29,7 @@ All planning and documentation for the project lives here. Start with the roadma
 | [Recruitment](recruitment.md) | Openings, applicants, interviews and feedback, offers, hiring into onboarding, referrals, applicant data retention |
 | [Reports and audit trail](reports.md) | HR, executive, payroll and audit reports; who sees which; filters, CSV and PDF export, the API, and the audit log |
 | [Security checkpoint](security-audit.md) | Exploits and vulnerabilities found across the whole HRIS, with severity, fixes, Data Privacy Act duties and the order of work |
+| [Web sign-in](web-sign-in.md) | Signing in, which pages need a session, what each person's browser receives, and the plan for saving through the server |
 
 Modules:
 
