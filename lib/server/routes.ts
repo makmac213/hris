@@ -12,6 +12,7 @@ import * as rep from "./services/reports";
 import * as loans from "./services/loans";
 import * as docs from "./services/documents";
 import * as onb from "./services/onboarding";
+import * as setup from "./services/paysetup";
 import * as disc from "./services/discipline";
 import * as perf from "./services/performance";
 import * as rec from "./services/recruitment";
@@ -204,10 +205,21 @@ export const ROUTES: Route[] = [
   ...requestRoutes("overtime", "overtime-requests", req.FileOvertime, req.fileOvertime, "overtime"),
   ...requestRoutes("correction", "correction-requests", req.FileCorrection, req.fileCorrection, "time correction"),
   { method: "GET", path: "/leave-types", tag: "Leave", summary: "Leave policies, statutory and company", who: "Anyone", run: (c) => pay.leaveTypes(c) },
+  { method: "POST", path: "/leave-types", tag: "Leave", summary: "Add a company leave policy", who: "Admin, HR", body: setup.LeaveTypeBody, created: true, run: (c, _p, _q, b) => setup.createLeaveType(c, b) },
+  { method: "PATCH", path: "/leave-types/{id}", tag: "Leave", summary: "Change a leave policy; statutory leave can be made more generous, never less", who: "Admin, HR", body: setup.LeaveTypeBody.partial(), run: (c, p, _q, b) => setup.updateLeaveType(c, p.id, b) },
+  { method: "POST", path: "/leave-adjustments", tag: "Leave", summary: "Add or remove days from someone's balance for a year, with the reason", who: "Admin, HR", body: setup.LeaveAdjustmentBody, created: true, run: (c, _p, _q, b) => setup.adjustLeave(c, b) },
   ...requestRoutes("leave", "leave-requests", req.FileLeave, req.fileLeave, "leave"),
   { method: "GET", path: "/payroll-periods", tag: "Payroll", summary: "Payroll periods", who: "Admin, HR", run: (c) => pay.listPeriods(c) },
   { method: "GET", path: "/payroll-periods/{id}/payslips", tag: "Payroll", summary: "The payroll register for a period", who: "Admin, HR", run: (c, p) => pay.register(c, p.id) },
   { method: "POST", path: "/payroll-periods/{id}/finalize", tag: "Payroll", summary: "Lock a period after its cutoff", who: "Admin, HR (a person)", run: (c, p) => pay.finalize(c, p.id) },
+  { method: "GET", path: "/payroll-settings", tag: "Payroll", summary: "Company payroll settings: minimum wage, divisor, contribution timing and who pays", who: "Admin, HR", run: (c) => setup.getPayrollSettings(c) },
+  { method: "PATCH", path: "/payroll-settings", tag: "Payroll", summary: "Change company payroll settings", who: "Admin, HR", body: setup.PayrollSettingsBody, run: (c, _p, _q, b) => setup.patchPayrollSettings(c, b) },
+  { method: "PATCH", path: "/employees/{id}/payroll-settings", tag: "Payroll", summary: "One person's contribution overrides (null: company setting) and voluntary Pag-IBIG", who: "Admin, HR", body: setup.EmployeePayrollBody, run: (c, p, _q, b) => setup.putEmployeePayroll(c, p.id, b) },
+  { method: "PATCH", path: "/employees/{id}/compensation", tag: "Payroll", summary: "Change pay basis, rate or managerial status", who: "Admin, HR", body: setup.CompensationBody, run: (c, p, _q, b) => setup.patchCompensation(c, p.id, b) },
+  { method: "POST", path: "/pay-items", tag: "Payroll", summary: "Add an earning or deduction for one person (amount 0 excludes them from a company-wide type)", who: "Admin, HR", body: setup.PayItemBody, created: true, run: (c, _p, _q, b) => setup.addPayItem(c, b) },
+  { method: "POST", path: "/pay-items/{id}/end", tag: "Payroll", summary: "Stop a pay item from a date (items are never deleted)", who: "Admin, HR", body: setup.EndPayItemBody, run: (c, p, _q, b) => setup.endPayItem(c, p.id, b) },
+  { method: "POST", path: "/pay-item-types", tag: "Payroll", summary: "Add a company earning or deduction type", who: "Admin, HR", body: setup.PayItemTypeBody, created: true, run: (c, _p, _q, b) => setup.createPayItemType(c, b) },
+  { method: "PATCH", path: "/pay-item-types/{id}", tag: "Payroll", summary: "Change a pay item type; statutory types keep their legal fields", who: "Admin, HR", body: setup.PayItemTypeBody.partial(), run: (c, p, _q, b) => setup.updatePayItemType(c, p.id, b) },
   { method: "GET", path: "/payslips", tag: "Payroll", summary: "Issued payslips, newest first: your own, or anyone's for admin and HR. include_estimate=true adds the open period", who: "Self, admin, HR", query: pay.ListPayslips, run: (c, _p, q) => pay.payslips(c, q) },
   { method: "GET", path: "/payslips/{id}", tag: "Payroll", summary: "One payslip with its day-by-day time (id is period_id:employee_id)", who: "Self, admin, HR", run: (c, p) => pay.payslip(c, p.id) },
   { method: "GET", path: "/loans", tag: "Loans", summary: "Loans and advances with balances. Filters: employee_id, status, kind", who: "Own loans; admin and HR see everyone", query: loans.ListLoans, run: (c, _p, q) => loans.listLoans(c, q) },

@@ -38,7 +38,7 @@ The screens call the store (`lib/store.ts`), which today changes data in the bro
 
 1. Time in and out, overtime, corrections and leave, and approvals (done, see below)
 2. Employee records, onboarding, documents (with the signed upload from H5) (done, see below)
-3. Payroll, payslips, loans and year-end
+3. Payroll, payslips, loans and year-end (done, see below)
 4. Schedule, discipline, performance, recruitment, benefits and offboarding
 5. Company settings, announcements and billing
 
@@ -75,6 +75,20 @@ Signed in, documents show a Download button that asks `GET /documents/{id}/downl
 Onboarding tasks: admin, HR and the new hire's manager can tick any task and choose the buddy. The new hire ticks their own tasks, the buddy ticks buddy tasks, and anyone a task is assigned to ticks that task.
 
 Hiring from recruitment and accepting a resignation also create or separate an employee. They move with their own modules (part 4), so they stay off until then.
+
+### Done: payroll, loans and leave setup
+
+| Store function | API call |
+| --- | --- |
+| `finalizePayroll` | `POST /payroll-periods/{id}/finalize` |
+| `updatePayrollSettings` | `PATCH /payroll-settings` (new) |
+| `setEmployeePayrollSettings`, `updateCompensation` | `PATCH /employees/{id}/payroll-settings`, `PATCH /employees/{id}/compensation` (new) |
+| `addPayItem`, `endPayItem` | `POST /pay-items`, `POST /pay-items/{id}/end` (new) |
+| `savePayItemType` | `POST` or `PATCH /pay-item-types` (new) |
+| `saveLeaveType`, `adjustLeave` | `POST` or `PATCH /leave-types`, `POST /leave-adjustments` (new) |
+| `saveLoan`, `requestLoan`, `decideLoan`, `cancelLoanRequest`, `updateLoan`, `recordLoanPayment`, `updateLoanSettings` | the `/loans`, `/loan-requests` and `/loan-settings` endpoints |
+
+Payslips and year-end figures are read-only in the web app, so nothing moves there. The new setup endpoints are admin and HR only and keep the screens' rules on the server: earnings and deductions take their own categories, statutory pay item types keep their legal fields, and statutory leave can be made more generous but never less (fewer days, a longer wait, unpaid or off).
 
 Reports move to `GET /api/v1/reports/{key}`. That way executives see company totals computed on the server, without the browser getting everyone's pay.
 
