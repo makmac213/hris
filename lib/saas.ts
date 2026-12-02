@@ -130,13 +130,15 @@ export const hasRecord = (txt: string[][], d: Pick<SsoDomain, "token">) => txt.s
 
 export const verifiedDomains = (domains: SsoDomain[]) => domains.filter((d) => d.verified_at).map((d) => d.domain);
 
-export interface SsoInput { provider: SsoProvider; saml_metadata_url?: string | null; required?: boolean }
+export interface SsoInput { provider: SsoProvider; saml_metadata_url?: string | null; tenant_id?: string | null; required?: boolean }
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function validateSso(org: Organization, domains: SsoDomain[], me: Pick<Employee, "work_email" | "role">, input: SsoInput): Record<string, string> {
   if (me.role !== "admin") return { body: "Admin sets how people sign in." };
   const verified = verifiedDomains(domains);
   if (input.provider !== "password" && !verified.length) return { provider: "Verify a domain first, so Halden knows whose accounts to send there." };
   if (input.provider === "saml" && !/^https:\/\/\S+$/.test(input.saml_metadata_url ?? "")) return { saml_metadata_url: "Your identity provider's metadata URL, starting with https://." };
+  if (input.provider === "microsoft" && !UUID.test((input.tenant_id ?? "").trim())) return { tenant_id: "Your Microsoft Entra tenant ID, like 72f988bf-86f1-41af-91ab-2d7cd011db47. Find it in the Entra admin center, Overview." };
   if (input.required) {
     if (input.provider === "password") return { required: "Choose a provider to require." };
     if (!PLANS[org.plan].requireSso) return { required: "Requiring single sign-on comes with Plus." };
@@ -156,6 +158,35 @@ export function discover(orgs: { org: Organization; domains: SsoDomain[] }[], em
 
 /** Whether a password sign-in is allowed for this email in this company. */
 export const passwordAllowed = (org: Organization, domains: SsoDomain[], email: string) => !(org.sso_required && org.sso_provider !== "password" && verifiedDomains(domains).includes(domainOf(email)));
+
+/** What the identity provider says about the person signing in (docs/security-audit.md, H2). */
+export interface SsoIdentity {
+  provider: string; // Supabase's name: "google", "azure", or "sso:<provider id>" for SAML
+  email: string;
+  emailVerified: boolean;
+  tenantId: string | null; // Microsoft only: the Entra tenant the account belongs to
+}
+
+/**
+ * Why this sign-in can't be linked to an employee of this company, or null when it can. The provider must be the
+ * one the company chose, the email verified by it, and for Microsoft the account must come from the company's own
+ * tenant (another tenant can put any email on an account). SAML must come through the provider Halden set up for it.
+ */
+export function ssoIdentityProblem(org: Pick<Organization, "sso_provider" | "sso_idp_id">, id: SsoIdentity): string | null {
+  const wrong = `Sign in with ${PROVIDER_LABEL[org.sso_provider]}, your company's provider.`;
+  if (org.sso_provider === "password") return "This company signs in with a password.";
+  if (org.sso_provider === "google" && id.provider !== "google") return wrong;
+  if (org.sso_provider === "microsoft") {
+    if (id.provider !== "azure") return wrong;
+    if (!org.sso_idp_id || (id.tenantId ?? "").toLowerCase() !== org.sso_idp_id.toLowerCase()) return "This Microsoft account isn't from your company's tenant.";
+  }
+  if (org.sso_provider === "saml") {
+    if (!org.sso_idp_id) return "Halden support is still finishing your SAML setup.";
+    if (id.provider !== `sso:${org.sso_idp_id}`) return wrong;
+  }
+  if (!id.emailVerified) return "Your identity provider hasn't verified this email.";
+  return null;
+}
 
 /** The employee an SSO sign-in belongs to: the work email matches, the domain is verified, and they haven't left. SSO never creates people. */
 export function ssoEmployee(db: Pick<Database, "employees" | "sso_domains" | "organization">, email: string): Employee | { refused: string } {

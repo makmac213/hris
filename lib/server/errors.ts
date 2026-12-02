@@ -1,9 +1,9 @@
 // One error type for the whole server. The HTTP layer turns it into the API's error envelope.
 
-export type ErrorCode = "unauthenticated" | "forbidden" | "not_found" | "validation_failed" | "conflict" | "payment_required" | "rate_limited" | "internal";
+export type ErrorCode = "unauthenticated" | "forbidden" | "not_found" | "validation_failed" | "conflict" | "payment_required" | "rate_limited" | "payload_too_large" | "internal";
 
 const STATUS: Record<ErrorCode, number> = {
-  unauthenticated: 401, forbidden: 403, not_found: 404, conflict: 409, payment_required: 402, validation_failed: 422, rate_limited: 429, internal: 500,
+  unauthenticated: 401, forbidden: 403, not_found: 404, conflict: 409, payment_required: 402, validation_failed: 422, rate_limited: 429, payload_too_large: 413, internal: 500,
 };
 
 export class ApiError extends Error {

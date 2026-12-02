@@ -281,7 +281,7 @@ const hashOf = (s: string) => [...s].reduce((n, c) => (n * 31 + c.charCodeAt(0))
 const employee_documents: EmployeeDocument[] = employees.flatMap((e) => {
   const ph = !!locations.find((l) => l.id === e.location_id)?.ph_region;
   const D = (n: number, typeId: string | null, name: string, category: EmployeeDocument["category"], extra: Partial<EmployeeDocument> = {}): EmployeeDocument => ({
-    id: `doc-${e.id}-${n}`, employee_id: e.id, type_id: typeId, name, category, storage_path: `${ORG_ID}/${e.id}/${n}-${name}`, size_bytes: 80_000 + hashOf(e.id + n) * 40,
+    id: `doc-${e.id}-${n}`, employee_id: e.id, type_id: typeId, name, category, storage_path: `${ORG_ID}/${e.id}/doc-${e.id}-${n}`, size_bytes: 80_000 + hashOf(e.id + n) * 40,
     uploaded_at: `${e.start_date}T09:00:00+08:00`, uploaded_by: "e10", status: "verified", issued_on: null, expires_on: null, reference_no: null,
     reviewed_by: "e10", reviewed_at: `${e.start_date}T10:00:00+08:00`, review_note: null, ...extra,
   });
@@ -708,7 +708,7 @@ for (const e of employees.filter((x) => x.department_id === "dep-ops" && x.clien
 export const seed: Database = {
   organization: {
     id: ORG_ID, name: "Halden", legal_name: "Halden Technologies, Inc.", tin: "009-321-457-000", billing_email: "finance@halden.co", plan: "plus", next_plan: null,
-    status: "active", trial_ends_on: "2025-02-04", cancelled_on: null, sso_provider: "google", saml_metadata_url: null, sso_required: false, created_at: "2025-01-05T09:00:00+08:00",
+    status: "active", trial_ends_on: "2025-02-04", cancelled_on: null, sso_provider: "google", saml_metadata_url: null, sso_idp_id: null, sso_required: false, created_at: "2025-01-05T09:00:00+08:00",
   },
   sso_domains: [{ id: "ssod-halden", organization_id: ORG_ID, domain: "halden.co", token: "7f3a9c2e5b81", verified_at: "2025-01-06T10:12:00+08:00", added_by: "e04", added_at: "2025-01-06T09:40:00+08:00" }],
   invoices: [],

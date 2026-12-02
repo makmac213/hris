@@ -26,6 +26,16 @@ export interface ApiKey {
   last_used_at: string | null;
 }
 
+export interface PendingSignup {
+  id: string;
+  email: string; // lowercase
+  token_hash: string; // hex SHA-256 of the emailed token
+  payload: unknown; // the sign-up form, checked again on confirmation
+  created_at: string;
+  expires_at: string;
+  used_at: string | null;
+}
+
 export interface StoredResponse { status: number; body: unknown; created_at: string }
 
 export interface Repository {
@@ -68,6 +78,12 @@ export interface SystemRepository {
   workEmailTaken(email: string): Promise<boolean>;
   /** The company that claimed a domain, if any, with its domains. */
   findDomain(domain: string): Promise<{ org: Organization; domains: SsoDomain[] } | null>;
+  /** Links a sign-in account to an employee who has none yet. False if someone else got there first. */
+  linkUser(orgId: string, employeeId: string, userId: string): Promise<boolean>;
+  /** A sign-up waiting for its email link to be opened (docs/security-audit.md, H4). */
+  savePendingSignup(p: PendingSignup): Promise<void>;
+  /** The unexpired, unused sign-up for this token hash, marked used; null otherwise. */
+  takePendingSignup(tokenHash: string, now: string): Promise<PendingSignup | null>;
   /** Creates a company from a new database (lib/tenants.ts). Returns its admin's employee id. */
   createTenant(db: Database): Promise<{ orgId: string; adminId: string }>;
 }

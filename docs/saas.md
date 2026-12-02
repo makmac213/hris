@@ -4,7 +4,7 @@ Halden runs many companies on one deployment. Each company signs up on its own, 
 
 ## Companies (tenants)
 
-Every row belongs to one company (`organization_id`), and every query is scoped to the caller's company: by row-level security in Postgres, and by the repository in memory. A person belongs to one company. Someone who works for two companies has two accounts.
+Every row belongs to one company (`organization_id`), and every query is scoped to the caller's company: by the repository, which adds the company to every query and write, and by a company isolation policy on every table as a second wall (migration 0019). A person belongs to one company. Someone who works for two companies has two accounts.
 
 **Sign-up.** Anyone can start a company from the sign-up page: the company's name and the first admin's name, work email and job title. Halden creates:
 
@@ -86,7 +86,8 @@ Admin and HR see, for each announcement, how many of its audience have read it a
 
 | Method and path | What | Who |
 | --- | --- | --- |
-| `POST /signup` | Start a company and its first admin | Anyone; no token |
+| `POST /signup` | Ask to start a company. Always answers 202 "check your email", whether or not the email is in Halden, and creates nothing yet | Anyone; no token |
+| `POST /signup/confirm` | `{ token }` from the emailed link, with the session that link signed in: creates the company and links its first admin | The person who opened the link |
 | `POST /auth/discover` | How an email signs in | Anyone; no token |
 | `GET`, `PATCH /organization` | The company's profile and account state | Read: everyone in it. Write: admin |
 | `GET`, `PUT /organization/sso`, `POST /organization/sso/domains`, `…/domains/{domain}/verify` | Sign-in settings and domains | Admin |

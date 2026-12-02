@@ -77,7 +77,9 @@ Files go to a private Supabase Storage bucket, `employee-documents`, under `<org
 | `GET /document-types` | The company's document types | Anyone |
 | `POST /document-types`, `PATCH /document-types/{id}` | Add or change a type | Admin, HR |
 | `GET /employees/{id}/documents` | Requirements with their status, and every document | The person, admin, HR |
-| `POST /employees/{id}/documents` | Add a document (after uploading the file to Storage) | The person for types that allow it; admin, HR |
+| `POST /employees/{id}/documents/uploads` | `{ name, size_bytes }`: a signed URL to upload the file to. PDF, JPG or PNG, up to 10 MB. The server picks the path | The person, admin, HR |
+| `POST /employees/{id}/documents` | Add a document from its `upload_id` once the file is uploaded. The server reads the stored file's real size and checks its type from its first bytes | The person for types that allow it; admin, HR |
+| `GET /documents/{id}/download` | A download link that expires in 60 seconds | The person, admin, HR. Never managers |
 | `POST /documents/{id}/review` | Verify, or return with a note; set the issue and expiry dates | Admin, HR, never their own |
 | `GET /document-alerts` | Overdue, expiring, expired and waiting for review, across the company. Filter: `state` | Admin, HR |
 | `POST /document-alerts/run` | Send the expiry notifications that are due | Admin, HR, or an API key with `employees:write` |

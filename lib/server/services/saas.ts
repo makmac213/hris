@@ -1,7 +1,7 @@
 // The company account: sign-up, sign-in discovery, profile, single sign-on, billing, announcements (docs/saas.md).
 // Same rules as the web app: lib/saas.ts, lib/tenants.ts, lib/announcements.ts.
 
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { resolveTxt } from "node:dns/promises";
 import { z } from "zod";
 import {
@@ -13,6 +13,8 @@ import type { Announcement, Employee, SsoDomain } from "@/lib/types";
 import { type Ctx, isPrivileged, requirePrivileged, requireScope } from "../context";
 import { ApiError, conflict, forbidden, invalid, notFound } from "../errors";
 import { dataMode, systemRepo } from "../repo";
+import { serviceClient } from "../repo/supabase";
+import { devTokensAllowed } from "../auth";
 import { isoDate, isoInstant, parse } from "../validate";
 
 const today = (ctx: Ctx) => ctx.now.slice(0, 10);
@@ -38,22 +40,82 @@ export const SignupBody = z.object({
   company_name: z.string().min(1).max(120),
   admin: z.object({ first_name: z.string().min(1).max(80), last_name: z.string().min(1).max(80), work_email: z.string().max(200), job_title: z.string().min(1).max(120) }).strict(),
   region: z.enum(REGIONS).optional(),
+  captcha_token: z.string().max(4096).optional(), // Cloudflare Turnstile, required when TURNSTILE_SECRET_KEY is set
 }).strict();
 
-/** Starts a company on a 30-day Plus trial, with its first admin. Supabase sends the admin their sign-in link. */
+const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
+const CHECK_EMAIL = { status: "check_email", message: "Check your email for a link to finish setting up your company. It expires in 24 hours." } as const;
+
+/** Cloudflare Turnstile, when configured. Tests and local development run without it. */
+async function captchaOk(token: string | undefined): Promise<boolean> {
+  const secret = process.env.TURNSTILE_SECRET_KEY;
+  if (!secret) return true;
+  if (!token) return false;
+  const res = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", { method: "POST", body: new URLSearchParams({ secret, response: token }) });
+  return res.ok && ((await res.json()) as { success?: boolean }).success === true;
+}
+
+/** Sends the email link through Supabase Auth. Opening it signs the person in, which proves they own the address. */
+async function sendLink(email: string, path: string) {
+  const app = process.env.HALDEN_APP_URL;
+  if (!app) throw new Error("HALDEN_APP_URL is not set. See docs/api.md, \"Configuration\".");
+  const { error } = await serviceClient().auth.signInWithOtp({ email, options: { emailRedirectTo: new URL(path, app).toString(), shouldCreateUser: true } });
+  if (error) throw new Error(`signInWithOtp: ${error.message}`);
+}
+
+/**
+ * Step 1 of sign-up (docs/security-audit.md, H4). Nothing is created yet, and the answer is the same whether or not
+ * the email is already in Halden, so the form can't be used to find out who works where or to claim someone's email.
+ */
 export async function signup(body: unknown, now: string) {
   const input = parse(SignupBody, body);
-  const sys = systemRepo();
-  const email = input.admin.work_email.trim().toLowerCase();
-  const errors = validateSignup(input, new Set((await sys.workEmailTaken(email)) ? [email] : []));
+  if (!(await captchaOk(input.captcha_token))) throw invalid({ captcha_token: "Confirm you're not a robot, then try again." });
+  const { captcha_token: _c, ...form } = input;
+  const errors = validateSignup(form, new Set());
   if (Object.keys(errors).length) throw invalid(errors);
+  const sys = systemRepo();
+  const email = form.admin.work_email.trim().toLowerCase();
+  const token = randomBytes(32).toString("base64url");
+  const taken = await sys.workEmailTaken(email);
+  if (!taken) {
+    const expires = new Date(Date.parse(now) + 24 * 3600 * 1000).toISOString();
+    await sys.savePendingSignup({ id: randomUUID(), email, token_hash: sha256(token), payload: form, created_at: now, expires_at: expires, used_at: null });
+  }
+  if (dataMode() === "supabase") await sendLink(email, taken ? "/" : `/signup/confirm?token=${encodeURIComponent(token)}`); // already in Halden: a plain sign-in link
+  // Development only: there's no email, so hand back what the link would carry.
+  return { ...CHECK_EMAIL, ...(dataMode() === "memory" && devTokensAllowed() ? { dev_confirm_token: token } : {}) };
+}
+
+export const ConfirmSignupBody = z.object({ token: z.string().min(20).max(200) }).strict();
+
+/** Step 2: the person opened the link. Creates the company and links its first admin to their sign-in. */
+export async function confirmSignup(body: unknown, now: string, authorization: string | null) {
+  const { token } = parse(ConfirmSignupBody, body);
+  const sys = systemRepo();
   const memory = dataMode() === "memory";
+  let userId: string | null = null;
+  let verifiedEmail: string | null = null;
+  if (!memory) {
+    const bearer = authorization?.match(/^Bearer\s+(.+)$/i)?.[1]?.trim();
+    if (!bearer) throw new ApiError("unauthenticated", "Open the link from your email to finish signing up.");
+    const { data, error } = await serviceClient().auth.getUser(bearer);
+    if (error || !data.user || !data.user.email_confirmed_at) throw new ApiError("unauthenticated", "Open the link from your email to finish signing up.");
+    userId = data.user.id;
+    verifiedEmail = (data.user.email ?? "").toLowerCase();
+  } else if (!devTokensAllowed()) {
+    throw new ApiError("unauthenticated", "Development sign-up is turned off here.");
+  }
+  const pending = await sys.takePendingSignup(sha256(token), now);
+  if (!pending || (verifiedEmail !== null && verifiedEmail !== pending.email)) throw new ApiError("not_found", "This link has expired or was already used. Sign up again.");
+  const form = parse(SignupBody, pending.payload);
+  if (await sys.workEmailTaken(pending.email)) throw conflict("This email is already in Halden. Sign in instead.");
   const orgId = memory ? `org-${randomBytes(5).toString("hex")}` : randomUUID();
   const adminId = memory ? `${orgId}-e1` : randomUUID();
-  const db = newTenantDatabase(input, orgId, adminId, now, memory ? undefined : () => randomUUID());
+  const db = newTenantDatabase(form, orgId, adminId, now, memory ? undefined : () => randomUUID());
   await sys.createTenant(db);
+  if (userId) await sys.linkUser(orgId, adminId, userId);
   return {
-    organization: db.organization, admin: db.employees[0], note: signupNote(input),
+    organization: db.organization, admin: db.employees[0], note: signupNote(form),
     ...(memory ? { dev_token: `dev:${adminId}` } : {}),
   };
 }
@@ -97,16 +159,23 @@ export async function getSso(ctx: Ctx) {
   admin(ctx);
   const db = await ctx.repo.snapshot(ctx.orgId);
   const o = db.organization;
-  return { provider: o.sso_provider, saml_metadata_url: o.saml_metadata_url, required: o.sso_required, domains: db.sso_domains.map(domainView) };
+  return {
+    provider: o.sso_provider, saml_metadata_url: o.saml_metadata_url, tenant_id: o.sso_provider === "microsoft" ? o.sso_idp_id : null,
+    saml_ready: o.sso_provider === "saml" ? !!o.sso_idp_id : null, required: o.sso_required, domains: db.sso_domains.map(domainView),
+  };
 }
 
-export const SsoBody = z.object({ provider: z.enum(["password", "google", "microsoft", "saml"]), saml_metadata_url: z.string().max(500).nullable().optional(), required: z.boolean().default(false) }).strict();
+export const SsoBody = z.object({ provider: z.enum(["password", "google", "microsoft", "saml"]), saml_metadata_url: z.string().max(500).nullable().optional(), tenant_id: z.string().max(64).nullable().optional(), required: z.boolean().default(false) }).strict();
 export async function putSso(ctx: Ctx, body: unknown) {
   const me = admin(ctx);
   const input = parse(SsoBody, body);
   const db = await ctx.repo.snapshot(ctx.orgId);
   check(validateSso(db.organization, db.sso_domains, me, input));
-  await ctx.repo.updateOrganization(ctx.orgId, { sso_provider: input.provider, saml_metadata_url: input.provider === "saml" ? input.saml_metadata_url! : null, sso_required: input.required });
+  const o = db.organization;
+  // Microsoft: the admin's tenant id. SAML: the provider id Halden support sets when it registers the metadata, kept while the URL stays the same.
+  const idp = input.provider === "microsoft" ? input.tenant_id!.trim().toLowerCase()
+    : input.provider === "saml" && o.sso_provider === "saml" && o.saml_metadata_url === input.saml_metadata_url ? o.sso_idp_id : null;
+  await ctx.repo.updateOrganization(ctx.orgId, { sso_provider: input.provider, saml_metadata_url: input.provider === "saml" ? input.saml_metadata_url! : null, sso_idp_id: idp, sso_required: input.required });
   return getSso(ctx);
 }
 
