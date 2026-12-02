@@ -85,7 +85,9 @@ These are the same rules as the web app:
 | `GET /employees` | Directory. Filters: `status`, `department_id`, `location_id`, `client_id`, `q` | Anyone (contact fields); admin and HR see everything |
 | `POST /employees` | Hire: creates the employee, onboarding, and probation terms in the Philippines | Admin, HR |
 | `GET /employees/{id}` | One person | Anyone; private fields for self, admin and HR |
-| `PATCH /employees/{id}` | Update job, manager, shift and employment terms | Admin, HR |
+| `PATCH /employees/{id}` | Update job, manager, shift, status (active, onboarding, on leave) and employment terms. Making someone regular sets `regularized_on` | Admin, HR |
+| `PATCH /onboarding-cases/{id}` | Choose the buddy (`buddy_id`); also ticks the "Choose an onboarding buddy" task | Admin, HR, the new hire's manager |
+| `POST /onboarding-tasks/{id}/done` | Tick or untick a task (`done`) | Admin, HR, the new hire's manager, the task's assignee, the new hire for their tasks, the buddy for buddy tasks |
 | `POST /employees/{id}/regularize` | Make a probationary employee regular | Admin, HR |
 | `POST /employees/{id}/separation` | Record a separation (last day, reason, notice date) | Admin, HR |
 | `GET /employees/{id}/final-pay` | Final pay statement. Pass `last_day` and `reason` to preview before recording. | Admin, HR |

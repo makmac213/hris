@@ -11,6 +11,7 @@ import * as sched from "./services/schedule";
 import * as rep from "./services/reports";
 import * as loans from "./services/loans";
 import * as docs from "./services/documents";
+import * as onb from "./services/onboarding";
 import * as disc from "./services/discipline";
 import * as perf from "./services/performance";
 import * as rec from "./services/recruitment";
@@ -53,6 +54,8 @@ export const ROUTES: Route[] = [
   { method: "POST", path: "/employees/{id}/separation", tag: "People", summary: "Record the last day and reason for leaving", who: "Admin, HR", body: emp.Separation, run: (c, p, _q, b) => emp.separate(c, p.id, b) },
   { method: "GET", path: "/employees/{id}/final-pay", tag: "Payroll", summary: "Final pay statement; pass last_day and reason to preview", who: "Admin, HR", query: emp.Separation.partial(), run: (c, p, q) => emp.finalPayPreview(c, p.id, q) },
   { method: "GET", path: "/employees/{id}/leave-balances", tag: "Leave", summary: "Leave balances for a year", who: "Self, manager, admin, HR", run: (c, p, q) => emp.leaveBalances(c, p.id, q) },
+  { method: "PATCH", path: "/onboarding-cases/{id}", tag: "People", summary: "Choose the new hire's onboarding buddy (also ticks that task)", who: "Admin, HR, the new hire's manager", body: onb.CasePatch, run: (c, p, _q, b) => onb.updateCase(c, p.id, b) },
+  { method: "POST", path: "/onboarding-tasks/{id}/done", tag: "People", summary: "Tick or untick an onboarding task", who: "Admin, HR, the new hire's manager, the task's assignee, the new hire for their tasks, the buddy for buddy tasks", body: onb.TaskDone, run: (c, p, _q, b) => onb.setTaskDone(c, p.id, b) },
   { method: "GET", path: "/employees/{id}/documents", tag: "Documents", summary: "The 201 file: each requirement with its status, and every document", who: "The person, admin, HR", run: (c, p) => docs.getFile(c, p.id) },
   { method: "POST", path: "/employees/{id}/documents/uploads", tag: "Documents", summary: "Get a signed URL to upload a file (PDF, JPG or PNG, up to 10 MB). The server picks the path", who: "The person, admin, HR", body: docs.UploadBody, created: true, run: (c, p, _q, b) => docs.startUpload(c, p.id, b) },
   { method: "POST", path: "/employees/{id}/documents", tag: "Documents", summary: "Add a document from an upload_id once the file is uploaded. The server checks its real size and type. From the employee it waits for review", who: "The person (types that allow it), admin, HR", body: docs.NewDocument, created: true, run: (c, p, _q, b) => docs.addDocument(c, p.id, b) },

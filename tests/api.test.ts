@@ -436,3 +436,31 @@ test("audit: API writes are logged with who made them", async () => {
   assert.equal(after.body.rows[0].actor, "Leah Santos");
   assert.match(after.body.rows[0].changes, /approver_roles/);
 });
+
+test("onboarding: HR and the manager run the checklist; the new hire ticks only their own tasks", async () => {
+  const tick = (id: string, as: string, done = true) => call("POST", `/onboarding-tasks/${id}/done`, { as, body: { done } });
+  assert.equal((await tick("ob-e36-t8", "e36")).status, 200, "security training is the new hire's");
+  const theirs = await tick("ob-e36-t1", "e36");
+  assert.equal(theirs.status, 403, "sending the contract is HR's");
+  assert.equal((await tick("ob-e36-t1", "e16")).status, 404, "a coworker doesn't learn the task exists");
+  const hr = await tick("ob-e36-t1", "e10");
+  assert.equal(hr.status, 200);
+  assert.ok(hr.body.completed_at);
+  assert.equal((await tick("ob-e36-t1", "e11", false)).body.completed_at, null, "the manager can untick");
+
+  assert.equal((await call("PATCH", "/onboarding-cases/ob-e36", { as: "e36", body: { buddy_id: "e16" } })).status, 403);
+  assert.equal((await call("PATCH", "/onboarding-cases/ob-e36", { as: "e11", body: { buddy_id: "e36" } })).status, 422, "not their own buddy");
+  const buddy = await call("PATCH", "/onboarding-cases/ob-e36", { as: "e11", body: { buddy_id: "e16" } });
+  assert.equal(buddy.status, 200);
+  assert.equal(buddy.body.buddy_id, "e16");
+  assert.equal((await tick("ob-e36-t6", "e16")).status, 200, "the buddy ticks the buddy task");
+  assert.equal((await tick("ob-e36-t9", "e16")).status, 404, "but not the manager's");
+});
+
+test("employees: status changes through PATCH but leaving goes through separation; regular sets the date", async () => {
+  assert.equal((await call("PATCH", "/employees/e16", { as: "e10", body: { status: "on_leave" } })).body.status, "on_leave");
+  assert.equal((await call("PATCH", "/employees/e16", { as: "e10", body: { status: "offboarded" } })).status, 422);
+  const reg = await call("PATCH", "/employees/e34", { as: "e10", body: { employment_status_ph: "regular" } });
+  assert.equal(reg.status, 200, JSON.stringify(reg.body));
+  assert.equal(reg.body.regularized_on, SEED_NOW.slice(0, 10));
+});

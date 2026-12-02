@@ -37,7 +37,7 @@ Either way, the person comes back to `/auth/callback`, which trades the code for
 The screens call the store (`lib/store.ts`), which today changes data in the browser. Step 2 changes the store's write functions, one module at a time, to call the matching `/api/v1` endpoint with the session, then refresh the data from the server. The services already enforce every rule, so nothing new is decided in the browser. Suggested order, most used first:
 
 1. Time in and out, overtime, corrections and leave, and approvals (done, see below)
-2. Employee records, onboarding, documents (with the signed upload from H5)
+2. Employee records, onboarding, documents (with the signed upload from H5) (done, see below)
 3. Payroll, payslips, loans and year-end
 4. Schedule, discipline, performance, recruitment, benefits and offboarding
 5. Company settings, announcements and billing
@@ -58,6 +58,23 @@ A write function in the store applies the change in the browser so the screen an
 | `markNotificationsRead` | `POST /notifications/read` |
 
 Time photos go to the private `time-photos` bucket in the person's own folder. `POST /time-records` accepts only a path in that folder with a real JPG, PNG or WebP under 2 MB stored there (finding L1), and migration `0020_time_photos.sql` holds the same shape in the database. Larger photo views ask `GET /time-records/{id}/photo` for a one-minute link; small thumbnails stay placeholders, to keep the number of calls down.
+
+### Done: employee records, onboarding and documents
+
+| Store function | API call |
+| --- | --- |
+| `createEmployee` | `POST /employees` |
+| `updateEmployee` | `PATCH /employees/{id}` with the fields it takes. `status` can be active, onboarding or on leave; the server sets `regularized_on` when someone is made regular |
+| `regularize`, `separateEmployee` | `POST /employees/{id}/regularize`, `POST /employees/{id}/separation` |
+| `setTaskDone`, `setBuddy` | `POST /onboarding-tasks/{id}/done`, `PATCH /onboarding-cases/{id}` (new) |
+| `addDocument` | `POST /employees/{id}/documents/uploads`, upload the file to the signed URL, then `POST /employees/{id}/documents` with the `upload_id` |
+| `reviewDocument`, `saveDocumentType` | `POST /documents/{id}/review`, `POST` or `PATCH /document-types` |
+
+Signed in, documents show a Download button that asks `GET /documents/{id}/download` for a one-minute link, including in the review dialog so HR can check the file before verifying it.
+
+Onboarding tasks: admin, HR and the new hire's manager can tick any task and choose the buddy. The new hire ticks their own tasks, the buddy ticks buddy tasks, and anyone a task is assigned to ticks that task.
+
+Hiring from recruitment and accepting a resignation also create or separate an employee. They move with their own modules (part 4), so they stay off until then.
 
 Reports move to `GET /api/v1/reports/{key}`. That way executives see company totals computed on the server, without the browser getting everyone's pay.
 
