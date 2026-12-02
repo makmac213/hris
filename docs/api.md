@@ -127,7 +127,7 @@ These are the same rules as the web app:
 | `GET`, `POST /offense-types`, `PATCH /offense-types/{id}` | The code of conduct. See [discipline.md](discipline.md#api). | Read: anyone. Write: admin, HR |
 | `GET`, `POST /cases`, `GET /cases/{id}` | Discipline cases; report an incident | HR all; the person from the notice on; the reporting manager the state only |
 | `POST /cases/{id}/nte`, `…/extend`, `…/explanation`, `…/hearing`, `…/preventive-suspension`, `…/decision`, `…/drop` | The steps of a case under the two-notice rule | Admin and HR, never their own case; the person writes the explanation |
-| `GET`, `POST /review-cycles`, `POST /review-cycles/{id}/launch`, `…/close` | Review cycles. See [performance.md](performance.md#api). | Read: anyone. Write: admin, HR |
+| `GET`, `POST /review-cycles`, `PATCH /review-cycles/{id}` (until closed), `POST /review-cycles/{id}/launch`, `…/close` | Review cycles. See [performance.md](performance.md#api). | Read: anyone. Write: admin, HR |
 | `GET`, `POST /competencies`, `PATCH /competencies/{id}` | Competencies and probation standards | Read: anyone. Write: admin, HR |
 | `GET`, `POST /goals`, `PATCH /goals/{id}` | Goals; weights in a cycle add up to 100 | The person, their manager, admin, HR |
 | `GET`, `POST /reviews`, `GET /reviews/{id}`, `POST /reviews/{id}/self`, `…/manager`, `…/share`, `…/acknowledge` | Reviews and probationary evaluations, step by step | The person, their manager, admin, HR |
