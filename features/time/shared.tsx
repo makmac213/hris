@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import type { Employee, ShiftCode, ShiftSource, TimeRecord } from "@/lib/types";
 import { Icon } from "@/components/ui";
+import { useSignedIn } from "@/lib/store";
+import { api } from "@/lib/web-api";
 import { dayStatusLabel, formatDuration, shiftHours, spanMinutes, type DaySummary } from "@/lib/time";
 
 /** Live "now" that ticks every 15 seconds (or every second when `seconds` is set). */
@@ -16,7 +18,18 @@ export function useNow(seconds = false): number {
 }
 
 /** Time-record photo. Mock records carry `mock:<id>` and render a neutral placeholder portrait. */
-export function ProofPhoto({ path, size = 40, alt }: { path: string | null; size?: number; alt: string }) {
+export function ProofPhoto({ path, size = 40, alt, recordId }: { path: string | null; size?: number; alt: string; recordId?: string }) {
+  // Signed in, photos are in a private bucket: larger views ask the API for a one-minute link (thumbnails stay placeholders).
+  const signedIn = useSignedIn();
+  const [url, setUrl] = useState<string | null>(null);
+  const stored = !!path && !path.startsWith("data:") && !path.startsWith("mock:");
+  useEffect(() => {
+    if (!signedIn || !stored || !recordId) return;
+    let live = true;
+    api<{ url: string }>("GET", `/time-records/${encodeURIComponent(recordId)}/photo`).then((r) => live && setUrl(r.url)).catch(() => {});
+    return () => { live = false; };
+  }, [signedIn, stored, recordId]);
+  if (url) return <img src={url} alt={alt} width={size} height={size} className="proof-photo" style={{ width: size, height: size }} />;
   if (!path) {
     return (
       <span className="proof-photo proof-corrected" style={{ width: size, height: size }} role="img" aria-label="Corrected by an approved request, no photo">

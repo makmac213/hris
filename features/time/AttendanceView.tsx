@@ -160,7 +160,7 @@ function RecordDetail({ row, date, onClose }: { row: Row; date: string; onClose:
       <div className="record-grid">
         {row.s.records.map((r) => (
           <figure key={r.id} className="record">
-            <ProofPhoto path={r.photo_path} size={200} alt={`Photo taken at ${r.kind === "clock_in" ? "time in" : "time out"}`} />
+            <ProofPhoto recordId={r.id} path={r.photo_path} size={200} alt={`Photo taken at ${r.kind === "clock_in" ? "time in" : "time out"}`} />
             <figcaption>
               <strong>Time {r.kind === "clock_in" ? "in" : "out"} · <span className="num">{formatInstant(r.recorded_at, tz)}</span></strong>
               <RecordWhere r={r} />

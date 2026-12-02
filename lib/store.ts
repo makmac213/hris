@@ -39,6 +39,7 @@ import type { Organization, PlanId, ClaimType, HmoPlan, Competency, Goal, Perfor
 import { type AssignmentInput, assignmentId, checkAssignments, leaveNotifications, lockReason, scheduleFor, toAssignments, workDateFor as workDateForDb } from "./schedule";
 import { buildOnboardingTasks, ORG_ID, seed, TEMPLATE_ID, TODAY } from "./mock-data";
 import { probationEndFor } from "./employment";
+import { api, fetchState, uploadTimePhoto } from "./web-api";
 import { buildLoan, buildRequest, decidedLoan, patchedLoan, validateDecision, validateLoan, validateLoanPatch, validateLoanRequest, validatePayment, type DecisionInput, type LoanInput, type LoanPatch, type LoanRequestInput } from "./loans";
 
 let db: Database = seed;
@@ -55,6 +56,11 @@ let boot: Boot = DEMO;
 let hydrated = false;
 let unsaved = false;
 const unsavedListeners = new Set<() => void>();
+/** Signed in: the last data the server sent, what a failed save goes back to. */
+let serverDb: Database | null = null;
+let saving = 0;
+let saveError: string | null = null;
+const notifyUnsaved = () => unsavedListeners.forEach((l) => l());
 
 /** Starts the store from the server's data. On the server it only feeds the context, so requests never share it. */
 export function StoreBoot({ value, children }: { value: Boot; children: ReactNode }) {
@@ -62,7 +68,7 @@ export function StoreBoot({ value, children }: { value: Boot; children: ReactNod
     if (typeof window !== "undefined" && !hydrated) {
       hydrated = true;
       boot = value;
-      if (value.db) db = value.db;
+      if (value.db) db = serverDb = value.db;
       currentUserId = value.userId;
     }
     return null;
@@ -73,12 +79,50 @@ export function StoreBoot({ value, children }: { value: Boot; children: ReactNod
 export const useSignedIn = () => useContext(BootContext).signedIn;
 /** True once someone tried to change something while saving from the web app is off. */
 export const useUnsaved = () => useSyncExternalStore((l) => { unsavedListeners.add(l); return () => unsavedListeners.delete(l); }, () => unsaved, () => false);
+/** The API's answer when a save from the web app was refused, until the person closes it. */
+export const useSaveError = () => useSyncExternalStore((l) => { unsavedListeners.add(l); return () => unsavedListeners.delete(l); }, () => saveError, () => null);
+export function dismissSaveError() {
+  saveError = null;
+  unsaved = false;
+  notifyUnsaved();
+}
 
-function commit(next: Database) {
-  // Signed in, nothing is changed in the browser alone: saving goes through the API (docs/web-sign-in.md, step 2).
+/** Signed in, after saves finish: take what the server now says this person may see. */
+async function refreshFromServer(failed: boolean) {
+  const next = await fetchState<Boot>().catch(() => null);
+  if (saving > 0) return; // another save started; its refresh will run
+  if (next?.db) db = serverDb = next.db;
+  else if (failed && serverDb) db = serverDb;
+  listeners.forEach((l) => l());
+}
+
+/**
+ * Applies a change. In the prototype it stays in the browser. Signed in (docs/web-sign-in.md, step 2), the change shows
+ * at once and `save` sends it to /api/v1, which checks it like any other API call; then the store takes the server's
+ * data again, so a refused save is undone and the API's message is shown. Writes without `save` aren't moved yet and
+ * change nothing while signed in.
+ */
+function commit(next: Database, save?: () => Promise<unknown>) {
   if (boot.signedIn) {
-    unsaved = true;
-    unsavedListeners.forEach((l) => l());
+    if (!save) {
+      unsaved = true;
+      notifyUnsaved();
+      return;
+    }
+    db = next;
+    listeners.forEach((l) => l());
+    saving++;
+    let failed = false;
+    save()
+      .catch((e: unknown) => {
+        failed = true;
+        saveError = e instanceof Error ? e.message : "Saving failed. Try again.";
+        notifyUnsaved();
+      })
+      .finally(() => {
+        saving--;
+        if (saving === 0) void refreshFromServer(failed);
+      });
     return;
   }
   // Every write is logged: who changed what (lib/audit.ts). The log is read by the audit reports.
@@ -341,7 +385,10 @@ export function recordTime(c: TimeCapture): TimeRecord {
     device: c.device,
   };
   const notice = check.unclosed ? missingOutNotice(db, emp, check.unclosed, nowIso, uid("ntf"), ORG_ID, formatDate) : null;
-  commit({ ...db, time_records: [...db.time_records, rec], notifications: notice ? [notice, ...db.notifications] : db.notifications });
+  commit({ ...db, time_records: [...db.time_records, rec], notifications: notice ? [notice, ...db.notifications] : db.notifications }, async () => {
+    const photo_path = await uploadTimePhoto(c.photo);
+    await api("POST", "/time-records", { kind: c.kind, photo_path, latitude: c.latitude, longitude: c.longitude, accuracy_m: c.accuracy_m, device: c.device.slice(0, 120) });
+  });
   return rec;
 }
 
@@ -362,7 +409,8 @@ export function fileOvertime(input: Pick<OvertimeRequest, "employee_id" | "work_
     ...input, id: `ot-${Date.now().toString(36)}`, status: "pending", filed_at: new Date().toISOString(),
     decided_by: null, decided_at: null, decision_note: null,
   };
-  commit({ ...db, overtime_requests: [...db.overtime_requests, req] });
+  const { work_date, start_at, end_at, reason } = input;
+  commit({ ...db, overtime_requests: [...db.overtime_requests, req] }, () => api("POST", "/overtime-requests", { work_date, start_at, end_at, reason }));
   return req;
 }
 
@@ -373,19 +421,22 @@ export function fileCorrection(input: { employee_id: string; work_date: string; 
     ...input, id: `cr-${Date.now().toString(36)}`, original_record_id: original?.id ?? null, status: "pending",
     filed_at: new Date().toISOString(), decided_by: null, decided_at: null, decision_note: null,
   };
-  commit({ ...db, correction_requests: [...db.correction_requests, req] });
+  const { work_date, kind, proposed_at, reason } = input;
+  commit({ ...db, correction_requests: [...db.correction_requests, req] }, () => api("POST", "/correction-requests", { work_date, kind, proposed_at, reason }));
   return req;
 }
 
 export function cancelRequest(type: "overtime" | "correction", id: string) {
-  if (type === "overtime") commit({ ...db, overtime_requests: db.overtime_requests.map((r) => (r.id === id && r.status === "pending" ? { ...r, status: "cancelled" } : r)) });
-  else commit({ ...db, correction_requests: db.correction_requests.map((r) => (r.id === id && r.status === "pending" ? { ...r, status: "cancelled" } : r)) });
+  const save = () => api("POST", `/${type}-requests/${encodeURIComponent(id)}/cancel`);
+  if (type === "overtime") commit({ ...db, overtime_requests: db.overtime_requests.map((r) => (r.id === id && r.status === "pending" ? { ...r, status: "cancelled" } : r)) }, save);
+  else commit({ ...db, correction_requests: db.correction_requests.map((r) => (r.id === id && r.status === "pending" ? { ...r, status: "cancelled" } : r)) }, save);
 }
 
 export function decideRequest(type: "overtime" | "correction", id: string, approverId: string, approve: boolean, note: string | null) {
   const decided = { status: approve ? ("approved" as const) : ("rejected" as const), decided_by: approverId, decided_at: new Date().toISOString(), decision_note: note };
+  const save = () => api("POST", `/${type}-requests/${encodeURIComponent(id)}/decision`, { approve, note });
   if (type === "overtime") {
-    commit({ ...db, overtime_requests: db.overtime_requests.map((r) => (r.id === id ? { ...r, ...decided } : r)) });
+    commit({ ...db, overtime_requests: db.overtime_requests.map((r) => (r.id === id ? { ...r, ...decided } : r)) }, save);
     return;
   }
   const req = db.correction_requests.find((r) => r.id === id)!;
@@ -400,7 +451,7 @@ export function decideRequest(type: "overtime" | "correction", id: string, appro
     ...db,
     correction_requests: db.correction_requests.map((r) => (r.id === id ? { ...r, ...decided } : r)),
     time_records: rec ? [...db.time_records, rec] : db.time_records,
-  });
+  }, save);
 }
 
 export function finalizePayroll(periodId: string, byId: string) {
@@ -457,12 +508,15 @@ export function fileLeave(input: Pick<LeaveRequest, "employee_id" | "leave_type_
   const row: LeaveRequest = { ...input, id: `lv-${Date.now().toString(36)}`, status: "pending", filed_at: new Date().toISOString(), decided_by: null, decided_at: null, decision_note: null };
   const next = { ...db, leave_requests: [...db.leave_requests, row] };
   // Short-notice leave on a scheduled shift: operations hears about it now, not at approval.
-  commit({ ...next, notifications: [...next.notifications, ...leaveNotifications(next, row, "filed", TODAY, row.filed_at, uid, null)] });
+  const { leave_type_id, start_date, end_date, half_day, reason } = input;
+  commit({ ...next, notifications: [...next.notifications, ...leaveNotifications(next, row, "filed", today(), row.filed_at, uid, null)] },
+    () => api("POST", "/leave-requests", { leave_type_id, start_date, end_date, half_day, reason }));
   return row;
 }
 
 export function cancelLeave(id: string) {
-  commit({ ...db, leave_requests: db.leave_requests.map((r) => (r.id === id && r.status === "pending" ? { ...r, status: "cancelled" as const } : r)) });
+  commit({ ...db, leave_requests: db.leave_requests.map((r) => (r.id === id && r.status === "pending" ? { ...r, status: "cancelled" as const } : r)) },
+    () => api("POST", `/leave-requests/${encodeURIComponent(id)}/cancel`));
 }
 
 export function decideLeave(id: string, approverId: string, approve: boolean, note: string | null) {
@@ -470,8 +524,8 @@ export function decideLeave(id: string, approverId: string, approve: boolean, no
   const next = { ...db, leave_requests: db.leave_requests.map((r) => (r.id === id ? { ...r, ...decided } : r)) };
   const row = next.leave_requests.find((r) => r.id === id)!;
   // Approved leave on scheduled shifts: tell operations, the manager and whoever scheduled them.
-  const sent = approve ? leaveNotifications(next, row, "approved", TODAY, decided.decided_at, uid, approverId) : [];
-  commit({ ...next, notifications: [...next.notifications, ...sent] });
+  const sent = approve ? leaveNotifications(next, row, "approved", today(), decided.decided_at, uid, approverId) : [];
+  commit({ ...next, notifications: [...next.notifications, ...sent] }, () => api("POST", `/leave-requests/${encodeURIComponent(id)}/decision`, { approve, note }));
 }
 
 /** Saves a leave policy. Statutory types can be made more generous, never less (enforced in the form and here). */
@@ -596,7 +650,8 @@ export function resetSchedule(cells: { employee_id: string; work_date: string }[
 }
 
 export function updateApprovalSettings(patch: Partial<ApprovalSettings>) {
-  commit({ ...db, approval_settings: { ...db.approval_settings, ...patch } });
+  const next = { ...db.approval_settings, ...patch };
+  commit({ ...db, approval_settings: next }, () => api("PATCH", "/approval-settings", { approver_roles: next.approver_roles }));
 }
 
 export function updateScheduleSettings(patch: Partial<ScheduleSettings>) {
@@ -607,7 +662,8 @@ export function updateScheduleSettings(patch: Partial<ScheduleSettings>) {
 
 export function markNotificationsRead(recipientId: string, ids?: string[]) {
   const at = new Date().toISOString();
-  commit({ ...db, notifications: db.notifications.map((n) => (n.recipient_id === recipientId && !n.read_at && (!ids || ids.includes(n.id)) ? { ...n, read_at: at } : n)) });
+  commit({ ...db, notifications: db.notifications.map((n) => (n.recipient_id === recipientId && !n.read_at && (!ids || ids.includes(n.id)) ? { ...n, read_at: at } : n)) },
+    () => api("POST", "/notifications/read", ids ? { ids } : {}));
 }
 
 // ---- Loans (lib/loans.ts) ------------------------------------------------------------

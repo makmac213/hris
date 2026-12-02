@@ -6,6 +6,15 @@ import { resetMemoryRepo } from "@/lib/server/repo";
 import { generateApiKey } from "@/lib/server/auth";
 import type { ApiScope } from "@/lib/server/repo/types";
 import { ORG_ID, SEED_NOW } from "@/lib/mock-data";
+import { putMemoryObject, TIME_PHOTOS_BUCKET } from "@/lib/server/storage";
+
+const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46, 0, 1]);
+/** Stands in for a phone uploading its time photo: the photo goes where the server said. */
+function photo(employeeId: string, id = "tp-1", bytes = JPEG) {
+  const path = `${ORG_ID}/${employeeId}/${id}`;
+  putMemoryObject(TIME_PHOTOS_BUCKET, path, bytes);
+  return path;
+}
 
 let repo = resetMemoryRepo();
 beforeEach(() => { repo = resetMemoryRepo(); });
@@ -134,7 +143,7 @@ test("overtime from managerial staff is refused (Art. 82)", async () => {
 });
 
 test("time records: people get server time; devices need the scope and can send the punch time", async () => {
-  const body = { kind: "clock_in", photo_path: "p/1.jpg", latitude: 14.55, longitude: 121.02, accuracy_m: 8 };
+  const body = { kind: "clock_in", photo_path: photo("e34"), latitude: 14.55, longitude: 121.02, accuracy_m: 8 };
   const withTime = await call("POST", "/time-records", { as: "e34", body: { ...body, recorded_at: SEED_NOW } });
   assert.equal(withTime.status, 422);
   const noPhoto = await call("POST", "/time-records", { as: "e34", body: { ...body, photo_path: "" } });
@@ -150,9 +159,32 @@ test("time records: people get server time; devices need the scope and can send 
   assert.match(r.body.device, /^api-key:hk_live_/);
 });
 
+test("time photos: the server picks the path; a record needs a real photo in the person's own folder", async () => {
+  const up = await call("POST", "/time-records/photos", { as: "e34", body: {} });
+  assert.equal(up.status, 201, JSON.stringify(up.body));
+  assert.ok(up.body.photo_path.startsWith(`${ORG_ID}/e34/`));
+  assert.ok(up.body.upload_url);
+  assert.equal((await call("POST", "/time-records/photos", { as: "e34", body: { employee_id: "e16" } })).status, 403, "only your own folder");
+  assert.equal((await call("POST", "/time-records/photos", { token: apiKey(["time:write"]), body: {} })).status, 422, "devices name the person");
+
+  const base = { kind: "clock_in", latitude: 14.55, longitude: 121.02, accuracy_m: 8 };
+  const send = (photo_path: string) => call("POST", "/time-records", { as: "e34", body: { ...base, photo_path } });
+  assert.equal((await send(up.body.photo_path)).status, 422, "nothing uploaded yet");
+  assert.equal((await send("https://evil.example/pixel.gif")).status, 422, "an outside URL");
+  assert.equal((await send(photo("e16"))).status, 422, "someone else's photo");
+  assert.equal((await send(`${ORG_ID}/e34/../e16/tp-1`)).status, 422);
+  assert.equal((await send(photo("e34", "tp-html", new TextEncoder().encode("<html><script>")))).status, 422, "not an image");
+  putMemoryObject(TIME_PHOTOS_BUCKET, up.body.photo_path, JPEG);
+  const ok = await send(up.body.photo_path);
+  assert.equal(ok.status, 201, JSON.stringify(ok.body));
+  assert.equal(ok.body.photo_path, up.body.photo_path);
+  assert.equal((await call("GET", `/time-records/${ok.body.id}/photo`, { as: "e34" })).status, 200);
+  assert.equal((await call("GET", `/time-records/${ok.body.id}/photo`, { as: "e16" })).status, 404, "a coworker can't see it");
+});
+
 test("Idempotency-Key: a retry returns the first response and does the work once", async () => {
   const device = apiKey(["time:write"]);
-  const body = { kind: "clock_in", photo_path: "p/2.jpg", latitude: 14.55, longitude: 121.02, accuracy_m: 8, employee_id: "e34", recorded_at: new Date(Date.parse(SEED_NOW) - 600000).toISOString() };
+  const body = { kind: "clock_in", photo_path: photo("e34"), latitude: 14.55, longitude: 121.02, accuracy_m: 8, employee_id: "e34", recorded_at: new Date(Date.parse(SEED_NOW) - 600000).toISOString() };
   const headers = { "idempotency-key": "punch-123" };
   const a = await call("POST", "/time-records", { token: device, body, headers });
   const b = await call("POST", "/time-records", { token: device, body, headers });
@@ -331,7 +363,7 @@ test("approvers: the direct supervisor, plus the roles the organization turns on
 
 test("punches: same punch from two devices once; forgot to time out yesterday is flagged and the person is told", async () => {
   const device = apiKey(["time:write"]);
-  const body = { photo_path: "p/3.jpg", latitude: 14.55, longitude: 121.02, accuracy_m: 8, employee_id: "e34" };
+  const body = { photo_path: photo("e34"), latitude: 14.55, longitude: 121.02, accuracy_m: 8, employee_id: "e34" };
   const ago = (h: number, plusSec = 0) => new Date(Date.parse(SEED_NOW) - h * 3600000 + plusSec * 1000).toISOString();
   const first = await call("POST", "/time-records", { token: device, body: { ...body, kind: "clock_in", recorded_at: ago(26) } });
   assert.equal(first.status, 201, JSON.stringify(first.body));

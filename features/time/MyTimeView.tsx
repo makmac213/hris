@@ -122,7 +122,7 @@ export function MyTimeView() {
             const r = k === "clock_in" ? today.clockIn : today.clockOut;
             return (
               <li key={k} className={r ? "" : "today-empty"}>
-                {r ? <ProofPhoto path={r.photo_path} size={48} alt={`Photo taken at time ${k === "clock_in" ? "in" : "out"}`} /> : <span className="photo-slot" aria-hidden="true" />}
+                {r ? <ProofPhoto recordId={r.id} path={r.photo_path} size={48} alt={`Photo taken at time ${k === "clock_in" ? "in" : "out"}`} /> : <span className="photo-slot" aria-hidden="true" />}
                 <span className="cell-2">
                   <span className="today-label">Time {k === "clock_in" ? "in" : "out"}</span>
                   {r ? (

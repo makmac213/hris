@@ -6,6 +6,7 @@ import { dataMode } from "./repo";
 import { serviceClient } from "./repo/supabase";
 
 export const DOCUMENTS_BUCKET = "employee-documents";
+export const TIME_PHOTOS_BUCKET = "time-photos";
 export const DOWNLOAD_URL_SECONDS = 60;
 
 export interface StoredObject { size: number; head: Uint8Array }
@@ -15,8 +16,8 @@ export interface FileStore {
   uploadUrl(bucket: string, path: string): Promise<{ url: string; token: string | null }>;
   /** The uploaded object's real size and first bytes, or null if nothing was uploaded. */
   inspect(bucket: string, path: string): Promise<StoredObject | null>;
-  /** A download URL that expires in DOWNLOAD_URL_SECONDS and saves the file instead of opening it. */
-  downloadUrl(bucket: string, path: string, filename: string): Promise<string>;
+  /** A download URL that expires in DOWNLOAD_URL_SECONDS. With a filename it saves the file instead of opening it. */
+  downloadUrl(bucket: string, path: string, filename: string | null): Promise<string>;
 }
 
 const memoryObjects = new Map<string, Uint8Array>();
@@ -46,7 +47,7 @@ const supabaseStore: FileStore = {
     return { size: data.size, head: bytes };
   },
   async downloadUrl(bucket, path, filename) {
-    const { data, error } = await serviceClient().storage.from(bucket).createSignedUrl(path, DOWNLOAD_URL_SECONDS, { download: filename });
+    const { data, error } = await serviceClient().storage.from(bucket).createSignedUrl(path, DOWNLOAD_URL_SECONDS, filename ? { download: filename } : undefined);
     if (error || !data) throw new Error(`storage download url: ${error?.message}`);
     return data.signedUrl;
   },

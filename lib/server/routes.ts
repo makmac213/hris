@@ -195,6 +195,8 @@ export const ROUTES: Route[] = [
   { method: "POST", path: "/notifications/read", tag: "Notifications", summary: "Mark notifications read (all, or the ids given)", who: "The person", body: sched.MarkRead, run: (c, _p, _q, b) => sched.markRead(c, b) },
   { method: "GET", path: "/shift-codes", tag: "Time", summary: "Active shift codes", who: "Anyone", run: (c) => pay.shiftCodes(c) },
   { method: "GET", path: "/time-records", tag: "Time", summary: "Time records", who: "Self, manager (team), admin, HR", query: time.ListTimeRecords, run: (c, _p, q) => time.listTimeRecords(c, q) },
+  { method: "GET", path: "/time-records/{id}/photo", tag: "Time", summary: "A link to the record's photo that works for 60 seconds", who: "Self, manager (team), admin, HR", run: (c, p) => time.photoUrl(c, p.id) },
+  { method: "POST", path: "/time-records/photos", whileReadOnly: true, tag: "Time", summary: "Get a signed URL to upload a time photo (JPG, PNG or WebP, up to 2 MB). Send the photo_path you get back with the time record", who: "The person; devices with an API key (time:write) name the employee", body: time.PhotoUploadBody, created: true, run: (c, _p, _q, b) => time.startPhotoUpload(c, b) },
   { method: "POST", path: "/time-records", whileReadOnly: true, tag: "Time", summary: "Record a time in or out (server time; photo and GPS required)", who: "The person; devices with an API key (time:write)", body: time.CreateTimeRecord, created: true, run: (c, _p, _q, b) => time.createTimeRecord(c, b) },
   ...requestRoutes("overtime", "overtime-requests", req.FileOvertime, req.fileOvertime, "overtime"),
   ...requestRoutes("correction", "correction-requests", req.FileCorrection, req.fileCorrection, "time correction"),
