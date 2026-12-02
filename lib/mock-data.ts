@@ -415,9 +415,10 @@ const compensation: Compensation[] = Object.entries(COMP).map(([id, [basis, rate
 }));
 
 // ---- Time records -----------------------------------------------------------------
-// Generated relative to the real current time so "today" and the open payroll period always look lived-in.
+// Generated relative to the seed's clock: 1:30 PM in Manila on TODAY. One fixed clock keeps the
+// seed the same whatever the real date or time, so time records, periods and leave agree with TODAY.
 
-export const SEED_NOW = new Date().toISOString();
+export const SEED_NOW = `${TODAY}T05:30:00.000Z`;
 
 const OFFICE_GPS: Record<string, [number, number]> = {
   "loc-mnl": [14.5547, 121.0244],

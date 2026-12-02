@@ -5,7 +5,7 @@ import { handle } from "@/lib/server/http";
 import { resetMemoryRepo } from "@/lib/server/repo";
 import { generateApiKey } from "@/lib/server/auth";
 import type { ApiScope } from "@/lib/server/repo/types";
-import { ORG_ID } from "@/lib/mock-data";
+import { ORG_ID, SEED_NOW } from "@/lib/mock-data";
 
 let repo = resetMemoryRepo();
 beforeEach(() => { repo = resetMemoryRepo(); });
@@ -15,13 +15,13 @@ async function call(method: string, path: string, opts: { as?: string; token?: s
   if (opts.as) headers.authorization = `Bearer dev:${opts.as}`;
   if (opts.token) headers.authorization = `Bearer ${opts.token}`;
   if (opts.body !== undefined) headers["content-type"] = "application/json";
-  const res = await handle(new Request(`http://localhost/api/v1${path}`, { method, headers, body: opts.body === undefined ? undefined : JSON.stringify(opts.body) }));
+  const res = await handle(new Request(`http://localhost/api/v1${path}`, { method, headers, body: opts.body === undefined ? undefined : JSON.stringify(opts.body) }), () => SEED_NOW);
   const text = await res.text();
   return { status: res.status, body: text ? JSON.parse(text) : null, headers: res.headers };
 }
 
 function apiKey(scopes: ApiScope[]) {
-  const { key, row } = generateApiKey(ORG_ID, "Test device", scopes, new Date().toISOString());
+  const { key, row } = generateApiKey(ORG_ID, "Test device", scopes, SEED_NOW);
   repo.addApiKey(row);
   return key;
 }
@@ -135,7 +135,7 @@ test("overtime from managerial staff is refused (Art. 82)", async () => {
 
 test("time records: people get server time; devices need the scope and can send the punch time", async () => {
   const body = { kind: "clock_in", photo_path: "p/1.jpg", latitude: 14.55, longitude: 121.02, accuracy_m: 8 };
-  const withTime = await call("POST", "/time-records", { as: "e34", body: { ...body, recorded_at: new Date().toISOString() } });
+  const withTime = await call("POST", "/time-records", { as: "e34", body: { ...body, recorded_at: SEED_NOW } });
   assert.equal(withTime.status, 422);
   const noPhoto = await call("POST", "/time-records", { as: "e34", body: { ...body, photo_path: "" } });
   assert.equal(noPhoto.status, 422);
@@ -143,7 +143,7 @@ test("time records: people get server time; devices need the scope and can send 
   const readOnly = apiKey(["employees:read"]);
   assert.equal((await call("POST", "/time-records", { token: readOnly, body: { ...body, employee_id: "e34" } })).status, 403);
   const device = apiKey(["time:write"]);
-  const at = new Date(Date.now() - 3600000).toISOString();
+  const at = new Date(Date.parse(SEED_NOW) - 3600000).toISOString();
   const r = await call("POST", "/time-records", { token: device, body: { ...body, employee_id: "e34", recorded_at: at } });
   assert.equal(r.status, 201, JSON.stringify(r.body));
   assert.equal(r.body.recorded_at, at);
@@ -152,7 +152,7 @@ test("time records: people get server time; devices need the scope and can send 
 
 test("Idempotency-Key: a retry returns the first response and does the work once", async () => {
   const device = apiKey(["time:write"]);
-  const body = { kind: "clock_in", photo_path: "p/2.jpg", latitude: 14.55, longitude: 121.02, accuracy_m: 8, employee_id: "e34", recorded_at: new Date(Date.now() - 600000).toISOString() };
+  const body = { kind: "clock_in", photo_path: "p/2.jpg", latitude: 14.55, longitude: 121.02, accuracy_m: 8, employee_id: "e34", recorded_at: new Date(Date.parse(SEED_NOW) - 600000).toISOString() };
   const headers = { "idempotency-key": "punch-123" };
   const a = await call("POST", "/time-records", { token: device, body, headers });
   const b = await call("POST", "/time-records", { token: device, body, headers });
@@ -329,12 +329,11 @@ test("approvers: the direct supervisor, plus the roles the organization turns on
   assert.equal(ok.body.decided_by, "e40");
 });
 
-test("punches: same punch from two devices once; forgot to time out yesterday is flagged and the person is told", async (t) => {
+test("punches: same punch from two devices once; forgot to time out yesterday is flagged and the person is told", async () => {
   const device = apiKey(["time:write"]);
   const body = { photo_path: "p/3.jpg", latitude: 14.55, longitude: 121.02, accuracy_m: 8, employee_id: "e34" };
-  const ago = (h: number, plusSec = 0) => new Date(Date.now() - h * 3600000 + plusSec * 1000).toISOString();
+  const ago = (h: number, plusSec = 0) => new Date(Date.parse(SEED_NOW) - h * 3600000 + plusSec * 1000).toISOString();
   const first = await call("POST", "/time-records", { token: device, body: { ...body, kind: "clock_in", recorded_at: ago(26) } });
-  if (first.status === 409) return t.skip("yesterday falls in the finalized period today"); // only on the 1st and 16th
   assert.equal(first.status, 201, JSON.stringify(first.body));
 
   const kiosk = await call("POST", "/time-records", { token: apiKey(["time:write"]), body: { ...body, kind: "clock_in", recorded_at: ago(26, 40) } });
@@ -384,7 +383,7 @@ test("reports: role-based, filters as query parameters, CSV export", async () =>
   assert.equal(hc.status, 200);
   assert.equal(hc.body.columns[0].label, "Branch");
 
-  const res = await handle(new Request("http://localhost/api/v1/reports/turnover?from=2026-01-01&to=2026-12-31&format=csv", { headers: { authorization: "Bearer dev:e04" } }));
+  const res = await handle(new Request("http://localhost/api/v1/reports/turnover?from=2026-01-01&to=2026-12-31&format=csv", { headers: { authorization: "Bearer dev:e04" } }), () => SEED_NOW);
   assert.equal(res.status, 200);
   assert.match(res.headers.get("content-type") ?? "", /text\/csv/);
   const text = await res.text();

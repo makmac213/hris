@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { issuePayslips, payslipsOf, slipFor } from "@/lib/payslips";
-import { ORG_ID, seed } from "@/lib/mock-data";
+import { ORG_ID, seed, SEED_NOW } from "@/lib/mock-data";
 import type { Database } from "@/lib/types";
 
-const now = new Date().toISOString();
+const now = SEED_NOW;
 const e = seed.employees.find((x) => x.id === "e19")!;
 const closed = seed.payroll_periods.find((p) => p.status !== "open")!;
 

@@ -1,7 +1,7 @@
 // Loans and advances: the ledger, payroll deductions, requests, final pay and the API (docs/loans.md).
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { seed, TODAY } from "@/lib/mock-data";
+import { seed, SEED_NOW, TODAY } from "@/lib/mock-data";
 import { computePayslip, periodFor } from "@/lib/payroll";
 import { issuePayslips } from "@/lib/payslips";
 import { balanceBefore, buildLoan, loanSummary, requestLimit, validateLoan, validateLoanRequest, validatePayment, type LoanInput } from "@/lib/loans";
@@ -11,7 +11,7 @@ import type { Database, Loan, PayrollPeriod } from "@/lib/types";
 import { handle } from "@/lib/server/http";
 import { resetMemoryRepo } from "@/lib/server/repo";
 
-const NOW = new Date().toISOString();
+const NOW = SEED_NOW;
 const open = () => seed.payroll_periods.find((p) => p.status === "open")!;
 const emp = (db: Database, id: string) => db.employees.find((e) => e.id === id)!;
 const slipOf = (db: Database, id: string, p: PayrollPeriod = open()) => computePayslip(db, emp(db, id), p, NOW)!;
@@ -141,7 +141,7 @@ function addDay(d: string) { const t = new Date(`${d}T00:00:00Z`); t.setUTCDate(
 
 beforeEach(() => { resetMemoryRepo(); });
 async function call(method: string, path: string, as: string, body?: unknown) {
-  const res = await handle(new Request(`http://localhost/api/v1${path}`, { method, headers: { authorization: `Bearer dev:${as}`, ...(body !== undefined ? { "content-type": "application/json" } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) }));
+  const res = await handle(new Request(`http://localhost/api/v1${path}`, { method, headers: { authorization: `Bearer dev:${as}`, ...(body !== undefined ? { "content-type": "application/json" } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) }), () => NOW);
   const text = await res.text();
   return { status: res.status, body: text ? JSON.parse(text) : null };
 }
