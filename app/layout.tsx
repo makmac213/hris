@@ -1,14 +1,24 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import { headers } from "next/headers";
 import { AppShell } from "@/components/AppShell";
+import { SignedOut } from "@/components/SignedOut";
 import { THEME_BOOT } from "@/components/theme";
+import { StoreBoot } from "@/lib/store";
+import { webSession } from "@/lib/server/session";
 import "@/styles/globals.css";
 
 export const metadata: Metadata = {
   title: { default: "Halden HRIS", template: "%s · Halden HRIS" },
 };
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+/** Pages that work without a session: they render on their own, without the app's navigation. */
+const BARE = [/^\/sign-in(\/|$)/, /^\/auth\//, /^\/signup\/confirm(\/|$)/];
+
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  const session = await webSession();
+  const path = session.kind === "demo" ? "" : (await headers()).get("x-halden-path") ?? "";
+  const bare = BARE.some((p) => p.test(path));
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
@@ -18,7 +28,10 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
       </head>
       <body>
-        <AppShell>{children}</AppShell>
+        {session.kind === "demo" ? <AppShell>{children}</AppShell>
+          : bare ? children
+          : session.kind === "signed_out" ? <SignedOut reason={session.reason} />
+          : <StoreBoot value={session.boot}><AppShell>{children}</AppShell></StoreBoot>}
       </body>
     </html>
   );

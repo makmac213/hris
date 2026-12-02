@@ -5,7 +5,7 @@ import { approverRoles } from "@/lib/approvals";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
-import { PROTOTYPE_USERS, canApprove, markNotificationsRead, setCurrentUser, today, useCurrentUser, useDb } from "@/lib/store";
+import { PROTOTYPE_USERS, canApprove, markNotificationsRead, setCurrentUser, today, useCurrentUser, useDb, useSignedIn, useUnsaved } from "@/lib/store";
 import { coverageGaps, datesFrom } from "@/lib/schedule";
 import { caseAlerts, isOpen } from "@/lib/discipline";
 import { performanceAlerts } from "@/lib/performance";
@@ -27,6 +27,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { employee: me, canManage, canSchedule, role } = useCurrentUser();
   const [open, setOpen] = useState(false);
   const [dark, setDark] = useDarkMode();
+  const signedIn = useSignedIn();
+  const unsaved = useUnsaved();
   useEffect(() => setOpen(false), [pathname]);
 
   const activeOnboarding = db.onboarding_cases.filter((c) => c.status === "in_progress").length;
@@ -175,12 +177,16 @@ export function AppShell({ children }: { children: ReactNode }) {
               <span className="person-sub">{role === "admin" ? "Admin" : role === "hr" ? "HR" : role === "operations" ? "Operations" : role === "executive" ? "Executive" : isManager ? "Manager" : "Employee"}</span>
             </span>
           </div>
-          <label className="switcher">
-            <span>Prototype: view as</span>
-            <select value={me.id} onChange={(e) => switchUser(e.target.value)}>
-              {PROTOTYPE_USERS.map((u) => <option key={u.id} value={u.id}>{u.label} ({u.sub})</option>)}
-            </select>
-          </label>
+          {signedIn ? (
+            <form action="/auth/sign-out" method="post"><button type="submit" className="sign-out">Sign out</button></form>
+          ) : (
+            <label className="switcher">
+              <span>Prototype: view as</span>
+              <select value={me.id} onChange={(e) => switchUser(e.target.value)}>
+                {PROTOTYPE_USERS.map((u) => <option key={u.id} value={u.id}>{u.label} ({u.sub})</option>)}
+              </select>
+            </label>
+          )}
           <label className="toggle-row theme-toggle">
             <input type="checkbox" checked={dark} onChange={(e) => setDark(e.target.checked)} />
             <span>Dark mode</span>
@@ -188,7 +194,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       </aside>
       {open && <div className="sidebar-scrim" onClick={() => setOpen(false)} />}
-      <main id="main" className="main">{banner && <div className={`acct-banner acct-banner-${banner.severity}`} role="status"><span>{banner.text}</span>{me.role === "admin" && <Link href="/settings" className="link">Billing</Link>}</div>}{children}</main>
+      <main id="main" className="main">{unsaved && <div className="acct-banner acct-banner-warn" role="status"><span>Changes from the web app aren't saved yet. Nothing was changed. Saving through the server comes in the next update.</span></div>}{banner && <div className={`acct-banner acct-banner-${banner.severity}`} role="status"><span>{banner.text}</span>{me.role === "admin" && <Link href="/settings" className="link">Billing</Link>}</div>}{children}</main>
     </div>
   );
 }

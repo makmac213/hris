@@ -1,0 +1,49 @@
+# Web sign-in
+
+How people sign in to the web app, and how the screens get their data once they do. This closes C2 in the [security checkpoint](security-audit.md#c2-the-web-app-has-no-sign-in) in two steps.
+
+## Step 1 (this change): sign-in, and only your own data in the browser
+
+**Signing in.** There are no passwords. The sign-in page asks for a work email and calls `POST /api/v1/auth/discover`:
+
+- If the email's domain is verified by a company that uses single sign-on, the person goes to that provider: Google, Microsoft (Entra) or SAML.
+- Otherwise Supabase emails a one-time link that expires in an hour. It's only sent to people who already exist (`shouldCreateUser: false`), and the page says the same thing either way, so it can't be used to check who works where.
+
+Either way, the person comes back to `/auth/callback`, which trades the code for a session stored in cookies (`@supabase/ssr`). `/auth/sign-out` ends the session at Supabase as well. After signing in, people are only sent to paths inside the app, never to another site.
+
+**Every page needs a session.** `middleware.ts` checks the session with Supabase on every page request and sends anyone without one to `/sign-in`. The session also has to pass the API's own checks (`lib/server/auth.ts`): the account must be linked to an employee who hasn't left, SSO rules apply, and company admins can require SSO. If those checks fail, the page says why and offers to sign in again.
+
+**Only your own data reaches the browser.** The server loads the company's data and passes it through `lib/visibility.ts`, which keeps only what the person may see, using the same access rules as the API:
+
+| Data | Who gets it |
+| --- | --- |
+| Directory fields (name, title, team, work email, phone) | Everyone, for everyone |
+| The rest of an employee record (birth date, employment terms, separation) | The person, admin and HR |
+| Pay, payslips, pay items, loans, HMO, dependents, COE requests | The person, admin and HR. Never managers |
+| Time records, overtime, corrections, leave | The person, their manager, anyone who approves for them, admin and HR. Operations sees approved leave without the reason |
+| 201 file documents | The person, admin and HR |
+| Discipline cases | HR in full. The person once the notice is out, without who reported it. The reporting manager sees the state only |
+| Reviews and goals, applications, claims, offboarding | The same rules as their modules |
+| Billing, SSO domains, the audit log | Admin |
+
+`tests/visibility.test.ts` checks these rules for an employee, a manager, operations, HR and admin.
+
+**"View as" is gone once signed in.** It stays in the prototype (`HALDEN_DATA=memory`), which has no sign-in and uses the sample company.
+
+**Saving is off in the web app for now.** When signed in, the screens don't change anything in the browser alone. If someone tries, a banner says nothing was saved. The API already saves everything; step 2 connects the screens to it.
+
+## Step 2: saving through the server
+
+The screens call the store (`lib/store.ts`), which today changes data in the browser. Step 2 changes the store's write functions, one module at a time, to call the matching `/api/v1` endpoint with the session, then refresh the data from the server. The services already enforce every rule, so nothing new is decided in the browser. Suggested order, most used first:
+
+1. Time in and out, overtime, corrections and leave, and approvals
+2. Employee records, onboarding, documents (with the signed upload from H5)
+3. Payroll, payslips, loans and year-end
+4. Schedule, discipline, performance, recruitment, benefits and offboarding
+5. Company settings, announcements and billing
+
+Reports move to `GET /api/v1/reports/{key}`. That way executives see company totals computed on the server, without the browser getting everyone's pay.
+
+## Configuration
+
+Set `HALDEN_DATA=supabase` when building as well as at runtime, so the pages are rendered for each request. You also need the Supabase variables in [api.md](api.md#configuration). In Supabase Auth, turn on the email provider plus whichever of Google, Azure and SAML companies use, and add `<app>/auth/callback` and `<app>/signup/confirm` to the redirect URLs.

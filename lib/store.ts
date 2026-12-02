@@ -7,7 +7,7 @@
 import { checkPunch, missingOutNotice } from "./punch";
 import { actorFor, diffDatabases } from "./audit";
 import { issuePayslips } from "./payslips";
-import { useSyncExternalStore } from "react";
+import { createContext, createElement, useContext, useState, useSyncExternalStore, type ReactNode } from "react";
 import { formatInstant } from "./time";
 import { addDays as addDaysIso, formatDate } from "./format";
 import {
@@ -44,7 +44,43 @@ import { buildLoan, buildRequest, decidedLoan, patchedLoan, validateDecision, va
 let db: Database = seed;
 const listeners = new Set<() => void>();
 
+// ---- Boot: what the server sent for this person (docs/web-sign-in.md) ------------------------
+// Signed in, the server sends only what this person may see (lib/visibility.ts), and the store starts from that.
+// The prototype (no sign-in) starts from the sample company and keeps "view as".
+
+export interface Boot { db: Database | null; userId: string; signedIn: boolean }
+const DEMO: Boot = { db: null, userId: "e04", signedIn: false };
+const BootContext = createContext<Boot>(DEMO);
+let boot: Boot = DEMO;
+let hydrated = false;
+let unsaved = false;
+const unsavedListeners = new Set<() => void>();
+
+/** Starts the store from the server's data. On the server it only feeds the context, so requests never share it. */
+export function StoreBoot({ value, children }: { value: Boot; children: ReactNode }) {
+  useState(() => {
+    if (typeof window !== "undefined" && !hydrated) {
+      hydrated = true;
+      boot = value;
+      if (value.db) db = value.db;
+      currentUserId = value.userId;
+    }
+    return null;
+  });
+  return createElement(BootContext.Provider, { value }, children);
+}
+
+export const useSignedIn = () => useContext(BootContext).signedIn;
+/** True once someone tried to change something while saving from the web app is off. */
+export const useUnsaved = () => useSyncExternalStore((l) => { unsavedListeners.add(l); return () => unsavedListeners.delete(l); }, () => unsaved, () => false);
+
 function commit(next: Database) {
+  // Signed in, nothing is changed in the browser alone: saving goes through the API (docs/web-sign-in.md, step 2).
+  if (boot.signedIn) {
+    unsaved = true;
+    unsavedListeners.forEach((l) => l());
+    return;
+  }
   // Every write is logged: who changed what (lib/audit.ts). The log is read by the audit reports.
   const entries = diffDatabases(db, next, actorFor(db.employees.find((e) => e.id === currentUserId)), new Date().toISOString(), () => uid("aud"), ORG_ID);
   db = entries.length ? { ...next, audit_log: [...entries, ...next.audit_log] } : next;
@@ -57,10 +93,12 @@ const subscribe = (l: () => void) => {
 };
 
 export function useDb(): Database {
-  return useSyncExternalStore(subscribe, () => db, () => seed);
+  const b = useContext(BootContext);
+  return useSyncExternalStore(subscribe, () => db, () => b.db ?? seed);
 }
 
-export const today = () => TODAY;
+/** The sample company lives on a fixed day; signed in, it's today in Manila. */
+export const today = () => (boot.signedIn ? new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila" }).format(new Date()) : TODAY);
 
 // ---- Session (who is signed in) ---------------------------------------------
 // The prototype lets you switch between an admin and an employee to see both sides.
@@ -68,6 +106,7 @@ export const today = () => TODAY;
 let currentUserId = "e04";
 const sessionListeners = new Set<() => void>();
 export function setCurrentUser(id: string) {
+  if (boot.signedIn) return; // signed in, you are who you signed in as
   currentUserId = id;
   sessionListeners.forEach((l) => l());
 }
@@ -75,10 +114,11 @@ export function setCurrentUser(id: string) {
 export const canSchedule = (e: Pick<Employee, "role">) => e.role === "admin" || e.role === "hr" || e.role === "operations";
 
 export function useCurrentUser(): { employee: Employee; role: AppRole; canManage: boolean; canSchedule: boolean } {
+  const b = useContext(BootContext);
   const id = useSyncExternalStore(
     (l) => { sessionListeners.add(l); return () => sessionListeners.delete(l); },
     () => currentUserId,
-    () => "e04",
+    () => b.userId,
   );
   const d = useDb();
   const employee = d.employees.find((e) => e.id === id)!;
