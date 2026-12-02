@@ -44,3 +44,11 @@ export async function fetchState<T>(): Promise<T | null> {
   if (!res.ok) return null;
   return (await res.json()) as T;
 }
+
+/** Uploads a 201 file document to the private bucket through a signed URL and returns its upload id. */
+export async function uploadDocument(employeeId: string, name: string, file: Blob): Promise<string> {
+  const up = await api<{ upload_id: string; path: string; upload_token: string; content_type: string }>("POST", `/employees/${encodeURIComponent(employeeId)}/documents/uploads`, { name, size_bytes: file.size });
+  const { error } = await auth().storage.from("employee-documents").uploadToSignedUrl(up.path, up.upload_token, file, { contentType: up.content_type });
+  if (error) throw new SaveError("The file didn't upload. Check your connection and try again.");
+  return up.upload_id;
+}

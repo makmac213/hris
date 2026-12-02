@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { addDocument, reviewDocument, today, useCurrentUser, useDb } from "@/lib/store";
+import { addDocument, reviewDocument, today, useCurrentUser, useDb, useSignedIn } from "@/lib/store";
+import { api } from "@/lib/web-api";
 import { CATEGORY_LABEL, STATE_LABEL, expiryOf, fileOf, type Requirement, type RequirementState } from "@/lib/documents";
 import { displayName, formatBytes, formatDate } from "@/lib/format";
 import type { DocumentType, Employee, EmployeeDocument } from "@/lib/types";
@@ -10,6 +11,23 @@ import { Button, Dialog, Field, Icon, Progress } from "@/components/ui";
 const STATE_CLASS: Partial<Record<RequirementState, string>> = { submitted: "badge-onboarding", expiring: "badge-on_leave", overdue: "badge-danger", rejected: "badge-danger", expired: "badge-danger" };
 export const StateBadge = ({ state }: { state: RequirementState }) =>
   state === "verified" || state === "missing" ? <span className="muted">{state === "missing" ? "Not yet due" : STATE_LABEL[state]}</span> : <span className={`badge ${STATE_CLASS[state]}`}>{STATE_LABEL[state]}</span>;
+
+/** Signed in, opens the stored file through a one-minute link from the API (the prototype has no files). */
+export function DownloadButton({ doc }: { doc: EmployeeDocument }) {
+  const signedIn = useSignedIn();
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  if (!signedIn) return null;
+  const open = () => {
+    setBusy(true);
+    setFailed(false);
+    api<{ url: string }>("GET", `/documents/${encodeURIComponent(doc.id)}/download`)
+      .then((r) => window.location.assign(r.url))
+      .catch(() => setFailed(true))
+      .finally(() => setBusy(false));
+  };
+  return <Button size="sm" variant="ghost" icon="download" disabled={busy} onClick={open}>{failed ? "Try again" : "Download"}</Button>;
+}
 
 /** What the row says under the document name. */
 export function stateDetail(r: Requirement): string {
@@ -49,6 +67,7 @@ export function DocumentFile({ employee }: { employee: Employee }) {
         </div>
         <div className="req-side">
           <StateBadge state={r.state} />
+          {r.doc && <DownloadButton doc={r.doc} />}
           {r.state === "submitted" && canManage && !self && <Button size="sm" variant="primary" onClick={() => setReviewing(r.doc)}>Review</Button>}
           {r.state !== "submitted" && canUpload(r.type) && <Button size="sm" variant={needsUpload ? "secondary" : "ghost"} onClick={() => setUpload({ type: r.type })}>{r.doc ? "Replace" : "Upload"}</Button>}
           {r.state !== "submitted" && !canUpload(r.type) && needsUpload && <span className="muted small">HR adds this</span>}
@@ -90,7 +109,7 @@ export function DocumentFile({ employee }: { employee: Employee }) {
             {f.other.map((d) => (
               <div key={d.id} className="req">
                 <div className="req-main"><span className="doc"><Icon name="file" size={18} />{d.name}</span><span className="muted small">{CATEGORY_LABEL[d.category]} · {formatDate(d.uploaded_at.slice(0, 10))} · {formatBytes(d.size_bytes)}</span></div>
-                <div className="req-side">{d.status === "submitted" ? (canManage && !self ? <Button size="sm" variant="primary" onClick={() => setReviewing(d)}>Review</Button> : <StateBadge state="submitted" />) : d.status === "rejected" ? <StateBadge state="rejected" /> : null}</div>
+                <div className="req-side"><DownloadButton doc={d} />{d.status === "submitted" ? (canManage && !self ? <Button size="sm" variant="primary" onClick={() => setReviewing(d)}>Review</Button> : <StateBadge state="submitted" />) : d.status === "rejected" ? <StateBadge state="rejected" /> : null}</div>
               </div>
             ))}
           </div>
@@ -108,7 +127,7 @@ export function UploadDialog({ employee, preset, onClose }: { employee: Employee
   const { employee: me, canManage } = useCurrentUser();
   const types = db.document_types.filter((t) => t.active && (canManage || t.employee_can_upload));
   const [typeId, setTypeId] = useState(preset?.id ?? "");
-  const [file, setFile] = useState<{ name: string; size: number } | null>(null);
+  const [file, setFile] = useState<File | null>(null);
   const [issued, setIssued] = useState("");
   const [expires, setExpires] = useState("");
   const [ref, setRef] = useState("");
@@ -116,7 +135,7 @@ export function UploadDialog({ employee, preset, onClose }: { employee: Employee
   const type = types.find((x) => x.id === typeId);
   const own = me.id === employee.id;
   const save = () => {
-    const e = addDocument(employee.id, me.id, { type_id: typeId || null, name: file?.name ?? "", size_bytes: file?.size ?? 0, issued_on: issued || null, expires_on: expires || null, reference_no: ref || null });
+    const e = addDocument(employee.id, me.id, { type_id: typeId || null, name: file?.name ?? "", size_bytes: file?.size ?? 0, issued_on: issued || null, expires_on: expires || null, reference_no: ref || null }, file ?? undefined);
     if (Object.keys(e).length) return setErrors(e);
     onClose();
   };
@@ -134,7 +153,7 @@ export function UploadDialog({ employee, preset, onClose }: { employee: Employee
         )}
         <div className="span-2">
           <Field label="File" hint={file ? `${file.name}, ${formatBytes(file.size)}` : "PDF, JPG or PNG, up to 10 MB."} error={errors.name}>
-            {(id, d) => <input id={id} aria-describedby={d} type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={(ev) => { const x = ev.target.files?.[0]; setFile(x ? { name: x.name, size: x.size } : null); }} />}
+            {(id, d) => <input id={id} aria-describedby={d} type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={(ev) => { const x = ev.target.files?.[0]; setFile(x ?? null); }} />}
           </Field>
         </div>
         <Field label="Issued on" hint={type?.validity_months ? `Valid for ${type.validity_months} months from this date.` : "Optional."} error={errors.issued_on}>
@@ -166,7 +185,7 @@ export function ReviewDialog({ doc, onClose }: { doc: EmployeeDocument; onClose:
   };
   return (
     <Dialog title={`${type?.name ?? doc.name} for ${displayName(owner)}`} description={`${doc.name}, ${formatBytes(doc.size_bytes)}, uploaded ${formatDate(doc.uploaded_at.slice(0, 10))}. Check it against the original before verifying.`} onClose={onClose}
-      footer={<><Button variant="ghost" onClick={() => decide(false)}>Return</Button><Button variant="primary" onClick={() => decide(true)}>Verify</Button></>}>
+      footer={<><DownloadButton doc={doc} /><Button variant="ghost" onClick={() => decide(false)}>Return</Button><Button variant="primary" onClick={() => decide(true)}>Verify</Button></>}>
       <div className="form-grid">
         {errors.body && <p className="callout-warn span-2">{errors.body}</p>}
         <Field label="Issued on" error={errors.issued_on}>{(id, d) => <input id={id} aria-describedby={d} type="date" value={issued} onChange={(ev) => setIssued(ev.target.value)} />}</Field>

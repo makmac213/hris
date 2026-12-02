@@ -39,7 +39,7 @@ import type { Organization, PlanId, ClaimType, HmoPlan, Competency, Goal, Perfor
 import { type AssignmentInput, assignmentId, checkAssignments, leaveNotifications, lockReason, scheduleFor, toAssignments, workDateFor as workDateForDb } from "./schedule";
 import { buildOnboardingTasks, ORG_ID, seed, TEMPLATE_ID, TODAY } from "./mock-data";
 import { probationEndFor } from "./employment";
-import { api, fetchState, uploadTimePhoto } from "./web-api";
+import { api, fetchState, uploadDocument, uploadTimePhoto } from "./web-api";
 import { buildLoan, buildRequest, decidedLoan, patchedLoan, validateDecision, validateLoan, validateLoanPatch, validateLoanRequest, validatePayment, type DecisionInput, type LoanInput, type LoanPatch, type LoanRequestInput } from "./loans";
 
 let db: Database = seed;
@@ -251,6 +251,11 @@ function phTermsForNewHire(locationId: string, start: string): Pick<Employee, "e
 }
 
 export function createEmployee(input: NewEmployeeInput): Employee {
+  const { first_name, last_name, work_email, job_title, department_id, location_id, manager_id, start_date, employment_type, client_id } = input;
+  return addEmployee(input, () => api("POST", "/employees", { first_name, last_name, work_email, job_title, department_id, location_id, manager_id, start_date, employment_type, client_id: client_id ?? null }));
+}
+
+function addEmployee(input: NewEmployeeInput, save?: () => Promise<unknown>): Employee {
   const n = db.employees.length + 1;
   const id = `e${String(n).padStart(2, "0")}x${Date.now().toString(36)}`;
   const employee: Employee = {
@@ -281,20 +286,27 @@ export function createEmployee(input: NewEmployeeInput): Employee {
     ],
     onboarding_cases: [...db.onboarding_cases, kase],
     onboarding_tasks: [...db.onboarding_tasks, ...buildOnboardingTasks(kase.id, input.start_date, null)],
-  });
+  }, save);
   return employee;
 }
 
+/** The fields PATCH /employees/{id} takes. The server sets regularized_on itself. */
+const EMPLOYEE_PATCH = new Set<string>([
+  "job_title", "department_id", "location_id", "client_id", "manager_id", "shift_code_id", "phone", "preferred_name", "pronouns",
+  "employment_status_ph", "probation_end_date", "standards_given_on", "contract_end_date", "birth_date", "status",
+]);
+
 export function updateEmployee(id: string, patch: Partial<Employee>) {
-  commit({ ...db, employees: db.employees.map((e) => (e.id === id ? { ...e, ...patch } : e)) });
+  const body = Object.fromEntries(Object.entries(patch).filter(([k]) => EMPLOYEE_PATCH.has(k)));
+  commit({ ...db, employees: db.employees.map((e) => (e.id === id ? { ...e, ...patch } : e)) }, () => api("PATCH", `/employees/${encodeURIComponent(id)}`, body));
 }
 
 export function setTaskDone(taskId: string, done: boolean) {
   commit({
     ...db,
     onboarding_tasks: db.onboarding_tasks.map((t) =>
-      t.id === taskId ? { ...t, completed_at: done ? `${TODAY}T09:00:00Z` : null } : t),
-  });
+      t.id === taskId ? { ...t, completed_at: done ? `${today()}T09:00:00Z` : null } : t),
+  }, () => api("POST", `/onboarding-tasks/${encodeURIComponent(taskId)}/done`, { done }));
 }
 
 // Assigning a buddy also ticks the matching checklist task, so the two never disagree.
@@ -304,9 +316,9 @@ export function setBuddy(caseId: string, buddyId: string | null) {
     onboarding_cases: db.onboarding_cases.map((c) => (c.id === caseId ? { ...c, buddy_id: buddyId } : c)),
     onboarding_tasks: db.onboarding_tasks.map((t) =>
       t.case_id === caseId && t.title === "Choose an onboarding buddy"
-        ? { ...t, completed_at: buddyId ? (t.completed_at ?? `${TODAY}T09:00:00Z`) : null }
+        ? { ...t, completed_at: buddyId ? (t.completed_at ?? `${today()}T09:00:00Z`) : null }
         : t),
-  });
+  }, () => api("PATCH", `/onboarding-cases/${encodeURIComponent(caseId)}`, { buddy_id: buddyId }));
 }
 
 // ---- Timekeeping -----------------------------------------------------------
@@ -548,7 +560,7 @@ export function regularize(id: string, on: string) {
     ...db,
     employees: db.employees.map((x) => (x.id === id ? { ...x, employment_status_ph: "regular" as const, regularized_on: on, contract_end_date: null } : x)),
     employment_events: [...db.employment_events, { id: `ev-${id}-reg-${on}`, employee_id: id, effective_date: on, kind: "regularized", job_title: e.job_title, department_id: e.department_id, note: "Regularized" }],
-  });
+  }, () => api("POST", `/employees/${encodeURIComponent(id)}/regularize`));
 }
 
 /** Records the last day and reason, and opens the offboarding case with its clearance (docs/offboarding.md). */
@@ -562,7 +574,7 @@ export function separateEmployee(id: string, lastDay: string, reason: Separation
     clearance_items: [...db.clearance_items, ...items],
     employees: db.employees.map((x) => (x.id === id ? { ...x, end_date: lastDay, separation_reason: reason, separation_notice_date: noticeDate, status: lastDay < TODAY ? "offboarded" as const : x.status } : x)),
     employment_events: [...db.employment_events, { id: `ev-${id}-sep-${lastDay}`, employee_id: id, effective_date: lastDay, kind: "separated", job_title: e.job_title, department_id: e.department_id, note: null }],
-  });
+  }, resignationId ? undefined /* accepting a resignation moves with offboarding */ : () => api("POST", `/employees/${encodeURIComponent(id)}/separation`, { last_day: lastDay, reason, notice_date: noticeDate }));
 }
 
 // ---- Organization: departments, branches, clients ----------------------------------
@@ -721,14 +733,20 @@ export function updateLoanSettings(patch: Partial<LoanSettings>) {
 
 // ---- Documents: the 201 file (lib/documents.ts) -------------------------------------
 
-export function addDocument(ownerId: string, uploaderId: string, input: NewDocumentInput): Record<string, string> {
+/** Adds a document. Signed in, `file` is uploaded to private storage first and the server checks it (docs/documents.md). */
+export function addDocument(ownerId: string, uploaderId: string, input: NewDocumentInput, file?: Blob): Record<string, string> {
   const owner = db.employees.find((e) => e.id === ownerId)!;
   const uploader = db.employees.find((e) => e.id === uploaderId)!;
   const errors = validateDocument(db, owner, uploader, input);
   if (Object.keys(errors).length) return errors;
   const doc = buildDocument(db, owner, uploader, input, uid("doc"), ORG_ID, new Date().toISOString());
   const patch = probationPatch({ ...db, employee_documents: [...db.employee_documents, doc] }, doc);
-  commit({ ...db, employee_documents: [...db.employee_documents, doc], employees: patch ? db.employees.map((e) => (e.id === ownerId ? { ...e, ...patch } : e)) : db.employees });
+  if (boot.signedIn && !file) return { name: "Choose a file." };
+  const { type_id, name, issued_on, expires_on, reference_no, category } = input;
+  commit({ ...db, employee_documents: [...db.employee_documents, doc], employees: patch ? db.employees.map((e) => (e.id === ownerId ? { ...e, ...patch } : e)) : db.employees }, async () => {
+    const upload_id = await uploadDocument(ownerId, name, file!);
+    await api("POST", `/employees/${encodeURIComponent(ownerId)}/documents`, { upload_id, type_id, name, issued_on: issued_on ?? null, expires_on: expires_on ?? null, reference_no: reference_no ?? null, ...(category ? { category } : {}) });
+  });
   return {};
 }
 
@@ -743,7 +761,7 @@ export function reviewDocument(id: string, reviewerId: string, input: ReviewInpu
     employee_documents: db.employee_documents.map((d) => (d.id === id ? r.doc : d)),
     employees: r.employeePatch ? db.employees.map((e) => (e.id === doc.employee_id ? { ...e, ...r.employeePatch } : e)) : db.employees,
     notifications: input.verify ? db.notifications : [returnedNotice(db, r.doc, nowIso, uid("ntf"), ORG_ID), ...db.notifications],
-  });
+  }, () => api("POST", `/documents/${encodeURIComponent(id)}/review`, { verify: input.verify, note: input.note ?? null, issued_on: input.issued_on ?? null, expires_on: input.expires_on ?? null }));
   return {};
 }
 
@@ -751,7 +769,10 @@ export function saveDocumentType(row: Omit<DocumentType, "id" | "organization_id
   const errors = validateType(row);
   if (Object.keys(errors).length) return errors;
   const saved: DocumentType = { ...row, id: row.id ?? uid("dt"), organization_id: ORG_ID, name: row.name.trim() };
-  commit({ ...db, document_types: db.document_types.some((t) => t.id === saved.id) ? db.document_types.map((t) => (t.id === saved.id ? saved : t)) : [...db.document_types, saved] });
+  const { id: _id, organization_id: _org, ...body } = saved;
+  const exists = db.document_types.some((t) => t.id === saved.id);
+  commit({ ...db, document_types: exists ? db.document_types.map((t) => (t.id === saved.id ? saved : t)) : [...db.document_types, saved] },
+    () => (exists ? api("PATCH", `/document-types/${encodeURIComponent(saved.id)}`, body) : api("POST", "/document-types", body)));
   return {};
 }
 
@@ -1049,7 +1070,7 @@ export function hireApplicant(actorId: string, id: string): Record<string, strin
   const a = appById(id);
   const errors = validateHire(db, actorById(actorId), a);
   if (failed(errors)) return errors;
-  const employee = createEmployee(hireInput(db, a));
+  const employee = addEmployee(hireInput(db, a)); // moves to the API with recruitment
   const now = caseNow();
   const hired = hiredApplication(a, employee.id, actorId, now);
   const apps = db.applications.map((x) => (x.id === a.id ? hired : x));

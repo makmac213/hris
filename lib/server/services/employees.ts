@@ -109,6 +109,8 @@ export const UpdateEmployee = z.object({
   shift_code_id: z.string().nullable(), phone: z.string().nullable(), preferred_name: z.string().nullable(), pronouns: z.string().nullable(),
   employment_status_ph: z.enum(["probationary", "regular", "project", "seasonal", "casual", "fixed_term"]),
   probation_end_date: isoDate.nullable(), standards_given_on: isoDate.nullable(), contract_end_date: isoDate.nullable(), birth_date: isoDate.nullable(),
+  // Leaving is recorded with POST /employees/{id}/separation, so "offboarded" isn't set here.
+  status: z.enum(["active", "onboarding", "on_leave"]),
 }).partial().strict();
 export async function updateEmployee(ctx: Ctx, id: string, body: unknown) {
   requirePrivileged(ctx, "employees:write");
@@ -127,7 +129,10 @@ export async function updateEmployee(ctx: Ctx, id: string, body: unknown) {
   if (["project", "seasonal", "fixed_term"].includes(next.employment_status_ph ?? "") && !next.contract_end_date) {
     throw invalid({ contract_end_date: "Project, seasonal and fixed-term employment needs an end date." });
   }
-  const [row] = await ctx.repo.update("employees", "id", id, patch as Partial<Employee>);
+  if (patch.status && e.status === "offboarded") throw conflict("This person has left. Their status can't change.");
+  // Made regular here: the date it happened. Moved off regular: no regularization date.
+  const regularized = patch.employment_status_ph === undefined ? {} : { regularized_on: patch.employment_status_ph === "regular" ? e.regularized_on ?? today(ctx) : null };
+  const [row] = await ctx.repo.update("employees", "id", id, { ...patch, ...regularized } as Partial<Employee>);
   return row;
 }
 

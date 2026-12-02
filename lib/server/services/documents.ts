@@ -90,7 +90,7 @@ export async function startUpload(ctx: Ctx, employeeId: string, body: unknown) {
   const uploadId = ctx.repo.newId("doc");
   const path = documentPath(ctx.orgId, owner.id, uploadId);
   const { url, token } = await fileStore().uploadUrl(DOCUMENTS_BUCKET, path);
-  return { upload_id: uploadId, upload_url: url, upload_token: token, content_type: CONTENT_TYPE[kind], max_bytes: MAX_FILE_BYTES };
+  return { upload_id: uploadId, path, upload_url: url, upload_token: token, content_type: CONTENT_TYPE[kind], max_bytes: MAX_FILE_BYTES };
 }
 
 export const NewDocument = z.object({
