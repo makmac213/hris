@@ -1,3 +1,4 @@
+import "server-only";
 import { availableReports, CATEGORY_LABEL, parseParams, runReport, viewerFor } from "@/lib/reports";
 import { csvFilename, toCsv } from "@/lib/reports/csv";
 import { type Ctx, requireScope } from "../context";

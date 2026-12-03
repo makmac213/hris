@@ -1,4 +1,5 @@
 // The 201 file (docs/documents.md). Same rules as the web app: lib/documents.ts.
+import "server-only";
 
 import { z } from "zod";
 import { DOCUMENTS_BUCKET, DOWNLOAD_URL_SECONDS, fileStore } from "../storage";
@@ -7,10 +8,10 @@ import {
   buildDocument, canSeeFile, documentAlerts, documentNotifications, fileOf, probationPatch, returnedNotice, reviewed, validateDocument,
   validateReview, validateType, type Requirement,
 } from "@/lib/documents";
-import type { DocumentCategory, DocumentType } from "@/lib/types";
+import type { Database, DocumentCategory, DocumentType } from "@/lib/types";
 import { type Ctx, isPrivileged, requirePrivileged, requireScope } from "../context";
 import { conflict, forbidden, invalid, notFound } from "../errors";
-import { isoDate, parse } from "../validate";
+import { isoDate, parse, patchOf } from "../validate";
 
 const today = (ctx: Ctx) => ctx.now.slice(0, 10);
 const CATEGORIES = ["contract", "identity", "government", "clearance", "medical", "education", "employment", "tax", "policy", "other"] as [DocumentCategory, ...DocumentCategory[]];
@@ -24,13 +25,17 @@ function check(errors: Record<string, string>) {
 /** A person, or for an API key the org's admin view. */
 const viewer = (ctx: Ctx) => (ctx.principal.kind === "user" ? ctx.principal.employee : { id: "api", role: "admin" as const });
 
+/** An API key sees sensitive documents (government ids, medical, clearances) only with documents:sensitive (security audit M2). */
+const hidesSensitive = (ctx: Ctx) => ctx.principal.kind === "key" && !ctx.principal.key.scopes.includes("documents:sensitive");
+const sensitiveTypes = (db: Database) => new Set(db.document_types.filter((t) => t.sensitive).map((t) => t.id));
+
 const reqOut = (r: Requirement) => ({
   type_id: r.type.id, type_name: r.type.name, required: r.required, state: r.state, due: r.due, expires: r.expires,
   document_id: r.doc?.id ?? null, history: r.history.map((d) => d.id),
 });
 
 export async function listTypes(ctx: Ctx) {
-  requireScope(ctx, "employees:read");
+  requireScope(ctx, "documents:read");
   const db = await ctx.repo.snapshot(ctx.orgId);
   return { data: db.document_types };
 }
@@ -42,15 +47,15 @@ export const TypeBody = z.object({
 }).strict();
 
 export async function createType(ctx: Ctx, body: unknown) {
-  requirePrivileged(ctx, "employees:write");
+  requirePrivileged(ctx, "documents:write");
   const input = parse(TypeBody, body);
   check(validateType(input));
   return ctx.repo.insert("document_types", { ...input, id: ctx.repo.newId("dt"), organization_id: ctx.orgId, name: input.name.trim() });
 }
 
 export async function updateType(ctx: Ctx, id: string, body: unknown) {
-  requirePrivileged(ctx, "employees:write");
-  const patch = parse(TypeBody.partial(), body) as Partial<DocumentType>;
+  requirePrivileged(ctx, "documents:write");
+  const patch = parse(patchOf(TypeBody), body) as Partial<DocumentType>;
   const db = await ctx.repo.snapshot(ctx.orgId);
   const row = db.document_types.find((t) => t.id === id);
   if (!row) throw notFound("Document type");
@@ -60,16 +65,19 @@ export async function updateType(ctx: Ctx, id: string, body: unknown) {
 }
 
 export async function getFile(ctx: Ctx, employeeId: string) {
-  requireScope(ctx, "employees:read");
+  requireScope(ctx, "documents:read");
   const db = await ctx.repo.snapshot(ctx.orgId);
   const e = db.employees.find((x) => x.id === employeeId);
   if (!e) throw notFound("Employee");
   if (!canSeeFile(viewer(ctx), e.id)) throw forbidden("A 201 file is private: the person, admin and HR.");
   const f = fileOf(db, e, today(ctx));
+  const hidden = hidesSensitive(ctx) ? sensitiveTypes(db) : new Set<string>();
+  const shown = (typeId: string | null) => !typeId || !hidden.has(typeId);
   return {
     employee_id: e.id, complete: f.complete, done: f.done, total: f.total, counts: f.counts,
-    requirements: f.requirements.map(reqOut),
-    documents: db.employee_documents.filter((d) => d.employee_id === e.id).sort((a, b) => b.uploaded_at.localeCompare(a.uploaded_at)),
+    // A key without documents:sensitive still sees whether a sensitive requirement is met, not the document itself.
+    requirements: f.requirements.map((r) => (shown(r.type.id) ? reqOut(r) : { ...reqOut(r), document_id: null, history: [] })),
+    documents: db.employee_documents.filter((d) => d.employee_id === e.id && shown(d.type_id)).sort((a, b) => b.uploaded_at.localeCompare(a.uploaded_at)),
   };
 }
 
@@ -79,7 +87,7 @@ export async function getFile(ctx: Ctx, employeeId: string) {
 export const UploadBody = z.object({ name: z.string().min(1).max(200), size_bytes: z.number().int().min(1).max(MAX_FILE_BYTES) }).strict();
 
 export async function startUpload(ctx: Ctx, employeeId: string, body: unknown) {
-  requireScope(ctx, "employees:write");
+  requireScope(ctx, "documents:write");
   const input = parse(UploadBody, body);
   const db = await ctx.repo.snapshot(ctx.orgId);
   const owner = db.employees.find((x) => x.id === employeeId);
@@ -99,7 +107,7 @@ export const NewDocument = z.object({
 }).strict();
 
 export async function addDocument(ctx: Ctx, employeeId: string, body: unknown) {
-  requireScope(ctx, "employees:write");
+  requireScope(ctx, "documents:write");
   const { upload_id, ...input } = parse(NewDocument, body);
   const db = await ctx.repo.snapshot(ctx.orgId);
   const owner = db.employees.find((x) => x.id === employeeId);
@@ -122,10 +130,11 @@ export async function addDocument(ctx: Ctx, employeeId: string, body: unknown) {
 
 /** A link to the file that works for a minute, after the same check as the 201 file. Managers never get one. */
 export async function download(ctx: Ctx, id: string) {
-  requireScope(ctx, "employees:read");
+  requireScope(ctx, "documents:read");
   const db = await ctx.repo.snapshot(ctx.orgId);
   const doc = db.employee_documents.find((d) => d.id === id);
   if (!doc || !canSeeFile(viewer(ctx), doc.employee_id)) throw notFound("Document");
+  if (hidesSensitive(ctx) && doc.type_id && sensitiveTypes(db).has(doc.type_id)) throw notFound("Document");
   const url = await fileStore().downloadUrl(DOCUMENTS_BUCKET, doc.storage_path, downloadName(doc.name));
   return { url, expires_in: DOWNLOAD_URL_SECONDS };
 }
@@ -133,7 +142,7 @@ export async function download(ctx: Ctx, id: string) {
 export const Review = z.object({ verify: z.boolean(), note: z.string().max(500).nullable().optional(), issued_on: isoDate.nullable().optional(), expires_on: isoDate.nullable().optional() }).strict();
 
 export async function review(ctx: Ctx, id: string, body: unknown) {
-  requirePrivileged(ctx, "employees:write");
+  requirePrivileged(ctx, "documents:write");
   if (ctx.principal.kind !== "user") throw forbidden("A person reviews documents, not an API key.");
   const input = parse(Review, body);
   const db = await ctx.repo.snapshot(ctx.orgId);
@@ -150,7 +159,7 @@ export async function review(ctx: Ctx, id: string, body: unknown) {
 
 export const AlertsQuery = z.object({ state: z.enum(["overdue", "rejected", "submitted", "expiring", "expired"]).optional() });
 export async function alerts(ctx: Ctx, query: unknown) {
-  requirePrivileged(ctx, "employees:read");
+  requirePrivileged(ctx, "documents:read");
   const q = parse(AlertsQuery, query);
   const db = await ctx.repo.snapshot(ctx.orgId);
   return {
@@ -161,7 +170,7 @@ export async function alerts(ctx: Ctx, query: unknown) {
 
 /** For a daily job: sends the expiry notifications that are due and haven't gone out. */
 export async function runAlerts(ctx: Ctx) {
-  requireScope(ctx, "employees:write");
+  requireScope(ctx, "documents:write");
   if (!isPrivileged(ctx)) throw forbidden("Only admin and HR can do this.");
   const db = await ctx.repo.snapshot(ctx.orgId);
   const sent = documentNotifications(db, today(ctx), ctx.now, (p) => ctx.repo.newId(p), ctx.orgId);

@@ -1,3 +1,4 @@
+import "server-only";
 import { z } from "zod";
 import { insertCase } from "./offboarding";
 import type { Employee, EmploymentStatusPH, SeparationReason } from "@/lib/types";
@@ -7,7 +8,7 @@ import type { Payslip } from "@/lib/payroll";
 import { leaveBalance, leaveTypesFor } from "@/lib/leave";
 import { buildOnboardingTasks, TEMPLATE_ID } from "@/lib/mock-data";
 import { addDays } from "@/lib/format";
-import { type Ctx, canSee, isPrivileged, requirePrivileged, requireScope, selfId } from "../context";
+import { type Ctx, canSee, isPrivileged, requirePrivileged, requireScope, requireSomeoneElse, selfId } from "../context";
 import { conflict, forbidden, invalid, notFound } from "../errors";
 import { isoDate, listQuery, paginate, parse } from "../validate";
 
@@ -116,6 +117,8 @@ export async function updateEmployee(ctx: Ctx, id: string, body: unknown) {
   requirePrivileged(ctx, "employees:write");
   const patch = parse(UpdateEmployee, body);
   const { db, e } = await find(ctx, id);
+  // Your own phone, name and pronouns are yours to change; the rest of your record is someone else's call.
+  if (Object.keys(patch).some((k) => !["phone", "preferred_name", "pronouns"].includes(k))) requireSomeoneElse(ctx, db, id, "employment record");
   const next = { ...e, ...patch };
   if (patch.manager_id === id) throw invalid({ manager_id: "Someone can't be their own manager." });
   if (patch.manager_id && !db.employees.some((x) => x.id === patch.manager_id)) throw invalid({ manager_id: "Unknown manager." });
@@ -138,7 +141,8 @@ export async function updateEmployee(ctx: Ctx, id: string, body: unknown) {
 
 export async function regularize(ctx: Ctx, id: string) {
   requirePrivileged(ctx, "employees:write");
-  const { e } = await find(ctx, id);
+  const { db, e } = await find(ctx, id);
+  requireSomeoneElse(ctx, db, id, "employment record");
   const status = e.employment_status_ph as EmploymentStatusPH | null;
   if (!status) throw conflict("Employment terms apply to people in a Philippine office only.");
   if (status === "regular") throw conflict("Already regular.");
@@ -167,6 +171,7 @@ export async function separate(ctx: Ctx, id: string, body: unknown) {
   requirePrivileged(ctx, "employees:write");
   const input = parse(Separation, body);
   const { db, e } = await find(ctx, id);
+  requireSomeoneElse(ctx, db, id, "employment record");
   if (e.end_date) throw conflict(`A last day is already recorded (${e.end_date}).`);
   if (input.last_day < e.start_date) throw invalid({ last_day: "The last day can't be before the start date." });
   const [row] = await ctx.repo.update("employees", "id", id, {

@@ -1,4 +1,5 @@
 // The /api/v1 request pipeline: authenticate, route, validate, run, and shape every response the same way.
+import "server-only";
 
 import { actorFor, diffDatabases } from "@/lib/audit";
 import { createHash, randomUUID } from "node:crypto";

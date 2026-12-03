@@ -7,7 +7,7 @@ import { useState } from "react";
 import { browserAuthClient } from "@/lib/supabase/browser";
 import { Button, Field } from "@/components/ui";
 
-type Discover = { method: "sso"; provider: "google" | "microsoft" | "saml"; organization: string } | { method: "password" };
+type Discover = { method: "sso"; provider: "google" | "microsoft" | "saml" } | { method: "password" };
 
 /** Only paths inside the app, so the link can't send someone to another site after signing in. */
 export const safeNext = (next: string) => (/^\/(?!\/)[\w\-/?=&%.]*$/.test(next) ? next : "/");

@@ -1,6 +1,7 @@
 // Rate limits for /api/v1 (docs/security-audit.md, H3). Fixed windows, counted in a shared store when one is
 // configured (Upstash Redis over REST: UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN), otherwise in this
 // process. The in-process store only limits one server instance, so production sets the Redis variables.
+import "server-only";
 
 export interface Limit { key: string; max: number; windowSec: number }
 export type LimitResult = { ok: true } | { ok: false; retryAfter: number };

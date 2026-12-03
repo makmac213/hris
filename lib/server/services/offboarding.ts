@@ -1,5 +1,6 @@
 // Offboarding: resignations, offboarding cases and clearance, the asset register, certificates of employment (docs/offboarding.md).
 // Same rules as the web app: lib/offboarding.ts.
+import "server-only";
 
 import { z } from "zod";
 import {
@@ -9,7 +10,7 @@ import {
 import type { Asset, CoeRequest, Database, Employee, OffboardingCase, SeparationReason } from "@/lib/types";
 import { type Ctx, isPrivileged, requirePrivileged, requireScope, selfId } from "../context";
 import { conflict, forbidden, invalid, notFound } from "../errors";
-import { isoDate, parse } from "../validate";
+import { isoDate, parse, patchOf } from "../validate";
 
 const today = (ctx: Ctx) => ctx.now.slice(0, 10);
 const viewer = (ctx: Ctx) => (ctx.principal.kind === "user" ? ctx.principal.employee : ({ id: "api", role: "admin" } as Employee));
@@ -35,7 +36,7 @@ export async function insertCase(ctx: Ctx, db: Database, e: Employee, lastDay: s
 
 export const ResignationsQuery = z.object({ status: z.enum(["submitted", "accepted", "withdrawn"]).optional() });
 export async function listResignations(ctx: Ctx, query: unknown) {
-  requireScope(ctx, "employees:read");
+  requireScope(ctx, "offboarding:read");
   const q = parse(ResignationsQuery, query);
   const db = await ctx.repo.snapshot(ctx.orgId);
   const me = selfId(ctx);
@@ -54,7 +55,7 @@ export async function fileResignation(ctx: Ctx, body: unknown) {
 
 export const AcceptBody = z.object({ last_day: isoDate, waiver_note: z.string().max(1000).nullable().optional() }).strict();
 export async function acceptResignation(ctx: Ctx, id: string, body: unknown) {
-  requirePrivileged(ctx, "employees:write");
+  requirePrivileged(ctx, "offboarding:write");
   const input = parse(AcceptBody, body);
   const db = await ctx.repo.snapshot(ctx.orgId);
   const r = db.resignations.find((x) => x.id === id);
@@ -95,16 +96,18 @@ function caseView(db: Database, k: OffboardingCase, t: string) {
 
 export const CasesQuery = z.object({ status: z.enum(["open", "closed"]).optional() });
 export async function listCases(ctx: Ctx, query: unknown) {
-  requireScope(ctx, "employees:read");
+  requireScope(ctx, "offboarding:read");
   const q = parse(CasesQuery, query);
   const db = await ctx.repo.snapshot(ctx.orgId);
   const v = viewer(ctx);
   const rows = db.offboarding_cases.filter((k) => caseAccess(db, v, k) && (!q.status || (q.status === "open" ? !k.closed_at : !!k.closed_at)));
-  return { data: rows.map((k) => ({ ...k, progress: caseProgress(db, k), open: openPoints(db, k) })) };
+  // As on one case: only admin and HR see exit interview notes and pay, and never on their own case.
+  const shown = (k: (typeof rows)[number]) => (caseAccess(db, v, k) === "hr" ? k : { ...k, exit_interview: null, final_pay_amount: null });
+  return { data: rows.map((k) => ({ ...shown(k), progress: caseProgress(db, k), open: openPoints(db, k) })) };
 }
 
 export async function getCase(ctx: Ctx, id: string) {
-  requireScope(ctx, "employees:read");
+  requireScope(ctx, "offboarding:read");
   const db = await ctx.repo.snapshot(ctx.orgId);
   const k = db.offboarding_cases.find((x) => x.id === id);
   const access = k && caseAccess(db, viewer(ctx), k);
@@ -116,7 +119,7 @@ export async function getCase(ctx: Ctx, id: string) {
 
 export const StartBody = z.object({ employee_id: z.string() }).strict();
 export async function startCase(ctx: Ctx, body: unknown) {
-  requirePrivileged(ctx, "employees:write");
+  requirePrivileged(ctx, "offboarding:write");
   const { employee_id } = parse(StartBody, body);
   const db = await ctx.repo.snapshot(ctx.orgId);
   const e = db.employees.find((x) => x.id === employee_id);
@@ -136,7 +139,7 @@ async function closeIfDone(ctx: Ctx, id: string) {
 
 export const TickBody = z.object({ done: z.boolean(), note: z.string().max(500).nullable().optional() }).strict();
 export async function tick(ctx: Ctx, caseId: string, itemId: string, body: unknown) {
-  requireScope(ctx, "employees:write");
+  requireScope(ctx, "offboarding:write");
   const input = parse(TickBody, body);
   const db = await ctx.repo.snapshot(ctx.orgId);
   const k = db.offboarding_cases.find((x) => x.id === caseId);
@@ -149,10 +152,11 @@ export async function tick(ctx: Ctx, caseId: string, itemId: string, body: unkno
 }
 
 async function hrCase(ctx: Ctx, id: string) {
-  requirePrivileged(ctx, "employees:write");
+  requirePrivileged(ctx, "offboarding:write");
   const db = await ctx.repo.snapshot(ctx.orgId);
   const k = db.offboarding_cases.find((x) => x.id === id);
   if (!k) throw notFound("Case");
+  if (k.employee_id === selfId(ctx)) throw forbidden("Someone else in admin or HR handles your own offboarding.");
   return { db, k };
 }
 
@@ -186,7 +190,7 @@ export async function saveExitInterview(ctx: Ctx, id: string, body: unknown) {
 
 export const AssetsQuery = z.object({ employee_id: z.string().optional() });
 export async function listAssets(ctx: Ctx, query: unknown) {
-  requireScope(ctx, "employees:read");
+  requireScope(ctx, "offboarding:read");
   const q = parse(AssetsQuery, query);
   const db = await ctx.repo.snapshot(ctx.orgId);
   const who = isPrivileged(ctx) ? q.employee_id : selfId(ctx);
@@ -199,7 +203,7 @@ export const AssetBody = z.object({
   employee_id: z.string().nullable().optional(), issued_on: isoDate.nullable().optional(),
 }).strict();
 export async function createAsset(ctx: Ctx, body: unknown) {
-  requirePrivileged(ctx, "employees:write");
+  requirePrivileged(ctx, "offboarding:write");
   const input = parse(AssetBody, body);
   const db = await ctx.repo.snapshot(ctx.orgId);
   check(validateAsset(db, input));
@@ -212,8 +216,8 @@ export async function createAsset(ctx: Ctx, body: unknown) {
 
 /** Change an asset. Moving it to someone else, or to no one, records the return. */
 export async function updateAsset(ctx: Ctx, id: string, body: unknown) {
-  requirePrivileged(ctx, "employees:write");
-  const patch = parse(AssetBody.partial(), body);
+  requirePrivileged(ctx, "offboarding:write");
+  const patch = parse(patchOf(AssetBody), body);
   const db = await ctx.repo.snapshot(ctx.orgId);
   const old = db.assets.find((a) => a.id === id);
   if (!old) throw notFound("Asset");
@@ -234,7 +238,7 @@ const coeView = (r: CoeRequest) => ({ ...r, due: coeDue(r) });
 
 export const CoeQuery = z.object({ employee_id: z.string().optional(), status: z.enum(["requested", "issued"]).optional() });
 export async function listCoe(ctx: Ctx, query: unknown) {
-  requireScope(ctx, "employees:read");
+  requireScope(ctx, "offboarding:read");
   const q = parse(CoeQuery, query);
   const db = await ctx.repo.snapshot(ctx.orgId);
   const who = isPrivileged(ctx) ? q.employee_id : selfId(ctx);
@@ -253,7 +257,7 @@ export async function requestCoe(ctx: Ctx, body: unknown) {
 }
 
 export async function issueCoe(ctx: Ctx, id: string) {
-  requirePrivileged(ctx, "employees:write");
+  requirePrivileged(ctx, "offboarding:write");
   const v = person(ctx);
   const db = await ctx.repo.snapshot(ctx.orgId);
   const r = db.coe_requests.find((x) => x.id === id);

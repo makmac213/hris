@@ -82,7 +82,7 @@ test("SSO: needs a verified domain; requiring it needs Plus and an admin on the 
 
 test("signing in: discovery, password off when required, and SSO links only existing people", () => {
   const o = { org: org(), domains: seed.sso_domains };
-  assert.deepEqual(discover([o], "Carlo.Bautista@halden.co"), { method: "sso", provider: "google", organization: "Halden" });
+  assert.deepEqual(discover([o], "Carlo.Bautista@halden.co"), { method: "sso", provider: "google" });
   assert.deepEqual(discover([o], "someone@acme.ph"), { method: "password" });
   assert.ok(passwordAllowed(org(), seed.sso_domains, "leah.santos@halden.co"));
   assert.ok(!passwordAllowed(org({ sso_required: true }), seed.sso_domains, "leah.santos@halden.co"));
@@ -221,7 +221,7 @@ test("API: claim and verify a domain, then require SSO; sign-in discovery follow
   const put = await call("PUT", "/organization/sso", "e04", { provider: "microsoft", tenant_id: "72F988BF-86F1-41AF-91AB-2D7CD011DB47", required: true });
   assert.equal(put.body.tenant_id, "72f988bf-86f1-41af-91ab-2d7cd011db47");
   assert.deepEqual([put.body.provider, put.body.required], ["microsoft", true]);
-  assert.deepEqual((await call("POST", "/auth/discover", null, { email: "x@halden.ph" })).body, { method: "sso", provider: "microsoft", organization: "Halden" });
+  assert.deepEqual((await call("POST", "/auth/discover", null, { email: "x@halden.ph" })).body, { method: "sso", provider: "microsoft" });
   assert.deepEqual((await call("POST", "/auth/discover", null, { email: "x@nowhere.ph" })).body, { method: "password" });
   assert.equal((await call("PUT", "/billing/plan", "e04", { plan: "standard" })).status, 422, "Standard can't require SSO");
 });
@@ -249,4 +249,13 @@ test("API: post an announcement for a client team; they read and acknowledge it;
   assert.equal(r.body.acknowledged, 1);
   assert.ok(r.body.not_acknowledged.includes("e43") && !r.body.not_acknowledged.includes("e42"));
   assert.equal((await call("POST", "/announcements/ann-13th/acknowledge", "e42")).status, 409, "doesn't ask for one");
+});
+
+test("SAML metadata URLs must be public https addresses (audit L6)", async () => {
+  const { publicHttpsUrl } = await import("@/lib/saas");
+  assert.equal(publicHttpsUrl("https://login.example.com/saml/metadata"), true);
+  for (const bad of ["http://idp.example.com/m", "https://169.254.169.254/latest", "https://127.0.0.1/m", "https://[::1]/m", "https://localhost/m",
+    "https://idp.corp/m", "https://user:pw@idp.example.com/m", "https://idp.example.com:8443/m", "https://intranet/m", "https://0x7f000001/m", "not a url"]) {
+    assert.equal(publicHttpsUrl(bad), false, bad);
+  }
 });

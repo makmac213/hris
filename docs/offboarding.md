@@ -73,7 +73,7 @@ HR issues it within 3 days of the request (LA 06-20). The certificate states the
 | `GET`, `POST /resignations`, `POST /resignations/{id}/accept`, `…/withdraw` | File, accept and withdraw resignations | The person files and withdraws; admin, HR accept |
 | `GET /offboarding`, `POST /offboarding`, `GET /offboarding/{id}` | Cases; start one for a separation recorded without one | Admin, HR; managers read their team's |
 | `POST /offboarding/{id}/items/{item_id}` | Tick or untick a clearance item | The item's owner |
-| `POST /offboarding/{id}/final-pay`, `…/form-2316`, `…/exit-interview` | Record final pay released, 2316 given, exit interview notes | Admin, HR |
+| `POST /offboarding/{id}/final-pay`, `…/form-2316`, `…/exit-interview` | Record final pay released, 2316 given, exit interview notes | Admin, HR; never on their own case, which they see as the person does |
 | `GET`, `POST /assets`, `PATCH /assets/{id}` | The asset register; issue and return | Admin, HR; people read their own |
 | `GET`, `POST /coe-requests`, `POST /coe-requests/{id}/issue` | Request and issue certificates | The person requests; admin, HR issue |
 

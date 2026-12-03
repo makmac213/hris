@@ -1,4 +1,5 @@
 // Overtime, time correction and leave requests: file, list, decide, withdraw.
+import "server-only";
 
 import { z } from "zod";
 import type { CorrectionRequest, Database, LeaveRequest, OvertimeRequest, TimeRecord } from "@/lib/types";

@@ -1,6 +1,7 @@
 // File storage (docs/security-audit.md, H5). Buckets are private: people upload and download only through
 // short-lived signed URLs that the API creates after its own permission checks. In memory mode, uploads are
 // simulated with putMemoryObject so tests can check the same rules.
+import "server-only";
 
 import { dataMode } from "./repo";
 import { serviceClient } from "./repo/supabase";

@@ -1,10 +1,11 @@
 // Departments, branches (locations) and client accounts, and moving people between them.
+import "server-only";
 
 import { z } from "zod";
 import type { Client, Department, Employee, Location } from "@/lib/types";
 import { type Ctx, requirePrivileged, requireScope } from "../context";
 import { conflict, invalid, notFound } from "../errors";
-import { parse } from "../validate";
+import { parse, patchOf } from "../validate";
 
 const REGIONS = ["NCR", "CAR", "I", "II", "III", "IV-A", "IV-B", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII", "BARMM"] as const;
 const active = (e: Employee) => e.status !== "offboarded";
@@ -28,7 +29,7 @@ export async function createDepartment(ctx: Ctx, body: unknown) {
 }
 export async function updateDepartment(ctx: Ctx, id: string, body: unknown) {
   requirePrivileged(ctx, "employees:write");
-  const patch = parse(SaveDepartment.partial().strict(), body);
+  const patch = parse(patchOf(SaveDepartment), body);
   const db = await ctx.repo.snapshot(ctx.orgId);
   const cur = db.departments.find((d) => d.id === id);
   if (!cur) throw notFound("Department");
@@ -73,7 +74,7 @@ export async function createBranch(ctx: Ctx, body: unknown) {
 }
 export async function updateBranch(ctx: Ctx, id: string, body: unknown) {
   requirePrivileged(ctx, "employees:write");
-  const patch = parse(SaveBranch.partial().strict(), body);
+  const patch = parse(patchOf(SaveBranch), body);
   const db = await ctx.repo.snapshot(ctx.orgId);
   const cur = db.locations.find((l) => l.id === id);
   if (!cur) throw notFound("Branch");
@@ -116,7 +117,7 @@ export async function createClient(ctx: Ctx, body: unknown) {
   const row: Client = { id: ctx.repo.newId("cl"), organization_id: ctx.orgId, ...input, archived_at: null };
   return ctx.repo.insert("clients", row);
 }
-export const UpdateClient = SaveClient.partial().extend({ archived: z.boolean().optional() }).strict();
+export const UpdateClient = patchOf(SaveClient).extend({ archived: z.boolean().optional() }).strict();
 export async function updateClient(ctx: Ctx, id: string, body: unknown) {
   requirePrivileged(ctx, "employees:write");
   const { archived, ...patch } = parse(UpdateClient, body);

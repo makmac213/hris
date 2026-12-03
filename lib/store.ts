@@ -21,7 +21,7 @@ import {
 } from "./performance";
 import {
   anonymized, buildApplication, buildInterview, buildOpening, hireCompensation, hiredApplication, hireInput, movedApplication, offeredApplication, openingAfterHire, respondedApplication,
-  retentionDue, scrubbedInterview, validateApplication, validateFeedback, validateHire, validateInterview, validateOffer, validateOfferResponse, validateOpening,
+  openApplication, retentionDue, scrubbedInterview, validateApplication, withReferral, validateFeedback, validateHire, validateInterview, validateOffer, validateOfferResponse, validateOpening,
   validateOpeningStatus, validateRequester, validateStage, type CandidateInput, type FeedbackInput, type InterviewInput, type OfferInput, type OpeningInput, type StageInput,
 } from "./recruitment";
 import {
@@ -1086,8 +1086,15 @@ export function setOpeningStatus(actorId: string, id: string, status: "open" | "
 export function addApplicant(actorId: string, openingId: string, input: CandidateInput): Record<string, string> & { id?: string } {
   const errors = validateApplication(db, actorById(actorId), openingId, input);
   if (failed(errors)) return errors;
-  const { candidate, application, isNew } = buildApplication(db, openingId, input, actorId, { candidate: uid("cand"), application: uid("app") }, ORG_ID, caseNow());
   const fields = pick(input, ["first_name", "last_name", "email", "phone", "resume_name", "notes", "consent_future"]);
+  const existing = input.source === "referral" ? openApplication(db, openingId, input.email) : undefined;
+  if (existing) {
+    // Already applied: the referral is noted on their application, and the referrer hears the same thanks (audit M4).
+    commit({ ...db, applications: db.applications.map((a) => (a.id === existing.id ? withReferral(a, actorId, caseNow()) : a)) },
+      () => api("POST", "/referrals", { opening_id: openingId, ...fields }));
+    return {};
+  }
+  const { candidate, application, isNew } = buildApplication(db, openingId, input, actorId, { candidate: uid("cand"), application: uid("app") }, ORG_ID, caseNow());
   commit({ ...db, candidates: isNew ? [...db.candidates, candidate] : db.candidates.map((c) => (c.id === candidate.id ? candidate : c)), applications: [...db.applications, application] },
     () => (input.source === "referral" ? api("POST", "/referrals", { opening_id: openingId, ...fields }) : api("POST", "/applications", { opening_id: openingId, source: input.source, ...fields })));
   return { id: application.id };

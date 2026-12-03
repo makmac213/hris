@@ -1,4 +1,5 @@
 // One error type for the whole server. The HTTP layer turns it into the API's error envelope.
+import "server-only";
 
 export type ErrorCode = "unauthenticated" | "forbidden" | "not_found" | "validation_failed" | "conflict" | "payment_required" | "rate_limited" | "payload_too_large" | "internal";
 

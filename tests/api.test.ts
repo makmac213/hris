@@ -534,3 +534,72 @@ test("SSO domains: admin removes one, but not the last verified domain while sin
   const sso = await call("GET", "/organization/sso", { as: "e04" });
   if (sso.body.provider !== "password") assert.equal((await call("DELETE", "/organization/sso/domains/halden.co", { as: "e04" })).status, 409);
 });
+
+test("admin and HR don't change their own loans, pay, leave or record (audit M1)", async () => {
+  const loan = { employee_id: "e10", kind: "company_loan", principal: 20000, monthly_amortization: 2000, first_deduction_on: "2026-12-15" };
+  const own = await call("POST", "/loans", { as: "e10", body: loan });
+  assert.equal(own.status, 403);
+  assert.match(own.body.error.message, /Someone else in admin or HR/);
+  const made = await call("POST", "/loans", { as: "e22", body: loan });
+  assert.equal(made.status, 201);
+  assert.equal((await call("PATCH", `/loans/${made.body.id}`, { as: "e10", body: { status: "stopped", stop_reason: "x" } })).status, 403);
+  assert.equal((await call("POST", `/loans/${made.body.id}/payments`, { as: "e10", body: { amount: 20000, paid_on: "2026-11-30", method: "adjustment" } })).status, 403);
+  assert.equal((await call("PATCH", "/employees/e10/compensation", { as: "e10", body: { rate: 999999 } })).status, 403);
+  assert.equal((await call("PATCH", "/employees/e10/payroll-settings", { as: "e10", body: { pagibig_voluntary: 100 } })).status, 403);
+  assert.equal((await call("POST", "/pay-items", { as: "e10", body: { employee_id: "e10", direction: "earning", category: "taxable_allowance", label: "Bonus", amount: 5000, schedule: "every_cutoff", start_date: "2026-12-01" } })).status, 403);
+  assert.equal((await call("POST", "/leave-adjustments", { as: "e10", body: { employee_id: "e10", leave_type_id: "lt-vl", year: 2026, days: 10, note: "extra days" } })).status, 403);
+  assert.equal((await call("PATCH", "/employees/e10", { as: "e10", body: { job_title: "Chief People Officer" } })).status, 403);
+  assert.equal((await call("POST", "/employees/e10/separation", { as: "e10", body: { last_day: "2026-12-31", reason: "resignation" } })).status, 403);
+  // Their own phone and name are still theirs to change, and someone else in HR can change the rest.
+  assert.equal((await call("PATCH", "/employees/e10", { as: "e10", body: { phone: "+63 917 000 0000" } })).status, 200);
+  assert.equal((await call("PATCH", "/employees/e10", { as: "e22", body: { job_title: "Chief People Officer" } })).status, 200);
+});
+
+test("API keys need their own scope for 201 files, discipline, benefits and offboarding (audit M2)", async () => {
+  const directory = apiKey(["employees:read"]);
+  assert.equal((await call("GET", "/employees/e13", { token: directory })).status, 200);
+  for (const path of ["/employees/e13/documents", "/cases", "/claims", "/dependents", "/offboarding"]) {
+    const r = await call("GET", path, { token: directory });
+    assert.equal(r.status, 403, path);
+  }
+  // documents:read shows the file without government ids and medical results; documents:sensitive adds them.
+  const docs = apiKey(["documents:read"]);
+  const file = await call("GET", "/employees/e13/documents", { token: docs });
+  assert.equal(file.status, 200);
+  const full = await call("GET", "/employees/e13/documents", { token: apiKey(["documents:read", "documents:sensitive"]) });
+  const sensitive = full.body.documents.filter((d: { type_id: string }) => ["dt-gov-id", "dt-sss", "dt-tin", "dt-medical", "dt-nbi"].includes(d.type_id));
+  assert.ok(sensitive.length > 0, "the seed has sensitive documents for e13");
+  assert.ok(file.body.documents.length < full.body.documents.length);
+  assert.ok(!file.body.documents.some((d: { id: string }) => sensitive.some((s: { id: string }) => s.id === d.id)));
+  assert.equal((await call("GET", `/documents/${sensitive[0].id}/download`, { token: docs })).status, 404);
+});
+
+test("a PATCH leaves out what it doesn't change, even fields with a default (zod 4)", async () => {
+  const before = (await call("GET", "/document-types", { as: "e10" })).body.data.find((t: { id: string }) => t.id === "dt-medical");
+  assert.equal(before.sensitive, true);
+  const r = await call("PATCH", "/document-types/dt-medical", { as: "e10", body: { description: "Results stay private." } });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.sensitive, true);
+  assert.equal(r.body.employee_can_upload, before.employee_can_upload);
+  assert.equal(r.body.active, before.active);
+});
+
+test("HR sees their own offboarding case as the person does, and can't handle it (audit L3)", async () => {
+  const sep = await call("POST", "/employees/e22/separation", { as: "e10", body: { last_day: "2026-12-31", reason: "resignation" } });
+  assert.equal(sep.status, 200, JSON.stringify(sep.body));
+  const id = sep.body.offboarding_case_id;
+  assert.equal((await call("POST", `/offboarding/${id}/exit-interview`, { as: "e10", body: { notes: "Leaving for a role abroad." } })).status, 200);
+  const own = await call("GET", `/offboarding/${id}`, { as: "e22" });
+  assert.equal(own.status, 200);
+  assert.equal(own.body.exit_interview, null);
+  const listed = (await call("GET", "/offboarding", { as: "e22" })).body.data.find((k: { id: string }) => k.id === id);
+  assert.equal(listed.exit_interview, null);
+  assert.equal((await call("POST", `/offboarding/${id}/exit-interview`, { as: "e22", body: { notes: "All good here." } })).status, 403);
+  assert.equal((await call("GET", `/offboarding/${id}`, { as: "e10" })).body.exit_interview, "Leaving for a role abroad.");
+});
+
+test("sign-in discovery names the provider, not the company (audit L2)", async () => {
+  const r = await call("POST", "/auth/discover", { body: { email: "someone@halden.co" } });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.organization, undefined);
+});

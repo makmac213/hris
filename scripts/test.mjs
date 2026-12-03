@@ -11,7 +11,7 @@ mkdirSync(out, { recursive: true });
 await build({
   entryPoints: files.map((f) => path.join(root, "tests", f)),
   outdir: out, bundle: true, platform: "node", format: "esm", outExtension: { ".js": ".mjs" },
-  alias: { "@": root }, logLevel: "warning",
+  alias: { "@": root, "server-only": path.join(root, "scripts/server-only-stub.mjs") }, logLevel: "warning",
 });
 const r = spawnSync(process.execPath, ["--test", ...files.map((f) => path.join(out, f.replace(/\.ts$/, ".mjs")))], { stdio: "inherit", env: { ...process.env, TZ: "UTC" } });
 process.exit(r.status ?? 1);

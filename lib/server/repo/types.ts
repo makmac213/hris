@@ -1,5 +1,6 @@
 // Storage boundary. Services only talk to a Repository, so the same rules run on the in-memory store
 // (development, tests) and on Supabase (production).
+import "server-only";
 
 import type { ApprovalSettings, AuditEntry, Database, Organization, PayrollSettings, ScheduleSettings, SsoDomain } from "@/lib/types";
 
@@ -11,7 +12,10 @@ export type Row<T extends Table> = Database[T][number];
 
 export type ApiScope =
   | "employees:read" | "employees:write" | "time:write" | "requests:read" | "requests:write"
-  | "payroll:read" | "payroll:write" | "leave:read" | "schedule:read" | "schedule:write" | "reports:read";
+  | "payroll:read" | "payroll:write" | "leave:read" | "schedule:read" | "schedule:write" | "reports:read"
+  // Sensitive records get their own scopes, so a directory or BI key doesn't see them (security audit M2).
+  | "documents:read" | "documents:write" | "documents:sensitive" | "discipline:read" | "discipline:write"
+  | "benefits:read" | "benefits:write" | "offboarding:read" | "offboarding:write";
 
 export interface ApiKey {
   id: string;

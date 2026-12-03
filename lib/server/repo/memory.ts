@@ -1,5 +1,6 @@
 // In-memory repository, seeded from the sample company. Used in development, tests and demos.
 // One instance per server process; a restart resets it, like the prototype.
+import "server-only";
 
 import { seed } from "@/lib/mock-data";
 import type { ApprovalSettings, AuditEntry, Database, Organization, PayrollSettings, ScheduleSettings } from "@/lib/types";

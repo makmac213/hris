@@ -1,4 +1,5 @@
 // Loans and advances (docs/loans.md). Same rules as the web app: lib/loans.ts.
+import "server-only";
 
 import { z } from "zod";
 import {
@@ -6,7 +7,7 @@ import {
   validateLoanRequest, validatePayment, type LoanSummary,
 } from "@/lib/loans";
 import type { Database, Loan } from "@/lib/types";
-import { type Ctx, isPrivileged, requirePrivileged, requireScope, selfId } from "../context";
+import { type Ctx, isPrivileged, requirePrivileged, requireScope, requireSomeoneElse, selfId } from "../context";
 import { conflict, forbidden, invalid, notFound } from "../errors";
 import { isoDate, listQuery, paginate, parse } from "../validate";
 
@@ -69,6 +70,7 @@ export async function createLoan(ctx: Ctx, body: unknown) {
   requirePrivileged(ctx, "payroll:write");
   const input = parse(CreateLoan, body);
   const db = await ctx.repo.snapshot(ctx.orgId);
+  requireSomeoneElse(ctx, db, input.employee_id, "loans");
   check(validateLoan(db, input));
   const by = selfId(ctx) ?? "api";
   const loan = await ctx.repo.insert("loans", buildLoan(input, ctx.repo.newId("ln"), ctx.orgId, by, ctx.now));
@@ -82,7 +84,8 @@ export const UpdateLoan = z.object({
 export async function updateLoan(ctx: Ctx, id: string, body: unknown) {
   requirePrivileged(ctx, "payroll:write");
   const patch = parse(UpdateLoan, body);
-  const { loan } = await load(ctx, id);
+  const { db, loan } = await load(ctx, id);
+  requireSomeoneElse(ctx, db, loan.employee_id, "loans");
   check(validateLoanPatch(loan, patch));
   await ctx.repo.update("loans", "id", id, patchedLoan(loan, patch));
   return getLoan(ctx, id);
@@ -93,6 +96,7 @@ export async function addPayment(ctx: Ctx, id: string, body: unknown) {
   requirePrivileged(ctx, "payroll:write");
   const input = parse(LoanPaymentBody, body);
   const { db, loan } = await load(ctx, id);
+  requireSomeoneElse(ctx, db, loan.employee_id, "loans");
   check(validatePayment(db, loan, input, today(ctx)));
   await ctx.repo.insert("loan_payments", {
     id: ctx.repo.newId("lp"), loan_id: id, employee_id: loan.employee_id, paid_on: input.paid_on, amount: Math.round(input.amount * 100) / 100,

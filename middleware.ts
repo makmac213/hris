@@ -3,13 +3,20 @@
 
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { contentSecurityPolicy, newNonce } from "@/lib/security-headers";
 
 const PUBLIC = [/^\/sign-in(\/|$)/, /^\/auth\//, /^\/signup\/confirm(\/|$)/, /^\/api\//];
 
 export async function middleware(req: NextRequest) {
   const headers = new Headers(req.headers);
   headers.set("x-halden-path", req.nextUrl.pathname);
-  if (process.env.HALDEN_DATA !== "supabase") return NextResponse.next({ request: { headers } });
+  // A fresh nonce per page (security audit M5). Next.js reads it from the request's policy and puts it on its scripts.
+  const nonce = newNonce();
+  const csp = contentSecurityPolicy(nonce, { supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL, dev: process.env.NODE_ENV !== "production" });
+  headers.set("x-nonce", nonce);
+  headers.set("content-security-policy", csp);
+  const withCsp = (r: NextResponse) => { r.headers.set("content-security-policy", csp); return r; };
+  if (process.env.HALDEN_DATA !== "supabase") return withCsp(NextResponse.next({ request: { headers } }));
 
   let res = NextResponse.next({ request: { headers } });
   const sb = createServerClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
@@ -28,9 +35,9 @@ export async function middleware(req: NextRequest) {
     const to = req.nextUrl.clone();
     to.pathname = "/sign-in";
     to.search = req.nextUrl.pathname === "/" ? "" : `?next=${encodeURIComponent(req.nextUrl.pathname)}`;
-    return NextResponse.redirect(to);
+    return withCsp(NextResponse.redirect(to));
   }
-  return res;
+  return withCsp(res);
 }
 
 export const config = { matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"] };

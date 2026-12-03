@@ -150,7 +150,16 @@ test("API: anyone sees open roles without pay and refers people; referrers see t
   assert.equal(roles.body.data[0].salary_min, undefined);
   const r = await call("POST", "/referrals", "e16", { opening_id: "op-csr-nw", first_name: "Bea", last_name: "Lim", email: "bea.lim@mail.example", phone: "0917 555 1111" });
   assert.equal(r.status, 201);
-  assert.deepEqual(Object.keys(r.body).sort(), ["candidate", "id", "opening_id", "stage"]);
+  assert.deepEqual(r.body, { message: "Thanks for the referral. HR will follow up." });
+  // Referring someone who already applied gets the same answer and changes nothing about them (audit M4).
+  const again = await call("POST", "/referrals", "e42", { opening_id: "op-csr-nw", first_name: "B", last_name: "L", email: "bea.lim@mail.example", phone: "0000" });
+  assert.equal(again.status, 201);
+  assert.deepEqual(again.body, r.body);
+  const hr = await call("GET", "/applications?opening_id=op-csr-nw", "e10");
+  const bea = hr.body.data.filter((a: { candidate: { email: string } }) => a.candidate.email === "bea.lim@mail.example");
+  assert.equal(bea.length, 1, "one application");
+  assert.equal(bea[0].candidate.phone, "0917 555 1111");
+  assert.equal(bea[0].candidate.first_name, "Bea");
   assert.equal((await call("POST", "/referrals", "e16", { opening_id: "op-pss-ceb", first_name: "Bea", last_name: "Lim", email: "bea.lim@mail.example" })).status, 422, "requested, not open");
   const mine = await call("GET", "/referrals", "e42");
   assert.deepEqual(mine.body.data.map((x: { candidate: { first_name: string }; stage: string }) => [x.candidate.first_name, x.stage]), [["Joel", "applied"]]);

@@ -133,11 +133,25 @@ export const verifiedDomains = (domains: SsoDomain[]) => domains.filter((d) => d
 export interface SsoInput { provider: SsoProvider; saml_metadata_url?: string | null; tenant_id?: string | null; required?: boolean }
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/**
+ * A metadata URL that's safe to fetch from Halden's servers (security audit L6): https on the default port, a public
+ * host name, no credentials, no IP address. Whatever fetches it must still check the address the name resolves to
+ * and follow no redirects (docs/security-audit.md).
+ */
+export function publicHttpsUrl(raw: string | null | undefined): boolean {
+  let u: URL;
+  try { u = new URL((raw ?? "").trim()); } catch { return false; }
+  if (u.protocol !== "https:" || u.username || u.password || (u.port && u.port !== "443")) return false;
+  const host = u.hostname.toLowerCase().replace(/\.$/, "");
+  if (!host.includes(".") || host.startsWith("[") || /^[\d.]+$/.test(host) || /^0x/i.test(host)) return false; // IP literals, bare names
+  return !/(^|\.)(localhost|local|internal|intranet|lan|home|corp|localdomain)$/.test(host);
+}
+
 export function validateSso(org: Organization, domains: SsoDomain[], me: Pick<Employee, "work_email" | "role">, input: SsoInput): Record<string, string> {
   if (me.role !== "admin") return { body: "Admin sets how people sign in." };
   const verified = verifiedDomains(domains);
   if (input.provider !== "password" && !verified.length) return { provider: "Verify a domain first, so Halden knows whose accounts to send there." };
-  if (input.provider === "saml" && !/^https:\/\/\S+$/.test(input.saml_metadata_url ?? "")) return { saml_metadata_url: "Your identity provider's metadata URL, starting with https://." };
+  if (input.provider === "saml" && !publicHttpsUrl(input.saml_metadata_url)) return { saml_metadata_url: "Your identity provider's public metadata URL, starting with https://." };
   if (input.provider === "microsoft" && !UUID.test((input.tenant_id ?? "").trim())) return { tenant_id: "Your Microsoft Entra tenant ID, like 72f988bf-86f1-41af-91ab-2d7cd011db47. Find it in the Entra admin center, Overview." };
   if (input.required) {
     if (input.provider === "password") return { required: "Choose a provider to require." };
@@ -147,11 +161,11 @@ export function validateSso(org: Organization, domains: SsoDomain[], me: Pick<Em
   return {};
 }
 
-/** How an email signs in. Never says whether the email belongs to anyone. */
-export function discover(orgs: { org: Organization; domains: SsoDomain[] }[], email: string): { method: "sso"; provider: Exclude<SsoProvider, "password">; organization: string } | { method: "password" } {
+/** How an email signs in. Never says whether the email belongs to anyone, or which company owns its domain (security audit L2). */
+export function discover(orgs: { org: Organization; domains: SsoDomain[] }[], email: string): { method: "sso"; provider: Exclude<SsoProvider, "password"> } | { method: "password" } {
   const d = domainOf(email);
   for (const { org, domains } of orgs) {
-    if (org.sso_provider !== "password" && verifiedDomains(domains).includes(d)) return { method: "sso", provider: org.sso_provider, organization: org.name };
+    if (org.sso_provider !== "password" && verifiedDomains(domains).includes(d)) return { method: "sso", provider: org.sso_provider };
   }
   return { method: "password" };
 }

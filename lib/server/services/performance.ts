@@ -1,4 +1,5 @@
 // Performance reviews, goals and probationary evaluations (docs/performance.md). Same rules as the web app: lib/performance.ts.
+import "server-only";
 
 import { z } from "zod";
 import {
@@ -8,7 +9,7 @@ import {
 import type { Competency, Database, Goal, PerformanceReview, ReviewCycle } from "@/lib/types";
 import { type Ctx, isPrivileged, requirePrivileged, requireScope } from "../context";
 import { conflict, forbidden, invalid, notFound } from "../errors";
-import { isoDate, parse } from "../validate";
+import { isoDate, parse, patchOf } from "../validate";
 
 const today = (ctx: Ctx) => ctx.now.slice(0, 10);
 const viewer = (ctx: Ctx) => (ctx.principal.kind === "user" ? ctx.principal.employee : { id: "api", role: "admin" as const });
@@ -51,7 +52,7 @@ async function cycle(ctx: Ctx, id: string) {
 
 /** Change a cycle's name and dates. A closed cycle stays as it was. */
 export async function updateCycle(ctx: Ctx, id: string, body: unknown) {
-  const patch = parse(CycleBody.partial(), body);
+  const patch = parse(patchOf(CycleBody), body);
   const { c } = await cycle(ctx, id);
   if (c.status === "closed") throw conflict("This cycle is closed.");
   const next = { ...c, ...patch };
@@ -90,7 +91,7 @@ export async function createCompetency(ctx: Ctx, body: unknown) {
 }
 export async function updateCompetency(ctx: Ctx, id: string, body: unknown) {
   requirePrivileged(ctx, "employees:write");
-  const patch = parse(CompetencyBody.partial(), body) as Partial<Competency>;
+  const patch = parse(patchOf(CompetencyBody), body) as Partial<Competency>;
   const db = await ctx.repo.snapshot(ctx.orgId);
   if (!db.competencies.some((c) => c.id === id)) throw notFound("Competency");
   const [row] = await ctx.repo.update("competencies", "id", id, patch);
@@ -129,7 +130,7 @@ export async function createGoal(ctx: Ctx, body: unknown) {
 export async function updateGoal(ctx: Ctx, id: string, body: unknown) {
   requireScope(ctx, "employees:write");
   const me = person(ctx);
-  const patch = parse(GoalBody.omit({ employee_id: true, cycle_id: true }).partial(), body);
+  const patch = parse(patchOf(GoalBody.omit({ employee_id: true, cycle_id: true })), body);
   const db = await ctx.repo.snapshot(ctx.orgId);
   const g = db.goals.find((x) => x.id === id);
   if (!g || !canSeeGoals(db, me, g.employee_id)) throw notFound("Goal");
