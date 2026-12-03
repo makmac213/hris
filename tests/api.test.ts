@@ -499,3 +499,14 @@ test("payroll setup: admin and HR only; categories match direction; statutory ty
   assert.equal((await call("POST", "/leave-adjustments", { as: "e10", body: { ...adj, days: 1.5 } })).status, 201);
   assert.equal((await call("POST", "/leave-adjustments", { as: "e16", body: { ...adj, days: 10 } })).status, 403);
 });
+
+test("review cycles: admin and HR change the name and dates until the cycle is closed", async () => {
+  const made = await call("POST", "/review-cycles", { as: "e10", body: { name: "2027 mid-year", period_start: "2027-01-01", period_end: "2027-06-30", self_due: "2027-07-10", manager_due: "2027-07-20" } });
+  assert.equal(made.status, 201, JSON.stringify(made.body));
+  assert.equal((await call("PATCH", `/review-cycles/${made.body.id}`, { as: "e16", body: { name: "Mine" } })).status, 403);
+  assert.equal((await call("PATCH", `/review-cycles/${made.body.id}`, { as: "e10", body: { period_end: "2026-12-01" } })).status, 422, "ends before it starts");
+  const renamed = await call("PATCH", `/review-cycles/${made.body.id}`, { as: "e10", body: { name: " 2027 first half " } });
+  assert.equal(renamed.body.name, "2027 first half");
+  assert.equal((await call("POST", `/review-cycles/${made.body.id}/close`, { as: "e10" })).status, 200);
+  assert.equal((await call("PATCH", `/review-cycles/${made.body.id}`, { as: "e10", body: { name: "Again" } })).status, 409);
+});

@@ -80,6 +80,7 @@ export const ROUTES: Route[] = [
   { method: "POST", path: "/cases/{id}/drop", tag: "Discipline", summary: "Close a case without a decision", who: "Admin, HR", body: disc.DropBody, run: (c, p, _q, b) => disc.drop(c, p.id, b) },
   { method: "GET", path: "/review-cycles", tag: "Performance", summary: "Review cycles", who: "Anyone", run: (c) => perf.listCycles(c) },
   { method: "POST", path: "/review-cycles", tag: "Performance", summary: "Create a review cycle (a draft until launched)", who: "Admin, HR", body: perf.CycleBody, created: true, run: (c, _p, _q, b) => perf.createCycle(c, b) },
+  { method: "PATCH", path: "/review-cycles/{id}", tag: "Performance", summary: "Change a cycle's name and dates (not once closed)", who: "Admin, HR", body: perf.CycleBody.partial(), run: (c, p, _q, b) => perf.updateCycle(c, p.id, b) },
   { method: "POST", path: "/review-cycles/{id}/launch", tag: "Performance", summary: "Open the cycle and create a review for everyone in it. Run again to add people who joined", who: "Admin, HR", run: (c, p) => perf.launchCycle(c, p.id) },
   { method: "POST", path: "/review-cycles/{id}/close", tag: "Performance", summary: "Close the cycle", who: "Admin, HR", run: (c, p) => perf.closeCycle(c, p.id) },
   { method: "GET", path: "/competencies", tag: "Performance", summary: "Competencies and probation standards", who: "Anyone", run: (c) => perf.listCompetencies(c) },

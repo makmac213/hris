@@ -49,6 +49,17 @@ async function cycle(ctx: Ctx, id: string) {
   return { db, c };
 }
 
+/** Change a cycle's name and dates. A closed cycle stays as it was. */
+export async function updateCycle(ctx: Ctx, id: string, body: unknown) {
+  const patch = parse(CycleBody.partial(), body);
+  const { c } = await cycle(ctx, id);
+  if (c.status === "closed") throw conflict("This cycle is closed.");
+  const next = { ...c, ...patch };
+  check(validateCycle(next));
+  const [row] = await ctx.repo.update("review_cycles", "id", id, { ...patch, ...(patch.name ? { name: patch.name.trim() } : {}) });
+  return row;
+}
+
 export async function launchCycle(ctx: Ctx, id: string) {
   const { db, c } = await cycle(ctx, id);
   if (c.status === "closed") throw conflict("This cycle is closed.");

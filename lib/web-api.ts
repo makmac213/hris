@@ -7,18 +7,45 @@ import { browserAuthClient } from "./supabase/browser";
 let client: ReturnType<typeof browserAuthClient> | null = null;
 const auth = () => (client ??= browserAuthClient());
 
+/**
+ * How saves reach the server. In the browser: fetch with the Supabase session and Storage signed uploads. Tests swap
+ * in one that calls the API handler directly (tests/web-saves.test.ts), so every store save is checked against the API.
+ */
+export interface Transport {
+  send(method: string, path: string, body: unknown): Promise<Response>;
+  upload(bucket: string, path: string, token: string, file: Blob, contentType: string): Promise<boolean>;
+  state(): Promise<unknown | null>;
+}
+
+const browserTransport: Transport = {
+  async send(method, path, body) {
+    const { data } = await auth().auth.getSession();
+    const token = data.session?.access_token;
+    if (!token) throw new SaveError("You're signed out. Sign in again to save.");
+    return fetch(`/api/v1${path}`, {
+      method,
+      headers: { authorization: `Bearer ${token}`, ...(body === undefined ? {} : { "content-type": "application/json" }) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  },
+  async upload(bucket, path, token, file, contentType) {
+    const { error } = await auth().storage.from(bucket).uploadToSignedUrl(path, token, file, { contentType });
+    return !error;
+  },
+  async state() {
+    const res = await fetch("/auth/state", { cache: "no-store" });
+    return res.ok ? res.json() : null;
+  },
+};
+let transport = browserTransport;
+/** Tests only. */
+export const setTransport = (t: Transport | null) => { transport = t ?? browserTransport; };
+
 /** The API's error message, ready to show. */
 export class SaveError extends Error {}
 
 export async function api<T = unknown>(method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE", path: string, body?: unknown): Promise<T> {
-  const { data } = await auth().auth.getSession();
-  const token = data.session?.access_token;
-  if (!token) throw new SaveError("You're signed out. Sign in again to save.");
-  const res = await fetch(`/api/v1${path}`, {
-    method,
-    headers: { authorization: `Bearer ${token}`, ...(body === undefined ? {} : { "content-type": "application/json" }) },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
+  const res = await transport.send(method, path, body);
   const text = await res.text();
   const json = text ? JSON.parse(text) : null;
   if (!res.ok) {
@@ -33,22 +60,18 @@ export async function api<T = unknown>(method: "GET" | "POST" | "PATCH" | "PUT" 
 export async function uploadTimePhoto(dataUrl: string): Promise<string> {
   const blob = await (await fetch(dataUrl)).blob();
   const up = await api<{ photo_path: string; upload_token: string }>("POST", "/time-records/photos", {});
-  const { error } = await auth().storage.from("time-photos").uploadToSignedUrl(up.photo_path, up.upload_token, blob, { contentType: blob.type || "image/jpeg" });
-  if (error) throw new SaveError("The photo didn't upload. Check your connection and try again.");
+  if (!(await transport.upload("time-photos", up.photo_path, up.upload_token, blob, blob.type || "image/jpeg"))) throw new SaveError("The photo didn't upload. Check your connection and try again.");
   return up.photo_path;
 }
 
 /** What the server says this person may see now (lib/visibility.ts), after a save. */
 export async function fetchState<T>(): Promise<T | null> {
-  const res = await fetch("/auth/state", { cache: "no-store" });
-  if (!res.ok) return null;
-  return (await res.json()) as T;
+  return (await transport.state()) as T | null;
 }
 
 /** Uploads a 201 file document to the private bucket through a signed URL and returns its upload id. */
 export async function uploadDocument(employeeId: string, name: string, file: Blob): Promise<string> {
   const up = await api<{ upload_id: string; path: string; upload_token: string; content_type: string }>("POST", `/employees/${encodeURIComponent(employeeId)}/documents/uploads`, { name, size_bytes: file.size });
-  const { error } = await auth().storage.from("employee-documents").uploadToSignedUrl(up.path, up.upload_token, file, { contentType: up.content_type });
-  if (error) throw new SaveError("The file didn't upload. Check your connection and try again.");
+  if (!(await transport.upload("employee-documents", up.path, up.upload_token, file, up.content_type))) throw new SaveError("The file didn't upload. Check your connection and try again.");
   return up.upload_id;
 }
