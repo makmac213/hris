@@ -93,6 +93,8 @@ These are the same rules as the web app:
 | `GET /employees/{id}/final-pay` | Final pay statement. Pass `last_day` and `reason` to preview before recording. | Admin, HR |
 | `GET /employees/{id}/leave-balances` | Balances for `?year=` | Self, manager, admin, HR |
 | `GET /shift-codes` | Shift codes | Anyone |
+| `POST /shift-codes` | Add codes (`codes`: one or a batch), unique ignoring case | Admin, HR |
+| `PATCH /shift-codes/{id}`, `POST …/{id}/default`, `POST …/{id}/members` | Archive or restore; make it the default for new hires; give it to people | Admin, HR |
 | `GET /time-records` | Filters: `employee_id`, `from`, `to` | Self, manager (team), admin, HR |
 | `POST /time-records/photos` | A signed URL to upload the time photo (JPG, PNG or WebP, up to 2 MB). Returns `photo_path`, `upload_url` and `upload_token`. Devices send `employee_id` | Self; API key with `time:write` |
 | `GET /time-records/{id}/photo` | A link to the record's photo that works for 60 seconds | Self, manager (team), admin, HR |
@@ -144,7 +146,7 @@ These are the same rules as the web app:
 | `GET`, `POST /coe-requests`, `POST /coe-requests/{id}/issue` | Certificates of employment, due 3 days after the request | The person asks; admin, HR record and issue |
 | `POST /signup`, `POST /signup/confirm`, `POST /auth/discover` | Ask to start a company (always 202, emails a link); finish from the link; how an email signs in. See [saas.md](saas.md#api). | Anyone |
 | `GET`, `PATCH /organization` | The company's profile and account state | Read: everyone in it. Write: admin |
-| `GET`, `PUT /organization/sso`, `POST /organization/sso/domains`, `…/domains/{domain}/verify` | Single sign-on and domains | Admin |
+| `GET`, `PUT /organization/sso`, `POST /organization/sso/domains`, `…/domains/{domain}/verify`, `DELETE …/domains/{domain}` | Single sign-on and domains (the last verified domain stays while single sign-on is on) | Admin |
 | `GET /billing`, `PUT /billing/plan`, `GET /billing/invoices` | Plan, this month so far, invoices | Admin |
 | `GET`, `POST /announcements`, `PATCH /announcements/{id}`, `POST …/read`, `…/acknowledge`, `GET …/receipts` | Announcements and who read them | Everyone reads theirs; admin, HR post and see receipts |
 | `GET`, `POST /openings`, `GET`, `PATCH /openings/{id}`, `POST /openings/{id}/approve` | Openings. See [recruitment.md](recruitment.md#api). | Read: anyone sees open roles without pay; admin, HR and the hiring manager see theirs. Write: admin, HR; managers request |

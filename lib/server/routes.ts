@@ -13,6 +13,7 @@ import * as loans from "./services/loans";
 import * as docs from "./services/documents";
 import * as onb from "./services/onboarding";
 import * as setup from "./services/paysetup";
+import * as shifts from "./services/shifts";
 import * as disc from "./services/discipline";
 import * as perf from "./services/performance";
 import * as rec from "./services/recruitment";
@@ -141,6 +142,7 @@ export const ROUTES: Route[] = [
   { method: "GET", path: "/organization/sso", tag: "Account", summary: "Sign-in settings and domains, with each domain's TXT record", who: "Admin", run: (c) => saas.getSso(c) },
   { method: "PUT", path: "/organization/sso", tag: "Account", summary: "Choose the provider; require single sign-on (Plus, and only from an email on a verified domain)", who: "Admin", body: saas.SsoBody, run: (c, _p, _q, b) => saas.putSso(c, b) },
   { method: "POST", path: "/organization/sso/domains", tag: "Account", summary: "Claim an email domain. Returns the TXT record to add", who: "Admin", body: saas.DomainBody, created: true, run: (c, _p, _q, b) => saas.addDomain(c, b) },
+  { method: "DELETE", path: "/organization/sso/domains/{domain}", tag: "Account", summary: "Remove a domain (not the last verified one while single sign-on is on)", who: "Admin", run: (c, p) => saas.removeDomain(c, p.domain) },
   { method: "POST", path: "/organization/sso/domains/{domain}/verify", tag: "Account", summary: "Check the domain's TXT record and verify it", who: "Admin", run: (c, p) => saas.verifyDomain(c, p.domain) },
   { method: "GET", path: "/billing", tag: "Account", summary: "Plan, account state, this month so far and invoices", who: "Admin", whileReadOnly: true, run: (c) => saas.getBilling(c) },
   { method: "PUT", path: "/billing/plan", tag: "Account", summary: "Choose a plan: at once in the trial, otherwise from the next invoice", who: "Admin", body: saas.PlanBody, whileReadOnly: true, run: (c, _p, _q, b) => saas.putPlan(c, b) },
@@ -199,6 +201,10 @@ export const ROUTES: Route[] = [
   { method: "GET", path: "/notifications", tag: "Notifications", summary: "Your notifications, newest first", who: "The person", query: sched.ListNotifications, run: (c, _p, q) => sched.listNotifications(c, q) },
   { method: "POST", path: "/notifications/read", tag: "Notifications", summary: "Mark notifications read (all, or the ids given)", who: "The person", body: sched.MarkRead, run: (c, _p, _q, b) => sched.markRead(c, b) },
   { method: "GET", path: "/shift-codes", tag: "Time", summary: "Active shift codes", who: "Anyone", run: (c) => pay.shiftCodes(c) },
+  { method: "POST", path: "/shift-codes", tag: "Time", summary: "Add shift codes (one, or a batch from a CSV)", who: "Admin, HR", body: shifts.AddShiftCodes, created: true, run: (c, _p, _q, b) => shifts.addShiftCodes(c, b) },
+  { method: "PATCH", path: "/shift-codes/{id}", tag: "Time", summary: "Archive or restore a shift code (people keep it until reassigned)", who: "Admin, HR", body: shifts.PatchShiftCode, run: (c, p, _q, b) => shifts.patchShiftCode(c, p.id, b) },
+  { method: "POST", path: "/shift-codes/{id}/default", tag: "Time", summary: "Make it the code new hires get", who: "Admin, HR", run: (c, p) => shifts.makeDefault(c, p.id) },
+  { method: "POST", path: "/shift-codes/{id}/members", tag: "Time", summary: "Give people this shift code", who: "Admin, HR", body: shifts.AssignShift, run: (c, p, _q, b) => shifts.assignShift(c, p.id, b) },
   { method: "GET", path: "/time-records", tag: "Time", summary: "Time records", who: "Self, manager (team), admin, HR", query: time.ListTimeRecords, run: (c, _p, q) => time.listTimeRecords(c, q) },
   { method: "GET", path: "/time-records/{id}/photo", tag: "Time", summary: "A link to the record's photo that works for 60 seconds", who: "Self, manager (team), admin, HR", run: (c, p) => time.photoUrl(c, p.id) },
   { method: "POST", path: "/time-records/photos", whileReadOnly: true, tag: "Time", summary: "Get a signed URL to upload a time photo (JPG, PNG or WebP, up to 2 MB). Send the photo_path you get back with the time record", who: "The person; devices with an API key (time:write) name the employee", body: time.PhotoUploadBody, created: true, run: (c, _p, _q, b) => time.startPhotoUpload(c, b) },

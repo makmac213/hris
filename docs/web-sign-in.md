@@ -40,7 +40,7 @@ The screens call the store (`lib/store.ts`), which today changes data in the bro
 2. Employee records, onboarding, documents (with the signed upload from H5) (done, see below)
 3. Payroll, payslips, loans and year-end (done, see below)
 4. Schedule, discipline, performance, recruitment, benefits and offboarding (done, see below)
-5. Company settings (with shift codes, departments, branches and clients), announcements and billing
+5. Company settings (with shift codes, departments, branches and clients), announcements and billing (done, see below)
 
 ### How a save works
 
@@ -98,7 +98,22 @@ Signed in, the store's dates come from the clock in Manila, not the sample compa
 
 `tests/web-saves.test.ts` runs the store's write functions as signed-in people, with the API handler in place of the network (`setTransport` in `lib/web-api.ts`). Each save must be accepted by the API and land in the server's data, so a store function that sends the wrong body fails the test.
 
-Reports move to `GET /api/v1/reports/{key}`. That way executives see company totals computed on the server, without the browser getting everyone's pay.
+### Done: company settings, shift codes, organization, announcements and billing
+
+| Store function | API call |
+| --- | --- |
+| `addShiftCodes`, `setDefaultShift`, `archiveShiftCode`, `assignShift` | `POST /shift-codes`, `POST /shift-codes/{id}/default`, `PATCH /shift-codes/{id}`, `POST /shift-codes/{id}/members` (new); clearing a shift is `PATCH /employees/{id}` |
+| `saveDepartment`, `saveBranch`, `saveClient`, `archiveClient`, `deleteOrgUnit` | `/departments`, `/branches`, `/clients` |
+| `assignPeople` | `POST /{departments,branches,clients}/{id}/members`; off a client is `DELETE /clients/{id}/members` |
+| `updateCompany`, `saveSso`, `choosePlan` | `PATCH /organization`, `PUT /organization/sso`, `PUT /billing/plan` |
+| `addSsoDomain`, `verifySsoDomain`, `removeSsoDomain` | `POST /organization/sso/domains`, `POST …/{domain}/verify` (the server checks the TXT record), `DELETE …/{domain}` (new) |
+| `saveAnnouncement`, `markAnnouncementsRead`, `acknowledgeAnnouncement` | `POST` or `PATCH /announcements`, `POST /announcements/{id}/read`, `…/acknowledge` |
+
+Every write in the store now saves through the API when signed in. The "nothing was saved" banner stays as a safety net for any write added later without a save.
+
+### Done: reports run on the server
+
+Signed in, the reports screen calls `GET /api/v1/reports/{key}` with the same filters, so executives see company totals computed on the server without the browser getting everyone's pay. The prototype still runs reports in the browser.
 
 ## Configuration
 

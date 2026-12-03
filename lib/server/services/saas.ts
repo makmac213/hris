@@ -192,6 +192,18 @@ export async function addDomain(ctx: Ctx, body: unknown) {
   return domainView(await ctx.repo.insert("sso_domains", row));
 }
 
+export async function removeDomain(ctx: Ctx, domain: string) {
+  admin(ctx);
+  const db = await ctx.repo.snapshot(ctx.orgId);
+  const d = db.sso_domains.find((x) => x.domain === domain.toLowerCase());
+  if (!d) throw notFound("Domain");
+  if (d.verified_at && db.organization.sso_provider !== "password" && db.sso_domains.filter((x) => x.verified_at).length === 1) {
+    throw conflict("Switch sign-in back to email and password before removing the last verified domain.");
+  }
+  await ctx.repo.remove("sso_domains", "id", [d.id]);
+  return { removed: d.domain };
+}
+
 export async function verifyDomain(ctx: Ctx, domain: string) {
   admin(ctx);
   const db = await ctx.repo.snapshot(ctx.orgId);

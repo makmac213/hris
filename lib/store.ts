@@ -352,12 +352,13 @@ export function addShiftCodes(rows: NewShiftCode[]): ShiftCode[] {
     is_default: false,
     archived_at: null,
   }));
-  commit({ ...db, shift_codes: [...db.shift_codes, ...created] });
+  commit({ ...db, shift_codes: [...db.shift_codes, ...created] },
+    () => api("POST", "/shift-codes", { codes: rows.map((r) => pick(r, ["code", "name", "kind", "start_time", "end_time", "break_minutes", "timezone", "grace_minutes", "source"])) }));
   return created;
 }
 
 export function setDefaultShift(id: string) {
-  commit({ ...db, shift_codes: db.shift_codes.map((s) => ({ ...s, is_default: s.id === id })) });
+  commit({ ...db, shift_codes: db.shift_codes.map((s) => ({ ...s, is_default: s.id === id })) }, () => api("POST", `/shift-codes/${enc(id)}/default`));
 }
 
 /** Archives a code. People keep it until they're reassigned, so existing time records still make sense. */
@@ -365,12 +366,14 @@ export function archiveShiftCode(id: string, archived: boolean) {
   commit({
     ...db,
     shift_codes: db.shift_codes.map((s) => (s.id === id ? { ...s, archived_at: archived ? new Date().toISOString() : null, is_default: archived ? false : s.is_default } : s)),
-  });
+  }, () => api("PATCH", `/shift-codes/${enc(id)}`, { archived }));
 }
 
 export function assignShift(employeeIds: string[], shiftId: string | null) {
   const ids = new Set(employeeIds);
-  commit({ ...db, employees: db.employees.map((e) => (ids.has(e.id) ? { ...e, shift_code_id: shiftId } : e)) });
+  commit({ ...db, employees: db.employees.map((e) => (ids.has(e.id) ? { ...e, shift_code_id: shiftId } : e)) }, () => (shiftId
+    ? api("POST", `/shift-codes/${enc(shiftId)}/members`, { employee_ids: employeeIds })
+    : Promise.all(employeeIds.map((e) => api("PATCH", `/employees/${enc(e)}`, { shift_code_id: null })))));
 }
 
 export interface TimeCapture {
@@ -620,20 +623,28 @@ const peopleIn = (field: OrgField, id: string) => db.employees.filter((e) => e[f
 
 export function saveDepartment(row: Pick<Department, "name" | "head_id"> & { id?: string }): Department {
   const saved: Department = { id: row.id ?? uid("dep"), organization_id: ORG_ID, name: row.name.trim(), head_id: row.head_id };
-  commit({ ...db, departments: db.departments.some((d) => d.id === saved.id) ? db.departments.map((d) => (d.id === saved.id ? saved : d)) : [...db.departments, saved] });
+  const exists = db.departments.some((d) => d.id === saved.id);
+  const body = { name: saved.name, head_id: saved.head_id };
+  commit({ ...db, departments: exists ? db.departments.map((d) => (d.id === saved.id ? saved : d)) : [...db.departments, saved] },
+    () => (exists ? api("PATCH", `/departments/${enc(saved.id)}`, body) : api("POST", "/departments", body)));
   return saved;
 }
 
 export function saveBranch(row: Omit<Location, "id" | "organization_id"> & { id?: string }): Location {
   const saved: Location = { ...row, id: row.id ?? uid("loc"), organization_id: ORG_ID, name: row.name.trim() };
-  commit({ ...db, locations: db.locations.some((l) => l.id === saved.id) ? db.locations.map((l) => (l.id === saved.id ? saved : l)) : [...db.locations, saved] });
+  const exists = db.locations.some((l) => l.id === saved.id);
+  const body = pick(saved, ["name", "city", "country_code", "timezone", "is_remote", "ph_region"]);
+  commit({ ...db, locations: exists ? db.locations.map((l) => (l.id === saved.id ? saved : l)) : [...db.locations, saved] },
+    () => (exists ? api("PATCH", `/branches/${enc(saved.id)}`, body) : api("POST", "/branches", body)));
   return saved;
 }
 
 export function saveClient(row: Pick<Client, "name" | "code" | "industry"> & { id?: string }): Client {
   const existing = db.clients.find((c) => c.id === row.id);
   const saved: Client = { id: row.id ?? uid("cl"), organization_id: ORG_ID, name: row.name.trim(), code: row.code.trim().toUpperCase(), industry: row.industry, archived_at: existing?.archived_at ?? null };
-  commit({ ...db, clients: existing ? db.clients.map((c) => (c.id === saved.id ? saved : c)) : [...db.clients, saved] });
+  const body = { name: saved.name, code: saved.code, industry: saved.industry };
+  commit({ ...db, clients: existing ? db.clients.map((c) => (c.id === saved.id ? saved : c)) : [...db.clients, saved] },
+    () => (existing ? api("PATCH", `/clients/${enc(saved.id)}`, body) : api("POST", "/clients", body)));
   return saved;
 }
 
@@ -643,7 +654,7 @@ export function archiveClient(id: string, archived: boolean) {
     ...db,
     clients: db.clients.map((c) => (c.id === id ? { ...c, archived_at: archived ? new Date().toISOString() : null } : c)),
     employees: archived ? db.employees.map((e) => (e.client_id === id ? { ...e, client_id: null } : e)) : db.employees,
-  });
+  }, () => api("PATCH", `/clients/${enc(id)}`, { archived }));
 }
 
 /** Deletes a department or branch nobody is in. Returns why it can't, or null. */
@@ -651,8 +662,8 @@ export function deleteOrgUnit(kind: "department" | "branch", id: string): string
   const field: OrgField = kind === "department" ? "department_id" : "location_id";
   const n = db.employees.filter((e) => e[field] === id).length;
   if (n) return `${n} ${n === 1 ? "person is" : "people are"} still assigned here, including former staff. Move them first.`;
-  if (kind === "department") commit({ ...db, departments: db.departments.filter((d) => d.id !== id) });
-  else commit({ ...db, locations: db.locations.filter((l) => l.id !== id) });
+  if (kind === "department") commit({ ...db, departments: db.departments.filter((d) => d.id !== id) }, () => api("DELETE", `/departments/${enc(id)}`));
+  else commit({ ...db, locations: db.locations.filter((l) => l.id !== id) }, () => api("DELETE", `/branches/${enc(id)}`));
   return null;
 }
 
@@ -667,6 +678,12 @@ export function assignPeople(field: OrgField, value: string | null, employeeIds:
     employment_events: dept
       ? [...db.employment_events, ...moved.map((e) => ({ id: uid("ev"), employee_id: e.id, effective_date: today(), kind: "transfer" as const, job_title: e.job_title, department_id: dept.id, note: `Moved to ${dept.name}` }))]
       : db.employment_events,
+  }, () => {
+    if (value) return api("POST", `/${field === "department_id" ? "departments" : field === "location_id" ? "branches" : "clients"}/${enc(value)}/members`, { employee_ids: employeeIds });
+    // Off a client: each person comes off the client they're on.
+    const byClient = new Map<string, string[]>();
+    for (const e of db.employees) if (ids.has(e.id) && e.client_id) byClient.set(e.client_id, [...(byClient.get(e.client_id) ?? []), e.id]);
+    return Promise.all([...byClient].map(([c, list]) => api("DELETE", `/clients/${enc(c)}/members`, { employee_ids: list })));
   });
 }
 
@@ -1398,7 +1415,13 @@ export function updateCompany(actorId: string, patch: Partial<Pick<Organization,
   if (patch.tin && !/^\d{3}-\d{3}-\d{3}-\d{3,5}$/.test(patch.tin)) e.tin = "Like 009-321-457-000.";
   if (patch.billing_email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(patch.billing_email)) e.billing_email = "An email address.";
   if (failed(e)) return e;
-  commit({ ...db, organization: { ...db.organization, ...patch, legal_name: patch.legal_name?.trim() || db.organization.legal_name, tin: patch.tin?.trim() || null, billing_email: patch.billing_email?.trim() || null } });
+  const body = {
+    ...(patch.name !== undefined ? { name: patch.name.trim() } : {}),
+    ...(patch.legal_name?.trim() ? { legal_name: patch.legal_name.trim() } : {}),
+    tin: patch.tin?.trim() || null, billing_email: patch.billing_email?.trim() || null,
+  };
+  commit({ ...db, organization: { ...db.organization, ...patch, legal_name: patch.legal_name?.trim() || db.organization.legal_name, tin: patch.tin?.trim() || null, billing_email: patch.billing_email?.trim() || null } },
+    () => api("PATCH", "/organization", body));
   return {};
 }
 
@@ -1407,26 +1430,30 @@ export function addSsoDomain(actorId: string, domain: string): Record<string, st
   const d = domain.trim().toLowerCase().replace(/^@/, "");
   const errors = validateDomain(db.sso_domains, ORG_ID, d);
   if (failed(errors)) return errors;
-  commit({ ...db, sso_domains: [...db.sso_domains, { id: uid("ssod"), organization_id: ORG_ID, domain: d, token: Math.random().toString(16).slice(2, 14), verified_at: null, added_by: actorId, added_at: caseNow() }] });
+  commit({ ...db, sso_domains: [...db.sso_domains, { id: uid("ssod"), organization_id: ORG_ID, domain: d, token: Math.random().toString(16).slice(2, 14), verified_at: null, added_by: actorId, added_at: caseNow() }] },
+    () => api("POST", "/organization/sso/domains", { domain: d }));
   return {};
 }
 
 /** The prototype can't look up DNS, so checking marks the domain verified. The API checks the TXT record. */
 export function verifySsoDomain(id: string) {
-  commit({ ...db, sso_domains: db.sso_domains.map((d) => (d.id === id ? { ...d, verified_at: caseNow() } : d)) });
+  const d = db.sso_domains.find((x) => x.id === id);
+  commit({ ...db, sso_domains: db.sso_domains.map((x) => (x.id === id ? { ...x, verified_at: caseNow() } : x)) },
+    () => api("POST", `/organization/sso/domains/${enc(d?.domain ?? id)}/verify`));
 }
 
 export function removeSsoDomain(id: string): Record<string, string> {
   const d = db.sso_domains.find((x) => x.id === id)!;
   if (d.verified_at && db.organization.sso_provider !== "password" && db.sso_domains.filter((x) => x.verified_at).length === 1) return { body: "Switch sign-in back to email and password before removing the last verified domain." };
-  commit({ ...db, sso_domains: db.sso_domains.filter((x) => x.id !== id) });
+  commit({ ...db, sso_domains: db.sso_domains.filter((x) => x.id !== id) }, () => api("DELETE", `/organization/sso/domains/${enc(d.domain)}`));
   return {};
 }
 
 export function saveSso(actorId: string, input: SsoInput): Record<string, string> {
   const errors = validateSso(db.organization, db.sso_domains, actorById(actorId), input);
   if (failed(errors)) return errors;
-  commit({ ...db, organization: { ...db.organization, sso_provider: input.provider, saml_metadata_url: input.provider === "saml" ? input.saml_metadata_url!.trim() : null, sso_idp_id: input.provider === "microsoft" ? input.tenant_id!.trim().toLowerCase() : input.provider === "saml" ? db.organization.sso_idp_id : null, sso_required: !!input.required } });
+  commit({ ...db, organization: { ...db.organization, sso_provider: input.provider, saml_metadata_url: input.provider === "saml" ? input.saml_metadata_url!.trim() : null, sso_idp_id: input.provider === "microsoft" ? input.tenant_id!.trim().toLowerCase() : input.provider === "saml" ? db.organization.sso_idp_id : null, sso_required: !!input.required } },
+    () => api("PUT", "/organization/sso", { provider: input.provider, saml_metadata_url: input.saml_metadata_url?.trim() || null, tenant_id: input.tenant_id?.trim() || null, required: !!input.required }));
   return {};
 }
 
@@ -1434,7 +1461,7 @@ export function choosePlan(actorId: string, plan: PlanId): Record<string, string
   if (actorById(actorId).role !== "admin") return { body: "Only admin changes the plan." };
   const errors = validatePlanChange(db.organization, plan, today());
   if (failed(errors)) return errors;
-  commit({ ...db, organization: { ...db.organization, ...planChange(db.organization, plan, today()) } });
+  commit({ ...db, organization: { ...db.organization, ...planChange(db.organization, plan, today()) } }, () => api("PUT", "/billing/plan", { plan }));
   return {};
 }
 
@@ -1444,7 +1471,9 @@ export function saveAnnouncement(actorId: string, input: AnnouncementInput & { i
   if (failed(errors)) return errors;
   const old = input.id ? db.announcements.find((a) => a.id === input.id) : undefined;
   const row = old ? { ...buildAnnouncement(input, old.id, ORG_ID, old.created_by, now), created_at: old.created_at, publish_at: input.publish_at || (old.draft && !input.draft ? now : old.publish_at) } : buildAnnouncement(input, uid("ann"), ORG_ID, actorId, now);
-  commit({ ...db, announcements: old ? db.announcements.map((a) => (a.id === old.id ? row : a)) : [...db.announcements, row] });
+  const body = pick(input, ["title", "body", "audience", "pinned", "requires_ack", "publish_at", "expires_on", "draft"]);
+  commit({ ...db, announcements: old ? db.announcements.map((a) => (a.id === old.id ? row : a)) : [...db.announcements, row] },
+    () => (old ? api("PATCH", `/announcements/${enc(old.id)}`, body) : api("POST", "/announcements", body)));
   return {};
 }
 
@@ -1453,11 +1482,13 @@ export function markAnnouncementsRead(employeeId: string, ids: string[]) {
   const fresh = ids.filter((id) => !db.announcement_receipts.some((r) => r.announcement_id === id && r.employee_id === employeeId));
   if (!fresh.length) return;
   const now = caseNow();
-  commit({ ...db, announcement_receipts: [...db.announcement_receipts, ...fresh.map((id) => ({ id: uid("ar"), organization_id: ORG_ID, announcement_id: id, employee_id: employeeId, read_at: now, acknowledged_at: null }))] });
+  commit({ ...db, announcement_receipts: [...db.announcement_receipts, ...fresh.map((id) => ({ id: uid("ar"), organization_id: ORG_ID, announcement_id: id, employee_id: employeeId, read_at: now, acknowledged_at: null }))] },
+    () => Promise.all(fresh.map((id) => api("POST", `/announcements/${enc(id)}/read`))));
 }
 
 export function acknowledgeAnnouncement(employeeId: string, id: string) {
   const now = caseNow();
   const r = db.announcement_receipts.find((x) => x.announcement_id === id && x.employee_id === employeeId);
-  commit({ ...db, announcement_receipts: r ? db.announcement_receipts.map((x) => (x.id === r.id ? { ...x, acknowledged_at: now } : x)) : [...db.announcement_receipts, { id: uid("ar"), organization_id: ORG_ID, announcement_id: id, employee_id: employeeId, read_at: now, acknowledged_at: now }] });
+  commit({ ...db, announcement_receipts: r ? db.announcement_receipts.map((x) => (x.id === r.id ? { ...x, acknowledged_at: now } : x)) : [...db.announcement_receipts, { id: uid("ar"), organization_id: ORG_ID, announcement_id: id, employee_id: employeeId, read_at: now, acknowledged_at: now }] },
+    () => api("POST", `/announcements/${enc(id)}/acknowledge`));
 }

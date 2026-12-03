@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { today, useCurrentUser, useDb } from "@/lib/store";
+import { today, useCurrentUser, useDb, useSignedIn } from "@/lib/store";
+import { api } from "@/lib/web-api";
 import { addDays, displayName, formatDate } from "@/lib/format";
 import { availableReports, CATEGORY_LABEL, parseParams, runReport, viewerFor, type Category, type FilterKey, type ReportDef } from "@/lib/reports";
 import { csvFilename, toCsv } from "@/lib/reports/csv";
@@ -60,7 +61,12 @@ function ReportPanel({ report, query, setQuery, viewerName, viewer }: { report: 
   const day = today();
   const nowIso = new Date().toISOString();
   const params = useMemo(() => parseParams(db, day, query), [db, day, query]);
-  const out = useMemo(() => runReport(db, report.key, viewer, params, nowIso), [db, report.key, viewer, params]); // eslint-disable-line react-hooks/exhaustive-deps
+  const local = useMemo(() => runReport(db, report.key, viewer, params, nowIso), [db, report.key, viewer, params]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Signed in, the browser only has what the person may see, so reports run on the server (GET /reports/{key}).
+  const signedIn = useSignedIn();
+  const remote = useServerReport(signedIn, report.key, query, db);
+  const out = signedIn ? remote : local;
+  if (!out) return <section className="panel muted">Loading the report.</section>;
   if (!out.ok) return <section className="panel">{out.message}</section>;
   const r = out.result;
   const set = (k: string, v: string | undefined) => setQuery((q) => ({ ...q, [k]: v || undefined }));
@@ -117,6 +123,25 @@ function ReportPanel({ report, query, setQuery, viewerName, viewer }: { report: 
       ) : null}
     </section>
   );
+}
+
+type Result = Extract<ReturnType<typeof runReport>, { ok: true }>["result"];
+type Outcome = { ok: true; result: Result; access: "full" | "team" } | { ok: false; message: string };
+
+/** Runs the report on the server with the same filters. Re-runs when the filters or the data change. */
+function useServerReport(on: boolean, key: string, query: Query, db: unknown): Outcome | null {
+  const [out, setOut] = useState<Outcome | null>(null);
+  const qs = new URLSearchParams(Object.entries(query).filter((e): e is [string, string] => !!e[1])).toString();
+  useEffect(() => {
+    if (!on) return;
+    let live = true;
+    setOut(null);
+    api<Result & { team_only: boolean }>("GET", `/reports/${encodeURIComponent(key)}${qs ? `?${qs}` : ""}`)
+      .then((r) => live && setOut({ ok: true, result: r, access: r.team_only ? "team" : "full" }))
+      .catch((e: unknown) => live && setOut({ ok: false, message: e instanceof Error ? e.message : "This report didn't load." }));
+    return () => { live = false; };
+  }, [on, key, qs, db]);
+  return out;
 }
 
 function Filters({ report, params, set, has }: { report: ReportDef; params: ReturnType<typeof parseParams>; set: (k: string, v: string | undefined) => void; has: (f: FilterKey) => boolean }) {

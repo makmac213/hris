@@ -510,3 +510,27 @@ test("review cycles: admin and HR change the name and dates until the cycle is c
   assert.equal((await call("POST", `/review-cycles/${made.body.id}/close`, { as: "e10" })).status, 200);
   assert.equal((await call("PATCH", `/review-cycles/${made.body.id}`, { as: "e10", body: { name: "Again" } })).status, 409);
 });
+
+test("shift codes: admin and HR add, default, archive and assign; codes stay unique", async () => {
+  const code = { code: "N2200", name: "Night 22:00", kind: "whole_day", start_time: "22:00", end_time: "07:00", break_minutes: 60 };
+  assert.equal((await call("POST", "/shift-codes", { as: "e16", body: { codes: [code] } })).status, 403);
+  const made = await call("POST", "/shift-codes", { as: "e10", body: { codes: [code] } });
+  assert.equal(made.status, 201, JSON.stringify(made.body));
+  assert.equal((await call("POST", "/shift-codes", { as: "e10", body: { codes: [{ ...code, code: "n2200" }] } })).status, 422, "codes are unique ignoring case");
+  assert.equal((await call("POST", "/shift-codes", { as: "e10", body: { codes: [{ ...code, code: "X1", start_time: "25:00" }] } })).status, 422);
+  const id = made.body.data[0].id;
+  assert.equal((await call("POST", `/shift-codes/${id}/members`, { as: "e10", body: { employee_ids: ["e16"] } })).body.assigned, 1);
+  assert.equal((await call("POST", `/shift-codes/${id}/default`, { as: "e10" })).body.is_default, true);
+  const archived = await call("PATCH", `/shift-codes/${id}`, { as: "e10", body: { archived: true } });
+  assert.ok(archived.body.archived_at);
+  assert.equal(archived.body.is_default, false, "an archived code isn't the default");
+  assert.equal((await call("POST", `/shift-codes/${id}/members`, { as: "e10", body: { employee_ids: ["e19"] } })).status, 409);
+});
+
+test("SSO domains: admin removes one, but not the last verified domain while single sign-on is on", async () => {
+  assert.equal((await call("POST", "/organization/sso/domains", { as: "e04", body: { domain: "halden.ph" } })).status, 201);
+  assert.equal((await call("DELETE", "/organization/sso/domains/halden.ph", { as: "e10" })).status, 403);
+  assert.equal((await call("DELETE", "/organization/sso/domains/halden.ph", { as: "e04" })).status, 200);
+  const sso = await call("GET", "/organization/sso", { as: "e04" });
+  if (sso.body.provider !== "password") assert.equal((await call("DELETE", "/organization/sso/domains/halden.co", { as: "e04" })).status, 409);
+});
