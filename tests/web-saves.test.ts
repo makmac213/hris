@@ -42,7 +42,7 @@ async function as(id: string) {
 /** Runs a store write and waits for the API; the API must accept it. */
 async function saves(label: string, write: () => unknown) {
   const local = write();
-  if (local && typeof local === "object" && !("id" in local && !("body" in local))) {
+  if (local && typeof local === "object" && !Array.isArray(local) && !("id" in local && !("body" in local))) {
     const errors = "errors" in local ? (local as { errors: object }).errors : Object.fromEntries(Object.entries(local).filter(([k]) => !["id", "saved", "employee_id", "warnings"].includes(k)));
     if (Object.keys(errors).length) assert.fail(`${label}: the store refused it locally: ${JSON.stringify(errors)}`);
   }
@@ -133,4 +133,42 @@ test("people, payroll setup, reviews, offers, resignations and the schedule save
 
   await as("e41");
   await saves("feedback", () => store.submitFeedback("e41", "iv-2", { rating: 4, recommendation: "yes", notes: "Calm with angry callers; clear writing." }));
+});
+
+test("company setup, shift codes, announcements and billing save through the API", async () => {
+  await as("e04");
+  await saves("company", () => store.updateCompany("e04", { name: "Halden Group", tin: "009-321-457-000" }));
+  assert.equal((await server()).organization.name, "Halden Group");
+  await saves("department", () => store.saveDepartment({ name: "Data", head_id: null }));
+  const dep = (await server()).departments.find((d) => d.name === "Data")!;
+  await saves("move people", () => store.assignPeople("department_id", dep.id, ["e16"]));
+  assert.equal((await server()).employees.find((e) => e.id === "e16")!.department_id, dep.id);
+  await saves("branch", () => store.saveBranch({ name: "Iloilo", city: "Iloilo City", country_code: "PH", timezone: "Asia/Manila", is_remote: false, ph_region: "VI" }));
+  await saves("client", () => store.saveClient({ name: "Orca Air", code: "ORC", industry: "Airlines" }));
+  await saves("client members", () => store.assignPeople("client_id", "cl-northwind", ["e16"]));
+  await saves("off client", () => store.assignPeople("client_id", null, ["e16"]));
+  await saves("archive client", () => store.archiveClient("cl-kestrel", true));
+  const empty = (await server()).locations.find((l) => l.name === "Iloilo")!;
+  assert.equal(store.deleteOrgUnit("branch", empty.id), null);
+  await store.whenSaved();
+  assert.equal(store.lastSaveError(), null);
+  assert.ok(!(await server()).locations.some((l) => l.id === empty.id), "the branch is gone");
+
+  await saves("shift codes", () => store.addShiftCodes([{ code: "D1030", name: "Day 10:30", kind: "whole_day", start_time: "10:30", end_time: "19:30", break_minutes: 60, timezone: "Asia/Manila", grace_minutes: 5, source: "manual" }]));
+  const sc = (await server()).shift_codes.find((s) => s.code === "D1030")!;
+  await saves("assign shift", () => store.assignShift(["e16"], sc.id));
+  assert.equal((await server()).employees.find((e) => e.id === "e16")!.shift_code_id, sc.id);
+  await saves("default shift", () => store.setDefaultShift(sc.id));
+  await saves("archive shift", () => store.archiveShiftCode(sc.id, true));
+
+  await saves("announcement", () => store.saveAnnouncement("e04", { title: "Office closed on Dec 8", body: "The Makati office is closed for the holiday.", audience: { location_ids: [], department_ids: [], client_ids: [] } }));
+  await saves("SSO domain", () => store.addSsoDomain("e04", "halden.ph"));
+  const dom = (await server()).sso_domains.find((d) => d.domain === "halden.ph")!;
+  await saves("remove SSO domain", () => store.removeSsoDomain(dom.id));
+  await saves("plan", () => store.choosePlan("e04", "standard"));
+
+  await as("e16");
+  const ann = (await server()).announcements.find((a) => a.title === "Office closed on Dec 8")!;
+  await saves("read", () => store.markAnnouncementsRead("e16", [ann.id]));
+  assert.ok((await server()).announcement_receipts.some((r) => r.announcement_id === ann.id && r.employee_id === "e16"));
 });
