@@ -1,5 +1,6 @@
 // The company account: sign-up, sign-in discovery, profile, single sign-on, billing, announcements (docs/saas.md).
 // Same rules as the web app: lib/saas.ts, lib/tenants.ts, lib/announcements.ts.
+import "server-only";
 
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { resolveTxt } from "node:dns/promises";
@@ -15,7 +16,7 @@ import { ApiError, conflict, forbidden, invalid, notFound } from "../errors";
 import { dataMode, systemRepo } from "../repo";
 import { serviceClient } from "../repo/supabase";
 import { devTokensAllowed } from "../auth";
-import { isoDate, isoInstant, parse } from "../validate";
+import { isoDate, isoInstant, parse, patchOf } from "../validate";
 
 const today = (ctx: Ctx) => ctx.now.slice(0, 10);
 function person(ctx: Ctx) {
@@ -280,7 +281,7 @@ export async function createAnnouncement(ctx: Ctx, body: unknown) {
 
 export async function updateAnnouncement(ctx: Ctx, id: string, body: unknown) {
   const me = person(ctx);
-  const patch = parse(AnnouncementBody.partial(), body);
+  const patch = parse(patchOf(AnnouncementBody), body);
   const db = await ctx.repo.snapshot(ctx.orgId);
   const a = db.announcements.find((x) => x.id === id);
   if (!a) throw notFound("Announcement");

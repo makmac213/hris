@@ -3,6 +3,7 @@
 // Browsers have no table privileges at all (migration 0019), so the API is the only way in.
 // The unscoped instance (orgId null) is the SystemRepository: sign-in lookups and sign-up only.
 // Not yet run against a live project: see docs/api.md, "Rollout".
+import "server-only";
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { DEFAULT_SETTINGS } from "@/lib/payroll";

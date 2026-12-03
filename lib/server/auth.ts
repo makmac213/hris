@@ -1,5 +1,6 @@
 // Bearer tokens: an API key (hk_live_…), a Supabase session JWT, or, in memory mode outside production,
 // a development token "dev:<employee_id>".
+import "server-only";
 
 import { createHash, randomBytes } from "node:crypto";
 import { ApiError } from "./errors";

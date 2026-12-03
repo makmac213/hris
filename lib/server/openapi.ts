@@ -1,30 +1,13 @@
 // OpenAPI 3.1 spec built from the route table, so it can't drift from the code.
+import "server-only";
 
-import { z, type ZodTypeAny } from "zod";
+import { z } from "zod";
 import { ROUTES } from "./routes";
 
-/** Enough of Zod → JSON Schema for the shapes this API uses. */
-export function jsonSchema(s: ZodTypeAny): Record<string, unknown> {
-  const def = s._def;
-  if (s instanceof z.ZodOptional) return jsonSchema(s.unwrap());
-  if (s instanceof z.ZodDefault) return { ...jsonSchema(def.innerType), default: def.defaultValue() };
-  if (s instanceof z.ZodNullable) { const inner = jsonSchema(s.unwrap()); return { ...inner, type: [inner.type, "null"].flat() }; }
-  if (s instanceof z.ZodEffects) return jsonSchema(def.schema);
-  if (s instanceof z.ZodString) {
-    const out: Record<string, unknown> = { type: "string" };
-    for (const c of def.checks) { if (c.kind === "email") out.format = "email"; if (c.kind === "regex") out.pattern = c.regex.source; if (c.kind === "min") out.minLength = c.value; }
-    return out;
-  }
-  if (s instanceof z.ZodNumber) return { type: def.checks.some((c: { kind: string }) => c.kind === "int") ? "integer" : "number" };
-  if (s instanceof z.ZodBoolean) return { type: "boolean" };
-  if (s instanceof z.ZodEnum) return { type: "string", enum: def.values };
-  if (s instanceof z.ZodArray) return { type: "array", items: jsonSchema(def.type) };
-  if (s instanceof z.ZodObject) {
-    const shape = s.shape as Record<string, ZodTypeAny>;
-    const required = Object.entries(shape).filter(([, v]) => !v.isOptional() && !(v instanceof z.ZodDefault)).map(([k]) => k);
-    return { type: "object", properties: Object.fromEntries(Object.entries(shape).map(([k, v]) => [k, jsonSchema(v)])), ...(required.length ? { required } : {}) };
-  }
-  return {};
+/** Zod's own JSON Schema, as a client sends it (defaults may be left out), without the $schema line. */
+export function jsonSchema(s: z.ZodType): Record<string, unknown> {
+  const { $schema: _s, ...out } = z.toJSONSchema(s, { io: "input", unrepresentable: "any", target: "draft-2020-12" }) as Record<string, unknown>;
+  return out;
 }
 
 const ERROR = { $ref: "#/components/schemas/Error" };

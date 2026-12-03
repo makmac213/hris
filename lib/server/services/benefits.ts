@@ -1,4 +1,5 @@
 // Benefits and claims: HMO plans and enrollment, dependents, expense claims (docs/benefits.md). Same rules as the web app: lib/benefits.ts.
+import "server-only";
 
 import { z } from "zod";
 import {
@@ -9,7 +10,7 @@ import { addDays } from "@/lib/format";
 import type { Claim, ClaimType, Database, Employee, HmoPlan } from "@/lib/types";
 import { type Ctx, isPrivileged, requirePrivileged, requireScope } from "../context";
 import { conflict, forbidden, invalid, notFound } from "../errors";
-import { isoDate, parse } from "../validate";
+import { isoDate, parse, patchOf } from "../validate";
 
 const today = (ctx: Ctx) => ctx.now.slice(0, 10);
 const viewer = (ctx: Ctx) => (ctx.principal.kind === "user" ? ctx.principal.employee : ({ id: "api", role: "admin" } as Employee));
@@ -32,17 +33,17 @@ export const PlanBody = z.object({
 }).strict();
 
 export async function listPlans(ctx: Ctx) {
-  requireScope(ctx, "employees:read");
+  requireScope(ctx, "benefits:read");
   return { data: (await ctx.repo.snapshot(ctx.orgId)).hmo_plans };
 }
 export async function createPlan(ctx: Ctx, body: unknown) {
-  requirePrivileged(ctx, "employees:write");
+  requirePrivileged(ctx, "benefits:write");
   const input = parse(PlanBody, body);
   return ctx.repo.insert("hmo_plans", { ...input, id: ctx.repo.newId("hmo"), organization_id: ctx.orgId } as HmoPlan);
 }
 export async function updatePlan(ctx: Ctx, id: string, body: unknown) {
-  requirePrivileged(ctx, "employees:write");
-  const patch = parse(PlanBody.partial(), body);
+  requirePrivileged(ctx, "benefits:write");
+  const patch = parse(patchOf(PlanBody), body);
   const db = await ctx.repo.snapshot(ctx.orgId);
   if (!db.hmo_plans.some((p) => p.id === id)) throw notFound("Plan");
   const [row] = await ctx.repo.update("hmo_plans", "id", id, patch as Partial<HmoPlan>);
@@ -53,7 +54,7 @@ export async function updatePlan(ctx: Ctx, id: string, body: unknown) {
 
 export const EnrollmentsQuery = z.object({ employee_id: z.string().optional() });
 export async function listEnrollments(ctx: Ctx, query: unknown) {
-  requireScope(ctx, "employees:read");
+  requireScope(ctx, "benefits:read");
   const q = parse(EnrollmentsQuery, query);
   const db = await ctx.repo.snapshot(ctx.orgId);
   const who = isPrivileged(ctx) ? q.employee_id : self(ctx);
@@ -62,7 +63,7 @@ export async function listEnrollments(ctx: Ctx, query: unknown) {
 
 export const EnrollmentBody = z.object({ employee_id: z.string(), plan_id: z.string(), start_date: isoDate, dependent_ids: z.array(z.string()).default([]), consent_ref: z.string().max(300).nullable().optional() }).strict();
 export async function enroll(ctx: Ctx, body: unknown) {
-  requirePrivileged(ctx, "employees:write");
+  requirePrivileged(ctx, "benefits:write");
   const input = parse(EnrollmentBody, body);
   const db = await ctx.repo.snapshot(ctx.orgId);
   const v = viewer(ctx);
@@ -81,7 +82,7 @@ export async function enroll(ctx: Ctx, body: unknown) {
 
 export const EndBody = z.object({ end_date: isoDate }).strict();
 export async function endEnrollment(ctx: Ctx, id: string, body: unknown) {
-  requirePrivileged(ctx, "employees:write");
+  requirePrivileged(ctx, "benefits:write");
   const input = parse(EndBody, body);
   const db = await ctx.repo.snapshot(ctx.orgId);
   const x = db.hmo_enrollments.find((r) => r.id === id);
@@ -96,7 +97,7 @@ export async function endEnrollment(ctx: Ctx, id: string, body: unknown) {
 
 export const DependentsQuery = z.object({ employee_id: z.string().optional(), status: z.enum(["pending", "approved", "returned"]).optional() });
 export async function listDependents(ctx: Ctx, query: unknown) {
-  requireScope(ctx, "employees:read");
+  requireScope(ctx, "benefits:read");
   const q = parse(DependentsQuery, query);
   const db = await ctx.repo.snapshot(ctx.orgId);
   const who = isPrivileged(ctx) ? q.employee_id : self(ctx);
@@ -108,7 +109,7 @@ export const DependentBody = z.object({
   birth_date: isoDate, proof: z.string().max(300).nullable().optional(),
 }).strict();
 export async function declare(ctx: Ctx, body: unknown) {
-  requireScope(ctx, "employees:write");
+  requireScope(ctx, "benefits:write");
   const { employee_id, ...input } = parse(DependentBody, body);
   const v = viewer(ctx);
   const who = employee_id ?? self(ctx);
@@ -122,7 +123,7 @@ export async function declare(ctx: Ctx, body: unknown) {
 
 export const DependentDecisionBody = z.object({ approve: z.boolean(), note: z.string().max(1000).nullable().optional() }).strict();
 export async function decideDependent(ctx: Ctx, id: string, body: unknown) {
-  requirePrivileged(ctx, "employees:write");
+  requirePrivileged(ctx, "benefits:write");
   const input = parse(DependentDecisionBody, body);
   const db = await ctx.repo.snapshot(ctx.orgId);
   const d = db.dependents.find((x) => x.id === id);
@@ -141,17 +142,17 @@ export const ClaimTypeBody = z.object({
   eligibility: z.enum(["everyone", "regular"]).default("everyone"), active: z.boolean().default(true),
 }).strict();
 export async function listClaimTypes(ctx: Ctx) {
-  requireScope(ctx, "employees:read");
+  requireScope(ctx, "benefits:read");
   return { data: (await ctx.repo.snapshot(ctx.orgId)).claim_types };
 }
 export async function createClaimType(ctx: Ctx, body: unknown) {
-  requirePrivileged(ctx, "employees:write");
+  requirePrivileged(ctx, "benefits:write");
   const input = parse(ClaimTypeBody, body);
   return ctx.repo.insert("claim_types", { ...input, id: ctx.repo.newId("ct"), organization_id: ctx.orgId } as ClaimType);
 }
 export async function updateClaimType(ctx: Ctx, id: string, body: unknown) {
-  requirePrivileged(ctx, "employees:write");
-  const patch = parse(ClaimTypeBody.partial(), body);
+  requirePrivileged(ctx, "benefits:write");
+  const patch = parse(patchOf(ClaimTypeBody), body);
   const db = await ctx.repo.snapshot(ctx.orgId);
   if (!db.claim_types.some((t) => t.id === id)) throw notFound("Claim type");
   const [row] = await ctx.repo.update("claim_types", "id", id, patch as Partial<ClaimType>);
@@ -170,7 +171,7 @@ async function loadClaim(ctx: Ctx, id: string) {
 
 export const ClaimsQuery = z.object({ employee_id: z.string().optional(), status: z.enum(["submitted", "approved", "rejected", "cancelled"]).optional() });
 export async function listClaims(ctx: Ctx, query: unknown) {
-  requireScope(ctx, "employees:read");
+  requireScope(ctx, "benefits:read");
   const q = parse(ClaimsQuery, query);
   const db = await ctx.repo.snapshot(ctx.orgId);
   const v = viewer(ctx);
@@ -181,7 +182,7 @@ export async function listClaims(ctx: Ctx, query: unknown) {
 }
 
 export async function getClaim(ctx: Ctx, id: string) {
-  requireScope(ctx, "employees:read");
+  requireScope(ctx, "benefits:read");
   const { db, c } = await loadClaim(ctx, id);
   return view(db, c);
 }
@@ -190,7 +191,7 @@ export const ClaimBody = z.object({
   type_id: z.string(), expense_date: isoDate, amount: z.number(), description: z.string().max(1000), receipt_no: z.string().max(80).nullable().optional(), receipt_name: z.string().max(200).nullable().optional(),
 }).strict();
 export async function fileClaim(ctx: Ctx, body: unknown) {
-  requireScope(ctx, "employees:write");
+  requireScope(ctx, "benefits:write");
   const me = person(ctx);
   const input = parse(ClaimBody, body);
   const db = await ctx.repo.snapshot(ctx.orgId);
@@ -201,7 +202,7 @@ export async function fileClaim(ctx: Ctx, body: unknown) {
 
 export const ClaimDecisionBody = z.object({ approve: z.boolean(), amount: z.number().nullable().optional(), note: z.string().max(1000).nullable().optional() }).strict();
 export async function decideClaim(ctx: Ctx, id: string, body: unknown) {
-  requireScope(ctx, "employees:write");
+  requireScope(ctx, "benefits:write");
   const me = person(ctx);
   const input = parse(ClaimDecisionBody, body);
   const { db, c } = await loadClaim(ctx, id);
@@ -213,7 +214,7 @@ export async function decideClaim(ctx: Ctx, id: string, body: unknown) {
 }
 
 export async function cancelClaim(ctx: Ctx, id: string) {
-  requireScope(ctx, "employees:write");
+  requireScope(ctx, "benefits:write");
   const me = person(ctx);
   const { db, c } = await loadClaim(ctx, id);
   if (c.employee_id !== me.id) throw forbidden("Only the person who filed it cancels a claim.");
@@ -225,7 +226,7 @@ export async function cancelClaim(ctx: Ctx, id: string) {
 // ---- One person ----
 
 export async function personBenefits(ctx: Ctx, employeeId: string) {
-  requireScope(ctx, "employees:read");
+  requireScope(ctx, "benefits:read");
   if (!isPrivileged(ctx) && self(ctx) !== employeeId) throw notFound("Employee");
   const db = await ctx.repo.snapshot(ctx.orgId);
   const e = db.employees.find((x) => x.id === employeeId);

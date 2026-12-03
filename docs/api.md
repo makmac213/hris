@@ -37,12 +37,17 @@ Every request sends `Authorization: Bearer <token>`. There are two kinds of toke
   - `leave:read`
   - `schedule:read`, `schedule:write` (a workforce management tool)
   - `reports:read` (a BI tool or a data warehouse): every report except the audit trail
+  - Sensitive records need their own scope; `employees:read` doesn't cover them:
+    - `documents:read`, `documents:write` for 201 files. Government ids, medical results, clearances and other document types marked sensitive also need `documents:sensitive`; without it the key sees whether the requirement is met, not the document.
+    - `discipline:read`, `discipline:write`
+    - `benefits:read`, `benefits:write` (claims and dependents)
+    - `offboarding:read`, `offboarding:write`
 - **Keys are shown once** when created. Only the hash is stored, along with the first 12 characters for display.
 - **Development tokens:** in memory mode only, outside production, `Bearer dev:<employee_id>` signs in as that person. The app refuses to start with dev tokens when `NODE_ENV=production`.
 
 ### Permissions
 
-These are the same rules as the web app:
+These are the same rules as the web app. Admin and HR don't change their own loans, pay, pay items, leave balance or employment record while someone else in admin or HR can (only their own phone, preferred name and pronouns).
 
 - Admin and HR can see and change everything in their organization.
 - A manager sees their direct reports. Requests are decided by the person's direct supervisor or by an approver role: admin always, HR and operations when turned on ([approvals.md](approvals.md)).

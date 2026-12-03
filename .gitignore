@@ -4,3 +4,7 @@ dist
 next-env.d.ts
 *.tsbuildinfo
 .test-out
+
+# Secrets never go in git (docs/security-audit.md, L4).
+.env*
+!.env.example

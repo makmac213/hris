@@ -121,14 +121,16 @@ export function openPoints(db: Database, k: OffboardingCase): string[] {
 export const readyToClose = (db: Database, k: OffboardingCase) => !k.closed_at && openPoints(db, k).length === 0;
 
 export function caseAccess(db: Database, v: Viewer, k: OffboardingCase): "hr" | "manager" | "self" | null {
-  if (isHr(v)) return "hr";
+  // Someone in HR sees their own case as the person does: no exit interview notes or final pay (security audit L3).
   if (k.employee_id === v.id) return "self";
+  if (isHr(v)) return "hr";
   if (db.employees.find((e) => e.id === k.employee_id)?.manager_id === v.id) return "manager";
   return null;
 }
 
 export function validateFinalPay(v: Viewer, k: OffboardingCase, input: { released_on: string; amount: number }, today: string): Record<string, string> {
   if (!isHr(v)) return { body: "Admin or HR records final pay." };
+  if (k.employee_id === v.id) return { body: "Someone else in admin or HR records your own final pay." };
   if (k.final_pay_released_on) return { body: "Already recorded." };
   if (!iso.test(input.released_on ?? "") || input.released_on > today) return { released_on: "The day it was paid, today or earlier." };
   if (!(input.amount >= 0)) return { amount: "The amount paid." };

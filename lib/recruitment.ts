@@ -136,7 +136,8 @@ export function validateApplication(db: Database, v: Viewer, openingId: string, 
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(input.email ?? "")) e.email = "A valid email.";
   else {
     const c = findCandidate(db, input.email);
-    if (c && o && db.applications.some((a) => a.candidate_id === c.id && a.opening_id === o.id && !a.closed_at)) e.email = `${candidateName(c)} already applied for this opening.`;
+    // A referral never says whether someone already applied (security audit M4): it's added to their application instead.
+    if (input.source !== "referral" && c && o && db.applications.some((a) => a.candidate_id === c.id && a.opening_id === o.id && !a.closed_at)) e.email = `${candidateName(c)} already applied for this opening.`;
     if (db.employees.some((x) => x.work_email.toLowerCase() === input.email.toLowerCase() && x.status !== "offboarded")) e.email = "That's a current employee's work email.";
   }
   return e;
@@ -147,7 +148,8 @@ export const findCandidate = (db: Database, email: string) => db.candidates.find
 /** The candidate (new, or the existing one with this email, updated) and the new application. */
 export function buildApplication(db: Database, openingId: string, input: CandidateInput, byId: string | null, ids: { candidate: string; application: string }, orgId: string, nowIso: string) {
   const old = findCandidate(db, input.email);
-  const candidate: Candidate = old
+  // A referral doesn't change what an existing candidate gave HR themselves (security audit M4).
+  const candidate: Candidate = old && input.source === "referral" ? old : old
     ? { ...old, phone: input.phone ?? old.phone, resume_name: input.resume_name ?? old.resume_name, consent_future: input.consent_future ?? old.consent_future }
     : {
       id: ids.candidate, organization_id: orgId, first_name: input.first_name.trim(), last_name: input.last_name.trim(), email: input.email.trim().toLowerCase(), phone: input.phone ?? null,
@@ -161,6 +163,19 @@ export function buildApplication(db: Database, openingId: string, input: Candida
   };
   return { candidate, application, isNew: !old };
 }
+
+/** Someone's open application for this opening, if they have one. */
+export function openApplication(db: Database, openingId: string, email: string) {
+  const c = findCandidate(db, email);
+  return c ? db.applications.find((a) => a.candidate_id === c.id && a.opening_id === openingId && !a.closed_at) : undefined;
+}
+
+/** A referral for someone who already applied: noted on their application for HR, and nothing else changes. */
+export const withReferral = (a: Application, referrerId: string, nowIso: string): Application =>
+  ({ ...a, history: [...a.history, { stage: a.stage, at: nowIso, by: referrerId, note: "Referred" }] });
+
+/** The one answer a referral gets, whoever the person is (security audit M4). */
+export const REFERRAL_RECEIVED = "Thanks for the referral. HR will follow up.";
 
 // ---- Moving stages --------------------------------------------------------------------------------
 

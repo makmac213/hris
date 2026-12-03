@@ -1,4 +1,5 @@
 // The operations schedule: read the calendar, assign shifts, cover gaps, and the notifications that come with leave.
+import "server-only";
 
 import { z } from "zod";
 import { addDays, daysBetween } from "@/lib/format";

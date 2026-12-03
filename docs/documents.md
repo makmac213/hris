@@ -82,9 +82,9 @@ Files go to a private Supabase Storage bucket, `employee-documents`, under `<org
 | `GET /documents/{id}/download` | A download link that expires in 60 seconds | The person, admin, HR. Never managers |
 | `POST /documents/{id}/review` | Verify, or return with a note; set the issue and expiry dates | Admin, HR, never their own |
 | `GET /document-alerts` | Overdue, expiring, expired and waiting for review, across the company. Filter: `state` | Admin, HR |
-| `POST /document-alerts/run` | Send the expiry notifications that are due | Admin, HR, or an API key with `employees:write` |
+| `POST /document-alerts/run` | Send the expiry notifications that are due | Admin, HR, or an API key with `documents:write` |
 
-API keys need `employees:read` or `employees:write`.
+API keys need `documents:read` or `documents:write`. Sensitive document types also need `documents:sensitive`.
 
 ## Data
 

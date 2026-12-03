@@ -1,12 +1,13 @@
 // Payroll and leave setup (docs/web-sign-in.md, step 2, part 3): company payroll settings, each person's pay and
 // contribution overrides, pay items and their types, leave policies and balance adjustments. Admin and HR only,
 // because all of it changes what people are paid. Each write keeps the same limits the screens enforce.
+import "server-only";
 
 import { z } from "zod";
 import type { Compensation, EmployeePayrollSettings, LeaveAdjustment, LeaveType, PayItem, PayItemType } from "@/lib/types";
-import { type Ctx, requirePrivileged, selfId } from "../context";
+import { type Ctx, requirePrivileged, requireSomeoneElse, selfId } from "../context";
 import { conflict, invalid, notFound } from "../errors";
-import { isoDate, parse } from "../validate";
+import { isoDate, parse, patchOf } from "../validate";
 
 const peso = z.number().finite().min(0).max(100_000_000);
 const text = (max: number) => z.string().trim().max(max);
@@ -66,6 +67,7 @@ export async function putEmployeePayroll(ctx: Ctx, id: string, body: unknown) {
   requirePrivileged(ctx, "payroll:write");
   const patch = parse(EmployeePayrollBody, body);
   const { db } = await employee(ctx, id);
+  requireSomeoneElse(ctx, db, id, "pay");
   const existing = db.employee_payroll_settings.find((s) => s.employee_id === id);
   if (existing) return (await ctx.repo.update("employee_payroll_settings", "employee_id", id, patch))[0];
   const row: EmployeePayrollSettings = { employee_id: id, employer_pays_sss: null, employer_pays_philhealth: null, employer_pays_pagibig: null, pagibig_voluntary: 0, ...patch };
@@ -78,6 +80,7 @@ export async function patchCompensation(ctx: Ctx, id: string, body: unknown) {
   requirePrivileged(ctx, "payroll:write");
   const patch = parse(CompensationBody, body);
   const { db } = await employee(ctx, id);
+  requireSomeoneElse(ctx, db, id, "pay");
   if (!db.compensation.some((c) => c.employee_id === id)) throw conflict("No pay is on file for this person yet.");
   const rows = await ctx.repo.update("compensation", "employee_id", id, patch as Partial<Compensation>);
   return rows[0];
@@ -96,6 +99,7 @@ export async function addPayItem(ctx: Ctx, body: unknown) {
   requirePrivileged(ctx, "payroll:write");
   const input = parse(PayItemBody, body);
   const { db } = await employee(ctx, input.employee_id);
+  requireSomeoneElse(ctx, db, input.employee_id, "pay");
   checkCategory(input.direction, input.category, input.de_minimis_kind);
   if (input.type_id && !db.pay_item_types.some((t) => t.id === input.type_id)) throw invalid({ type_id: "Unknown pay item type." });
   if (input.end_date && input.end_date < input.start_date) throw invalid({ end_date: "The end can't be before the start." });
@@ -109,7 +113,9 @@ export async function endPayItem(ctx: Ctx, id: string, body: unknown) {
   requirePrivileged(ctx, "payroll:write");
   const { end_date } = parse(EndPayItemBody, body);
   const db = await ctx.repo.snapshot(ctx.orgId);
-  if (!db.pay_items.some((p) => p.id === id)) throw notFound("Pay item");
+  const item = db.pay_items.find((p) => p.id === id);
+  if (!item) throw notFound("Pay item");
+  requireSomeoneElse(ctx, db, item.employee_id, "pay");
   return (await ctx.repo.update("pay_items", "id", id, { end_date }))[0];
 }
 
@@ -136,7 +142,7 @@ export async function createPayItemType(ctx: Ctx, body: unknown) {
 /** Built-in statutory types (SSS and Pag-IBIG loans) keep their legal fields: only the name, description and active change. */
 export async function updatePayItemType(ctx: Ctx, id: string, body: unknown) {
   requirePrivileged(ctx, "payroll:write");
-  const patch = parse(PayItemTypeBody.partial(), body);
+  const patch = parse(patchOf(PayItemTypeBody), body);
   const db = await ctx.repo.snapshot(ctx.orgId);
   const t = db.pay_item_types.find((x) => x.id === id);
   if (!t) throw notFound("Pay item type");
@@ -171,7 +177,7 @@ export async function createLeaveType(ctx: Ctx, body: unknown) {
 /** Statutory leave can be made more generous, never less: no fewer days, no longer wait, and it stays on. */
 export async function updateLeaveType(ctx: Ctx, id: string, body: unknown) {
   requirePrivileged(ctx, "payroll:write");
-  const patch = parse(LeaveTypeBody.partial(), body);
+  const patch = parse(patchOf(LeaveTypeBody), body);
   const db = await ctx.repo.snapshot(ctx.orgId);
   const t = db.leave_types.find((x) => x.id === id);
   if (!t) throw notFound("Leave type");
@@ -197,6 +203,7 @@ export async function adjustLeave(ctx: Ctx, body: unknown) {
   requirePrivileged(ctx, "payroll:write");
   const input = parse(LeaveAdjustmentBody, body);
   const { db } = await employee(ctx, input.employee_id);
+  requireSomeoneElse(ctx, db, input.employee_id, "leave balance");
   if (!db.leave_types.some((t) => t.id === input.leave_type_id)) throw invalid({ leave_type_id: "Unknown leave type." });
   const row: LeaveAdjustment = { ...input, id: ctx.repo.newId("la") };
   return ctx.repo.insert("leave_adjustments", row);

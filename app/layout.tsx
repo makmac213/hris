@@ -17,12 +17,14 @@ const BARE = [/^\/sign-in(\/|$)/, /^\/auth\//, /^\/signup\/confirm(\/|$)/];
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
   const session = await webSession();
-  const path = session.kind === "demo" ? "" : (await headers()).get("x-halden-path") ?? "";
+  const h = await headers();
+  const path = session.kind === "demo" ? "" : h.get("x-halden-path") ?? "";
+  const nonce = h.get("x-nonce") ?? undefined;
   const bare = BARE.some((p) => p.test(path));
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: THEME_BOOT }} />
+        <script nonce={nonce} dangerouslySetInnerHTML={{ __html: THEME_BOOT }} />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
         <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet" />

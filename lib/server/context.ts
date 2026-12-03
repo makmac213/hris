@@ -1,4 +1,5 @@
 // Who is calling, and what they may do. Same rules as the web app (lib/approvals.ts).
+import "server-only";
 
 import type { AppRole, Database, Employee } from "@/lib/types";
 import { canApprove } from "@/lib/approvals";
@@ -29,6 +30,17 @@ export function requireScope(ctx: Ctx, scope: ApiScope) {
 export function requirePrivileged(ctx: Ctx, scope: ApiScope) {
   requireScope(ctx, scope);
   if (!isPrivileged(ctx)) throw forbidden("Only admin and HR can do this.");
+}
+
+/**
+ * Admin and HR don't change their own pay, loans, leave balance or employment record (security audit M1), the same way
+ * nobody approves their own request. A company with nobody else in admin or HR can't follow that rule, so there it holds
+ * only once someone else is.
+ */
+export function requireSomeoneElse(ctx: Ctx, db: Database, employeeId: string, what: string) {
+  if (ctx.principal.kind !== "user" || ctx.principal.employee.id !== employeeId) return;
+  const others = db.employees.some((e) => e.id !== employeeId && e.status !== "offboarded" && (e.role === "admin" || e.role === "hr"));
+  if (others) throw forbidden(`Someone else in admin or HR changes your own ${what}.`);
 }
 
 /** Self, admin/HR, or (when allowed) the person's direct manager. */

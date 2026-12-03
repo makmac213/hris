@@ -1,4 +1,5 @@
 // Picks the storage from HALDEN_DATA: "memory" (default) or "supabase".
+import "server-only";
 
 import { MemoryRepository } from "./memory";
 import { SupabaseRepository, serviceClient } from "./supabase";

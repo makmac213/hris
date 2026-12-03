@@ -1,4 +1,5 @@
 // Discipline and incidents (docs/discipline.md). Same rules as the web app: lib/discipline.ts.
+import "server-only";
 
 import { z } from "zod";
 import {
@@ -9,7 +10,7 @@ import {
 import type { Database, DisciplinaryCase, OffenseType } from "@/lib/types";
 import { type Ctx, requirePrivileged, requireScope } from "../context";
 import { conflict, forbidden, invalid, notFound } from "../errors";
-import { isoDate, parse } from "../validate";
+import { isoDate, parse, patchOf } from "../validate";
 
 const today = (ctx: Ctx) => ctx.now.slice(0, 10);
 
@@ -56,12 +57,12 @@ export const OffenseBody = z.object({
 }).strict();
 
 export async function listOffenses(ctx: Ctx) {
-  requireScope(ctx, "employees:read");
+  requireScope(ctx, "discipline:read");
   return { data: (await ctx.repo.snapshot(ctx.orgId)).offense_types };
 }
 
 export async function createOffense(ctx: Ctx, body: unknown) {
-  requirePrivileged(ctx, "employees:write");
+  requirePrivileged(ctx, "discipline:write");
   const input = parse(OffenseBody, body);
   const db = await ctx.repo.snapshot(ctx.orgId);
   check(validateOffense(db, input));
@@ -69,8 +70,8 @@ export async function createOffense(ctx: Ctx, body: unknown) {
 }
 
 export async function updateOffense(ctx: Ctx, id: string, body: unknown) {
-  requirePrivileged(ctx, "employees:write");
-  const patch = parse(OffenseBody.partial(), body) as Partial<OffenseType>;
+  requirePrivileged(ctx, "discipline:write");
+  const patch = parse(patchOf(OffenseBody), body) as Partial<OffenseType>;
   const db = await ctx.repo.snapshot(ctx.orgId);
   const row = db.offense_types.find((t) => t.id === id);
   if (!row) throw notFound("Offense");
@@ -85,7 +86,7 @@ const STATES = ["reported", "waiting", "no_explanation", "explained", "hearing",
 export const ListCases = z.object({ employee_id: z.string().optional(), state: z.enum(STATES).optional() });
 
 export async function listCases(ctx: Ctx, query: unknown) {
-  requireScope(ctx, "employees:read");
+  requireScope(ctx, "discipline:read");
   const q = parse(ListCases, query);
   const db = await ctx.repo.snapshot(ctx.orgId);
   const v = viewer(ctx);
@@ -97,7 +98,7 @@ export async function listCases(ctx: Ctx, query: unknown) {
 }
 
 export async function getCase(ctx: Ctx, id: string) {
-  requireScope(ctx, "employees:read");
+  requireScope(ctx, "discipline:read");
   const { db, c } = await load(ctx, id);
   return full(db, c, ctx);
 }
@@ -107,7 +108,7 @@ export const ReportBody = z.object({
 }).strict();
 
 export async function report(ctx: Ctx, body: unknown) {
-  requireScope(ctx, "employees:write");
+  requireScope(ctx, "discipline:write");
   const me = person(ctx);
   const input = parse(ReportBody, body);
   const db = await ctx.repo.snapshot(ctx.orgId);
@@ -117,7 +118,7 @@ export async function report(ctx: Ctx, body: unknown) {
 }
 
 async function hrStep(ctx: Ctx, id: string) {
-  requirePrivileged(ctx, "employees:write");
+  requirePrivileged(ctx, "discipline:write");
   const me = person(ctx);
   const { db, c } = await load(ctx, id);
   return { me, db, c };
@@ -144,7 +145,7 @@ export async function extend(ctx: Ctx, id: string, body: unknown) {
 
 export const ExplanationBody = z.object({ explanation: z.string().max(8000), hearing_requested: z.boolean().default(false) }).strict();
 export async function explain(ctx: Ctx, id: string, body: unknown) {
-  requireScope(ctx, "employees:write");
+  requireScope(ctx, "discipline:write");
   const me = person(ctx);
   const input = parse(ExplanationBody, body);
   const { db, c } = await load(ctx, id);

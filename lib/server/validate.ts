@@ -1,3 +1,4 @@
+import "server-only";
 import { z, type ZodTypeAny } from "zod";
 import { invalid } from "./errors";
 
@@ -7,6 +8,17 @@ export function parse<S extends ZodTypeAny>(schema: S, input: unknown): z.infer<
   const details: Record<string, string> = {};
   for (const issue of r.error.issues) details[issue.path.join(".") || "body"] ??= issue.message;
   throw invalid(details);
+}
+
+type Patch<S extends z.ZodRawShape> = { [K in keyof S]: z.ZodOptional<S[K] extends z.ZodDefault<infer I extends z.ZodType> ? I : S[K]> };
+/**
+ * A PATCH body: every field optional and no defaults. Zod 4's .partial() still fills in a field's default when it's
+ * left out, which would quietly reset it on every change.
+ */
+export function patchOf<S extends z.ZodRawShape>(o: z.ZodObject<S>) {
+  const shape: Record<string, z.ZodType> = {};
+  for (const [k, v] of Object.entries(o.shape)) shape[k] = (v instanceof z.ZodDefault ? (v.unwrap() as z.ZodType) : (v as z.ZodType)).optional();
+  return z.object(shape as unknown as Patch<S>).strict();
 }
 
 export const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use a date like 2026-11-27.");

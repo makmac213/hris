@@ -1,5 +1,6 @@
 // Shift codes (docs/web-sign-in.md, step 2, part 5): add, make one the default, archive, and assign to people.
 // Admin and HR. Codes are never deleted, so existing time records still make sense.
+import "server-only";
 
 import { z } from "zod";
 import type { ShiftCode } from "@/lib/types";

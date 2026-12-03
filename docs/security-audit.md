@@ -18,7 +18,13 @@ A review of the whole HRIS for exploits and vulnerabilities before real employee
 | H4 | Fixed: sign-up is two steps. `POST /signup` always answers the same and creates nothing; `POST /signup/confirm` creates the company from the emailed link and links the admin. Optional Turnstile. |
 | H5 | Fixed: the server makes every path, uploads go through signed URLs, the stored file's real size and type (from its first bytes) are checked, and downloads are 60 second links. Buckets are private with size and type limits. |
 | L1 | Fixed: time photos are uploaded to the person's own folder in the private bucket through a signed URL, and a record is accepted only with a path there that holds a real image (`lib/server/services/time.ts`, migration `0020_time_photos.sql`). |
-| M1 to M6, L2 to L7 | Open |
+| M1 | Fixed: admin and HR can't create, change or pay down their own loans, or change their own pay, pay items, payroll overrides, leave balance or employment record (`requireSomeoneElse` in `lib/server/context.ts`). Their own phone, preferred name and pronouns stay theirs to change. A company with nobody else in admin or HR is exempt until someone else is. |
+| M2 | Fixed: new API key scopes `documents:read/write`, `documents:sensitive`, `discipline:read/write`, `benefits:read/write`, `offboarding:read/write` (migration `0021_scopes_and_audit.sql`). `employees:read` no longer reaches those records, and sensitive document types need `documents:sensitive`. |
+| M3 | Fixed: the audit log records that free text and identifiers changed (candidates, interviews, discipline, exit interviews, documents, dependents, claims, reviews, leave reasons, time photo locations), shown as "(private)", without their values. Existing rows are scrubbed once. The log is kept 5 years and `purge_expired()` deletes older rows; nothing else can. |
+| M4 | Fixed: a referral always answers "Thanks for the referral. HR will follow up.", whether or not the person already applied. A referral for an existing candidate never changes their details; for an open application it's noted in its history. |
+| M5 | Fixed: HSTS, `nosniff`, `X-Frame-Options`, `Referrer-Policy` and `Permissions-Policy` on every response (`next.config.ts`), and a content security policy with a fresh nonce per page (`middleware.ts`, `lib/security-headers.ts`). Checked in a browser: the app hydrates and the theme script runs with no policy errors. |
+| M6 | Fixed: zod 4.6 (with `patchOf` in `lib/server/validate.ts`, because zod 4's `.partial()` fills in defaults) and a postcss override. `npm audit` reports 0 vulnerabilities. CI runs types, tests, the build and `npm audit --audit-level=high`; Dependabot is on. |
+| L2 to L7 | Fixed: discovery names the provider only (L2); HR sees their own offboarding case as the person does and can't handle it (L3); `lib/server` is marked `server-only` and `.env*` is ignored (L4); request ids are accepted only as UUIDs (L5); a SAML metadata URL must be a public https host name (L6); `purge_expired()` clears idempotency responses after 24 hours and is scheduled with pg_cron (L7). |
 
 The fixes are covered by new tests in `tests/saas.test.ts` and `tests/documents.test.ts`. The Supabase parts (migration 0019, the repository, Storage and Auth calls) still need a run against a Supabase branch database before launch.
 
@@ -185,7 +191,7 @@ Postgres lets everyone execute new functions by default. `record_punch(p_org, p_
 - **L3. HR sees their own exit interview and final pay** on their own offboarding case. Discipline already hides a person's own case from them as HR; do the same for offboarding.
 - **L4. Server code isn't marked server-only.** Add `import "server-only"` to `lib/server/*`, and add `.env*` to `.gitignore` before anyone creates one.
 - **L5. `X-Request-Id` is copied from the client** into logs and responses. Accept it only if it's a UUID, otherwise make one.
-- **L6. SAML metadata URL.** When the server starts fetching it, block private and link-local addresses (SSRF) and follow no redirects.
+- **L6. SAML metadata URL.** When the server starts fetching it, block private and link-local addresses (SSRF) and follow no redirects. The URL is now refused unless it's https on a public host name; the fetcher must still check the resolved address.
 - **L7. Idempotency storage keeps full responses**, which can include personal data, for 24 hours. Make sure the purge job from migration 0005 is scheduled.
 
 ## What passed

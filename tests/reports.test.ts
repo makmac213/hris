@@ -81,3 +81,13 @@ test("the audit log records who changed which field", () => {
   const audit = run("audit-trail", "e04", { from: "2020-01-01" });
   assert.ok(audit.ok && audit.result.rows.length > 0);
 });
+
+test("the audit log records that private text changed, without keeping it (audit M3)", () => {
+  const c = seed.candidates[0];
+  const next = { ...seed, candidates: seed.candidates.map((x) => (x.id === c.id ? { ...x, email: "new@example.com", notes: "Strong on the phone screen" } : x)) };
+  const [entry] = diffDatabases(seed, next, { id: "e10", label: "Leah Santos" }, "2026-12-01T00:00:00Z", () => "a1", "o");
+  const email = entry.changes.find((x) => x.field === "email");
+  assert.deepEqual(email, { field: "email", from: "(private)", to: "(private)" });
+  assert.ok(!JSON.stringify(entry).includes("new@example.com"));
+  assert.ok(!c.email || !JSON.stringify(entry).includes(c.email));
+});

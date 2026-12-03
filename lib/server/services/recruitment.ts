@@ -1,15 +1,17 @@
 // Recruitment: openings, applications, interviews, offers, hiring and referrals (docs/recruitment.md). Same rules as the web app: lib/recruitment.ts.
+import "server-only";
 
 import { z } from "zod";
 import {
   anonymized, applicationAccess, applicationFor, buildApplication, buildInterview, buildOpening, canManageOpening, hireCompensation, hiredApplication, hireInput, movedApplication,
   offeredApplication, openingAfterHire, pipelineCounts, respondedApplication, retentionDue, scrubbedInterview, validateApplication, validateFeedback, validateHire,
+  openApplication, withReferral, REFERRAL_RECEIVED,
   validateInterview, validateOffer, validateOfferResponse, validateOpening, validateOpeningStatus, validateRequester, validateStage,
 } from "@/lib/recruitment";
 import type { Application, Database, JobOpening } from "@/lib/types";
 import { type Ctx, isPrivileged, requirePrivileged, requireScope } from "../context";
 import { conflict, forbidden, invalid, notFound } from "../errors";
-import { isoDate, parse } from "../validate";
+import { isoDate, parse, patchOf } from "../validate";
 import { createEmployee } from "./employees";
 
 const today = (ctx: Ctx) => ctx.now.slice(0, 10);
@@ -67,7 +69,7 @@ export async function createOpening(ctx: Ctx, body: unknown) {
   return ctx.repo.insert("job_openings", buildOpening(input, v, ctx.repo.newId("op"), ctx.orgId, ctx.now));
 }
 
-export const OpeningPatch = OpeningBody.partial().extend({ status: z.enum(["open", "on_hold", "closed"]).optional() }).strict();
+export const OpeningPatch = patchOf(OpeningBody).extend({ status: z.enum(["open", "on_hold", "closed"]).optional() }).strict();
 export async function updateOpening(ctx: Ctx, id: string, body: unknown) {
   requirePrivileged(ctx, "employees:write");
   const { status, ...patch } = parse(OpeningPatch, body);
@@ -228,9 +230,15 @@ export async function refer(ctx: Ctx, body: unknown) {
   requireScope(ctx, "employees:write");
   const me = person(ctx);
   const input = parse(ReferralBody, body);
-  const app = await apply(ctx, { ...input, source: "referral", referred_by: me.id });
   const db = await ctx.repo.snapshot(ctx.orgId);
-  return applicationFor(db, me, app);
+  const referral = { ...input, source: "referral" as const, referred_by: me.id };
+  const { opening_id, ...cand } = referral;
+  check(validateApplication(db, me, opening_id, cand));
+  // The same answer whether or not they're already a candidate, so a referral can't be used to find out who applied.
+  const existing = openApplication(db, opening_id, input.email);
+  if (existing) await ctx.repo.update("applications", "id", existing.id, { history: withReferral(existing, me.id, ctx.now).history });
+  else await apply(ctx, referral);
+  return { message: REFERRAL_RECEIVED };
 }
 
 /** The people I referred: name, opening and stage only. */

@@ -1,6 +1,7 @@
 // The web app's session (docs/web-sign-in.md): who is signed in, and the data their browser may have.
 // The same checks as the API (lib/server/auth.ts): a verified session, a linked employee who hasn't left,
 // single sign-on rules; then lib/visibility.ts decides which rows go to the browser.
+import "server-only";
 
 import type { Boot } from "@/lib/store";
 import { visibleTo } from "@/lib/visibility";

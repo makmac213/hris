@@ -1,3 +1,4 @@
+import "server-only";
 import { z } from "zod";
 import { computePayslip, type Payslip } from "@/lib/payroll";
 import { issuePayslips, payslipId, payslipsOf, slipFor } from "@/lib/payslips";

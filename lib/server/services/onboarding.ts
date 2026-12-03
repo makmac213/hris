@@ -1,5 +1,6 @@
 // Onboarding checklists (docs/web-sign-in.md, step 2). Who may tick a task: admin and HR, the new hire's manager,
 // whoever the task is assigned to, the new hire for their own tasks, and the buddy for buddy tasks.
+import "server-only";
 
 import { z } from "zod";
 import type { Database, OnboardingTask } from "@/lib/types";

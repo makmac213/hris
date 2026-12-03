@@ -83,7 +83,7 @@ Applicant data is personal information under RA 10173, kept only as long as need
 | `POST /applications/{id}/stage` | Move or reject | Admin, HR, the hiring manager |
 | `POST /applications/{id}/interviews`, `POST /interviews/{id}/feedback` | Schedule an interview; the interviewer's feedback | Admin, HR, the hiring manager; the interviewer |
 | `POST /applications/{id}/offer`, `POST /applications/{id}/offer-response`, `POST /applications/{id}/hire` | Offer, answer, hire | Admin, HR |
-| `POST /referrals`, `GET /referrals` | Refer someone; my referrals | Anyone |
+| `POST /referrals`, `GET /referrals` | Refer someone; my referrals. A referral always answers "Thanks for the referral. HR will follow up.", so it never shows whether someone already applied, and it never changes an existing candidate's details | Anyone |
 | `POST /candidates/anonymize` | Anonymize applicant data past retention (daily job) | Admin, HR |
 
 ## Data
