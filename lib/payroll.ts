@@ -261,6 +261,8 @@ export interface DayContext {
   managerial: boolean;
   /** The person's rest day per the schedule. Defaults to weekends when there's no schedule. */
   rest?: boolean;
+  /** Whether another date is a rest day for them, for shifts that run past midnight. Defaults to weekends. */
+  restOn?: (date: string) => boolean;
 }
 
 export function computeDay(
@@ -273,6 +275,9 @@ export function computeDay(
 ): DayCalc {
   const tz = shift?.timezone ?? "Asia/Manila";
   const rest = ctx.rest ?? isWeekend(date);
+  // Time past midnight takes the type of the date it falls on: a Friday night shift into a Saturday rest day is
+  // rest day work after midnight (Art. 93), the same way a shift into a holiday is (see docs/payroll-rules.md).
+  const restAt = (d: string) => (d === date ? rest : ctx.restOn ? ctx.restOn(d) : isWeekend(d));
   const holiday = ctx.holidayOn(date);
   const type = dayTypeOf(holiday, rest);
   // Several in-out sessions a day are allowed (breaks, split shifts, a mistaken time out). See lib/punch.ts.
@@ -316,7 +321,7 @@ export function computeDay(
       const a = Math.max(x, schedStart), b = Math.min(y, schedEnd);
       if (b <= a) continue;
       for (const piece of splitByDate(a, b, tz)) {
-        const t = dayTypeOf(ctx.holidayOn(piece.date), false);
+        const t = dayTypeOf(ctx.holidayOn(piece.date), restAt(piece.date));
         const min = ((piece.to - piece.from) / 60000) * scale;
         const night = premium ? nightMinutes(piece.from, piece.to, tz) * (shift.start_time >= "18:00" ? scale : 1) : 0;
         base.segments.push({ kind: "regular", dayType: t, date: piece.date, min, nightMin: Math.min(night, min), mult: premium ? dayMultiplier(t) : 1 });
@@ -371,7 +376,7 @@ export function computeDay(
     let unscheduledSoFar = 0;
     for (const p of pieces) {
       for (const piece of splitByDate(p.from, p.to, tz)) {
-        const t = dayTypeOf(ctx.holidayOn(piece.date), rest);
+        const t = dayTypeOf(ctx.holidayOn(piece.date), restAt(piece.date));
         const min = (piece.to - piece.from) / 60000;
         const night = nightMinutes(piece.from, piece.to, tz);
         const dayMult = dayMultiplier(t);
@@ -379,7 +384,7 @@ export function computeDay(
           const first = Math.max(0, Math.min(min, 480 - unscheduledSoFar));
           unscheduledSoFar += min;
           if (first > 0) base.segments.push({ kind: "ot", dayType: t, date: piece.date, min: first, nightMin: night * (first / min), mult: dayMult });
-          if (min - first > 0) base.segments.push({ kind: "ot", dayType: t, date: piece.date, min: min - first, nightMin: night * ((min - first) / min), mult: dayMult * RULES.otOnPremiumDay });
+          if (min - first > 0) base.segments.push({ kind: "ot", dayType: t, date: piece.date, min: min - first, nightMin: night * ((min - first) / min), mult: t === "ordinary" ? RULES.overtime : dayMult * RULES.otOnPremiumDay });
         } else {
           const mult = t === "ordinary" ? RULES.overtime : dayMult * RULES.otOnPremiumDay;
           base.segments.push({ kind: "ot", dayType: t, date: piece.date, min, nightMin: night, mult });
@@ -642,7 +647,7 @@ export function computePayslip(db: Database, employee: Employee, period: Payroll
       d, sched.shift ?? shift, dayRecs,
       ot.filter((r) => r.work_date === d && r.status === "approved"),
       ot.filter((r) => r.work_date === d && r.status === "pending"),
-      { holidayOn, leaveOn, suspendedOn: (x) => suspensionOn(db, employee.id, x), prevWorkdayPresent: prevPresent, nowMs, managerial, rest: sched.rest },
+      { holidayOn, leaveOn, suspendedOn: (x) => suspensionOn(db, employee.id, x), prevWorkdayPresent: prevPresent, nowMs, managerial, rest: sched.rest, restOn: (x) => scheduleFor(db, employee, x).rest },
     );
     days.push(day);
     const worked = dayRecs.some((r) => r.kind === "clock_in") || !!leaves.get(d)?.paid;
