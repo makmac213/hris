@@ -21,6 +21,7 @@ The browser builds each file from the same data the API uses (`lib/filings.ts`),
 | 1601-C worksheet | BIR | PDF | The 10th of the month after; December's by January 15 |
 | 1604-C alphalist, Schedules 1 and 2 | BIR | DAT | January 31 |
 | 2316 certificates | BIR | PDF, one page each | January 31 to employees; duplicates to the BIR by February 28 |
+| 13th month pay compliance report | DOLE | CSV, to copy into reports.dole.gov.ph | January 15 |
 | Bank credit file | Payroll bank | CSV | Before pay day |
 | Payslip | Employee | PDF | With each payroll |
 
@@ -64,6 +65,14 @@ Figures come from the year-end annualization ([year-end tax](year-end-tax.md)).
 
 One page per employee with Part I (employee), Part II (employer), Part IV-A (gross, non-taxable, taxable, tax due, tax withheld) and Part IV-B (non-taxable details), the substituted filing statement where it applies, and signature lines for the signatory and the employee. Before December is paid, each page says it's an estimate.
 
+### DOLE 13th month pay compliance report
+
+PD 851 IRR Sec. 7 and DOLE Labor Advisory No. 21, s. 2026: 13th month pay is due by December 24, and each employer reports it by January 15 through the DOLE online reporting system (reports.dole.gov.ph). The report asks for the establishment's name, address and main line of business, total employment, the number of workers who received it, the amount each received and the total, and the name, position and phone of the person giving the information.
+
+`thirteenthReport` in `lib/filings.ts` builds those figures for a year, and `thirteenthCsv` writes them as a CSV: the establishment block and totals first, then one row per person (employee number, name, rank and file or not, amount, and whether it was paid in the December payroll or in final pay). Everyone on the Philippine payroll at any time in the year counts toward total employment. Amounts come from the "13th month pay" line of the December payslips, and for people who left during the year, from their final pay. The Government filings page shows the figures under the year-end table and lists any rank-and-file employee who worked at least a month and hasn't been paid it. It needs two more registration fields, **Main product or line of business** and **Contact phone** (migration 0031).
+
+DOLE's online form is filled in on the site, so the CSV is for copying the figures and keeping on file; there is no upload format to match.
+
 ### Bank file
 
 Four header lines (company, funding account, bank, credit date MMDDYYYY), then per person: account number, account name, net pay, the person's bank, employee number and a reference. The last row has the count and total. People without an account are left out and listed on the page with their net pay, so HR can pay them another way. People whose net pay is zero are left out.
@@ -97,7 +106,7 @@ The change log records that a number or account changed, never the number itself
 | Method | Path | What |
 | --- | --- | --- |
 | GET | `/filings?month=&year=` | What's due, with what's missing per file |
-| GET | `/filings/{kind}` | The file: `sss-r3`, `philhealth-rf1`, `pagibig-mcrf`, `bir-1601c` (month); `bir-alphalist` (year, schedule 1 or 2); `bir-2316` (year, optional employee_id); `bank-file` (period_id) |
+| GET | `/filings/{kind}` | The file: `sss-r3`, `philhealth-rf1`, `pagibig-mcrf`, `bir-1601c` (month); `bir-alphalist` (year, schedule 1 or 2); `bir-2316` (year, optional employee_id); `bank-file` (period_id); `dole-13th` (year) |
 | GET | `/payroll-periods/{id}/bank-summary` | Net pay to credit, and who has no account |
 | GET | `/payslips/{id}/pdf` | One payslip as a PDF |
 | GET, PATCH | `/employer-registration` | The company's registrations |

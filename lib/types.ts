@@ -1050,6 +1050,8 @@ export interface EmployerRegistration {
   payroll_account_no: string; // the company's funding account
   signatory_name: string; // signs the 2316 and the 1601-C
   signatory_title: string;
+  line_of_business: string; // main product or line of business, for the DOLE 13th month report
+  contact_phone: string; // the person who answers for the DOLE reports
 }
 
 export interface Organization {

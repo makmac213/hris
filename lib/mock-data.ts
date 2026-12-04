@@ -803,6 +803,7 @@ const employer_registration: EmployerRegistration = {
   address: "28F One Ayala East Tower, Ayala Avenue, Makati City", zip_code: "1226",
   sss_employer_no: "0398765432", philhealth_employer_no: "200012345678", pagibig_employer_no: "201234567890",
   payroll_bank: "BDO", payroll_account_no: "0012345678901", signatory_name: "Marisol Dela Cruz", signatory_title: "VP of People",
+  line_of_business: "Software development and IT services", contact_phone: "(02) 8123 4567",
 };
 
 export const seed: Database = {

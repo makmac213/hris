@@ -6,7 +6,7 @@ import { z } from "zod";
 import type { EmployeeStatutory } from "@/lib/types";
 import {
   alphalistDat, annualFilings, bankFile, bankLines, bir1601cPdf, bir2316Pdf, cleanRegistration, cleanStatutory, EMPTY_STATUTORY,
-  monthlyFilings, pagibigMcrf, payslipPdf, philhealthRf1, readiness, registrationOf, sssR3, type FileOut, type FilingKind,
+  monthlyFilings, pagibigMcrf, payslipPdf, philhealthRf1, readiness, registrationOf, sssR3, thirteenthCsv, type FileOut, type FilingKind,
 } from "@/lib/filings";
 import { slipFor } from "@/lib/payslips";
 import { type Ctx, isPrivileged, requirePrivileged, requireScope, requireSomeoneElse, selfId } from "../context";
@@ -26,7 +26,7 @@ const t = (max: number) => z.string().trim().max(max);
 export const RegistrationBody = z.object({
   registered_name: t(200), tin: t(20), branch_code: t(10), rdo_code: t(5), address: t(300), zip_code: t(8),
   sss_employer_no: t(20), philhealth_employer_no: t(20), pagibig_employer_no: t(20), payroll_bank: t(10), payroll_account_no: t(30),
-  signatory_name: t(120), signatory_title: t(120),
+  signatory_name: t(120), signatory_title: t(120), line_of_business: t(200), contact_phone: t(40),
 }).partial().strict();
 
 export async function getRegistration(ctx: Ctx) {
@@ -115,6 +115,7 @@ export async function getFiling(ctx: Ctx, kind: string, query: unknown) {
       if (!p) throw notFound("Payroll period");
       return asFile(bankFile(db, p, ctx.now));
     }
+    case "dole-13th": return asFile(thirteenthCsv(db, need(q.year, "year"), ctx.now));
     default: throw notFound("Filing");
   }
 }
