@@ -530,6 +530,7 @@ function buildTimeRecords(nowIso: string): TimeRecord[] {
       if (e.id === "e13" && day === W(5)) outOffset = 152; // stayed for a release (approved OT)
       if (e.id === "e16" && day === W(1)) outOffset = 95; // OT filed, pending
       if (e.id === "e19" && day === W(6)) outOffset = 100; // OT filed, rejected
+      if (e.id === "e21" && day === W(4)) outOffset = 75; // stayed late, nothing filed: decided in Approvals (docs/extra-time.md)
       if (e.id === "e22" && day === W(2)) outOffset = 240 - spanMinutes(shift); // half-day sick leave, left at noon
 
       const startIso = at(day, shift.start_time, shift.timezone);
@@ -828,6 +829,7 @@ export const seed: Database = {
   holidays,
   overtime_requests,
   correction_requests,
+  extra_time_reviews: [],
   payroll_periods,
   payslips: [],
   payroll_settings,

@@ -125,6 +125,8 @@ NCR is correct: **₱755 under Wage Order No. NCR-28, from September 26, 2026**.
 
 ### M1. Unapproved time outside the schedule is never paid
 
+**Status: fixed** (migration 0030). Each day is decided by the approver before payroll can be finalized, and the overtime policy is shown when filing overtime. See [time outside the schedule](extra-time.md).
+
 **What the law says.** Overtime needs the employer's authorization to be claimed, and a written policy requiring prior approval is valid. But hours the employee is "suffered or permitted" to work are hours worked (Art. 84; IRR Book III Rule I Sec. 4), so time the company knowingly allowed can still be claimed, and NLRC money claims commonly rely on time records.
 
 **What the app does.** Mark's principle: pay follows the shift code, and time outside it is paid only with an approved overtime request. The app records the extra minutes (`unapprovedExtraMin`) and shows a flag, but nobody has to act on them.

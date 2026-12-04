@@ -1221,3 +1221,4 @@ td.rot-skip { background: transparent; color: var(--ink-3); font-style: italic; 
 .import-actions { display: flex; gap: var(--s2); margin-left: auto; }
 .import-notes { margin: 0; padding-left: var(--s5); display: flex; flex-direction: column; gap: var(--s1); color: var(--ink-2); }
 .import-table td { vertical-align: top; }
+.policy-list { list-style: disc; padding-left: var(--s5); display: flex; flex-direction: column; gap: var(--s2); margin-top: var(--s2); }
