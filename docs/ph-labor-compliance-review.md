@@ -92,6 +92,8 @@ NCR is correct: **₱755 under Wage Order No. NCR-28, from September 26, 2026**.
 
 ### H2. Night shifts that run into a rest day
 
+**Status: fixed.** Every part of a shift after midnight takes the type of its own date, including the person's own rest days. Tests in `tests/rest-day-midnight.test.ts`.
+
 **What the law says.** Work on a rest day is paid at least 130% (Art. 93), and hours are classified by the calendar date they fall on, the same rule the app already applies to holidays.
 
 **What the app does.** Shifts are split at midnight only for holidays. A Friday 10 PM to 7 AM shift where Saturday is the rest day pays the hours after midnight as ordinary time plus night differential, not at the rest day rate. This is listed as a known gap in the payroll audit; for a BPO with night shifts and rotating rest days it affects most agents every week, so it belongs before go-live.
