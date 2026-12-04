@@ -9,9 +9,10 @@ import { type Ctx, canSee, isPrivileged, requirePrivileged, requireScope, selfId
 import { ACCURACY_LIMITS, RADIUS_LIMITS, checkLocation, settingsOf } from "@/lib/geofence";
 import { anyFlag, canReview, flagsOf, fromScore, initialFace } from "@/lib/face";
 import { faceMatcher } from "../face";
-import { conflict, forbidden, invalid, notFound } from "../errors";
+import { ApiError, conflict, forbidden, invalid, notFound } from "../errors";
 import { isoDate, isoInstant, listQuery, paginate, parse } from "../validate";
 import { DOWNLOAD_URL_SECONDS, TIME_PHOTOS_BUCKET, fileStore } from "../storage";
+import { PHOTO_RETENTION, photosToPurge } from "@/lib/privacy";
 
 export { workDateFor };
 
@@ -75,6 +76,7 @@ export async function photoUrl(ctx: Ctx, id: string) {
   const db = await ctx.repo.snapshot(ctx.orgId);
   const rec = db.time_records.find((r) => r.id === id);
   if (!rec || !canSee(ctx, db, rec.employee_id, { manager: true })) throw notFound("Time record");
+  if (!rec.photo_path && rec.photo_purged_at) throw new ApiError("not_found", `This photo was deleted on ${formatDate(rec.photo_purged_at.slice(0, 10))}, after the company's retention period. The time and position stay on the record.`);
   if (!rec.photo_path || !rec.photo_path.startsWith(`${ctx.orgId}/${rec.employee_id}/`)) throw notFound("Photo");
   return { url: await fileStore().downloadUrl(TIME_PHOTOS_BUCKET, rec.photo_path, null), expires_in: DOWNLOAD_URL_SECONDS };
 }
@@ -218,6 +220,22 @@ export async function referenceUrl(ctx: Ctx, employeeId: string) {
   return { url: await fileStore().downloadUrl(TIME_PHOTOS_BUCKET, emp.face_reference_path, null), expires_in: DOWNLOAD_URL_SECONDS };
 }
 
+// ---- Privacy: deleting time photos after the retention period (docs/privacy.md) ---------------
+
+/**
+ * Deletes time photos past the company's retention period, from storage and from their records. The time, position
+ * and flags stay. Kept: face reference photos, flagged punches not yet reviewed, and days with a correction pending.
+ */
+export async function purgeTimePhotos(ctx: Ctx) {
+  requirePrivileged(ctx, "employees:write");
+  const db = await ctx.repo.snapshot(ctx.orgId);
+  const due = photosToPurge(db, ctx.now.slice(0, 10)).filter((r) => r.photo_path!.startsWith(`${ctx.orgId}/`));
+  if (!due.length) return { deleted: 0 };
+  await fileStore().remove(TIME_PHOTOS_BUCKET, due.map((r) => r.photo_path!));
+  for (const r of due) await ctx.repo.update("time_records", "id", r.id, { photo_path: null, photo_purged_at: ctx.now });
+  return { deleted: due.length };
+}
+
 // ---- Settings ----------------------------------------------------------------------------------
 
 export async function getTimekeeping(ctx: Ctx) {
@@ -229,6 +247,7 @@ export const TimekeepingBody = z.object({
   max_accuracy_m: z.number().int().min(ACCURACY_LIMITS.min).max(ACCURACY_LIMITS.max),
   face_match: z.enum(["off", "on"]),
   face_threshold: z.number().min(50).max(99.9),
+  photo_retention_days: z.number().int().min(PHOTO_RETENTION.min, `At least ${PHOTO_RETENTION.min} days, to settle time disputes.`).max(PHOTO_RETENTION.max, `At most ${PHOTO_RETENTION.max.toLocaleString("en-US")} days.`),
 }).partial().strict();
 export async function putTimekeeping(ctx: Ctx, body: unknown) {
   requirePrivileged(ctx, "employees:write");

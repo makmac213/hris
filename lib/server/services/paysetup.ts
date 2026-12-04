@@ -186,7 +186,7 @@ export async function updateLeaveType(ctx: Ctx, id: string, body: unknown) {
     if (next.days < t.legal_min_days) throw invalid({ days: `The law sets at least ${t.legal_min_days} days (${t.legal_basis}). You can give more, not less.` });
     if (next.min_service_months > t.min_service_months) throw invalid({ min_service_months: `The law allows it after ${t.min_service_months} months. You can shorten the wait, not lengthen it.` });
     if (!next.active) throw invalid({ active: "Statutory leave can't be turned off." });
-    if (!next.paid) throw invalid({ paid: "Statutory leave is paid." });
+    if (t.paid && !next.paid) throw invalid({ paid: "This statutory leave is paid." });
     if (next.accrual !== t.accrual || next.calendar_days !== t.calendar_days) throw conflict("How statutory leave counts is set by law.");
   }
   checkLeave(next);

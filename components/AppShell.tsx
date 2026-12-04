@@ -16,6 +16,7 @@ import { benefitAlerts, claimsToDecide } from "@/lib/benefits";
 import { offboardingAlerts } from "@/lib/offboarding";
 import { unreadFor } from "@/lib/announcements";
 import { accountBanner } from "@/lib/saas";
+import { needsAcknowledgement } from "@/lib/privacy";
 import { availableReports, viewerFor } from "@/lib/reports";
 import { Avatar, Icon } from "@/components/ui";
 import type { IconName } from "@/components/ui/Icon";
@@ -61,6 +62,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const nowIso = `${today()}${new Date().toISOString().slice(10)}`;
   const announcementsItem: NavItem = { href: "/announcements", label: "Announcements", icon: "megaphone", count: unreadFor(db, me, nowIso) };
   const banner = me.role === "admin" ? accountBanner(db.organization, db.invoices, today()) : null;
+  const privacyItem: NavItem = { href: "/privacy", label: "Privacy notice", icon: "file" };
+  const askPrivacy = needsAcknowledgement(me) && pathname !== "/privacy";
 
   const groups: { title: string; items: NavItem[] }[] = canManage
     ? [
@@ -79,6 +82,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         { title: "Company", items: [
           announcementsItem,
           ...(me.role === "admin" ? [{ href: "/settings", label: "Company settings", icon: "settings" as IconName }] : []),
+          privacyItem,
         ] },
         { title: "Time and pay", items: [
           { href: "/schedule", label: "Schedule", icon: "shift", count: openGaps, exact: true },
@@ -136,6 +140,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           { href: "/employees", label: "Employees", icon: "users" },
           { href: "/org-chart", label: "Org chart", icon: "org" },
           jobsItem,
+          privacyItem,
         ] },
       ];
 
@@ -207,7 +212,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       </aside>
       {open && <div className="sidebar-scrim" onClick={() => setOpen(false)} />}
-      <main id="main" className="main">{saveError && <div className="acct-banner acct-banner-warn" role="alert"><span>Not saved: {saveError}</span><button type="button" className="link" onClick={dismissSaveError}>Close</button></div>}{unsaved && !saveError && <div className="acct-banner acct-banner-warn" role="status"><span>Saving this part from the web app comes in a later update. Nothing was changed.</span><button type="button" className="link" onClick={dismissSaveError}>Close</button></div>}{banner && <div className={`acct-banner acct-banner-${banner.severity}`} role="status"><span>{banner.text}</span>{me.role === "admin" && <Link href="/settings" className="link">Billing</Link>}</div>}{children}</main>
+      <main id="main" className="main">{saveError && <div className="acct-banner acct-banner-warn" role="alert"><span>Not saved: {saveError}</span><button type="button" className="link" onClick={dismissSaveError}>Close</button></div>}{unsaved && !saveError && <div className="acct-banner acct-banner-warn" role="status"><span>Saving this part from the web app comes in a later update. Nothing was changed.</span><button type="button" className="link" onClick={dismissSaveError}>Close</button></div>}{banner && <div className={`acct-banner acct-banner-${banner.severity}`} role="status"><span>{banner.text}</span>{me.role === "admin" && <Link href="/settings" className="link">Billing</Link>}</div>}{askPrivacy && <div className="acct-banner acct-banner-info" role="status"><span>Please read how the company uses your personal data, including your time photos and location.</span><Link href="/privacy" className="link">Read the privacy notice</Link></div>}{children}</main>
     </div>
   );
 }

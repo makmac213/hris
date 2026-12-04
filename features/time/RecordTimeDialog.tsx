@@ -1,8 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { recordTime, useDb } from "@/lib/store";
 import { checkLocation, hasSite } from "@/lib/geofence";
+import { photoRetentionDays } from "@/lib/privacy";
 import type { Employee, ShiftCode, TimeRecord } from "@/lib/types";
 import { formatDuration, formatInstant, localToIso, spanMinutes } from "@/lib/time";
 import { Button, Dialog, Icon } from "@/components/ui";
@@ -124,7 +126,7 @@ export function RecordTimeDialog({ employee, shift, kind, workDate, onClose, onD
   return (
     <Dialog
       title={`Record ${verb}`}
-      description="Your photo, location and the time are all saved with this record."
+      description={`Your photo, location and the time are saved with this record, as proof it was you. The photo is deleted after ${photoRetentionDays(db)} days.`}
       onClose={() => { stopCamera(); onClose(); }}
       footer={
         <>
@@ -200,6 +202,7 @@ export function RecordTimeDialog({ employee, shift, kind, workDate, onClose, onD
           </p>
         )}
         {submitError && <p className="text-danger" role="alert">{submitError}</p>}
+        <p className="muted small">Location is read only when you record time, never in between. <Link href="/privacy" className="link">How your data is used</Link></p>
       </div>
     </Dialog>
   );

@@ -4,7 +4,7 @@
 
 import type { Database, Employee, GeofenceStatus, Location, TimekeepingSettings } from "./types";
 
-export const DEFAULT_TIMEKEEPING: TimekeepingSettings = { geofence_mode: "flag", default_radius_m: 150, max_accuracy_m: 100, face_match: "off", face_threshold: 90 };
+export const DEFAULT_TIMEKEEPING: TimekeepingSettings = { geofence_mode: "flag", default_radius_m: 150, max_accuracy_m: 100, face_match: "off", face_threshold: 90, photo_retention_days: 180 };
 export const RADIUS_LIMITS = { min: 25, max: 5000 };
 export const ACCURACY_LIMITS = { min: 10, max: 1000 };
 
