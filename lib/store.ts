@@ -645,13 +645,13 @@ export function savePayItemType(row: Omit<PayItemType, "id"> & { id?: string }):
 
 // ---- Leave -----------------------------------------------------------------------
 
-export function fileLeave(input: Pick<LeaveRequest, "employee_id" | "leave_type_id" | "start_date" | "end_date" | "half_day" | "half_day_part" | "reason">): LeaveRequest {
+export function fileLeave(input: Pick<LeaveRequest, "employee_id" | "leave_type_id" | "start_date" | "end_date" | "half_day" | "half_day_part" | "reason" | "maternity_kind" | "allocated_days" | "allocated_to">): LeaveRequest {
   const row: LeaveRequest = { ...input, half_day_part: input.half_day ? input.half_day_part ?? null : null, id: `lv-${Date.now().toString(36)}`, status: "pending", filed_at: new Date().toISOString(), decided_by: null, decided_at: null, decision_note: null };
   const next = { ...db, leave_requests: [...db.leave_requests, row] };
   // Short-notice leave on a scheduled shift: operations hears about it now, not at approval.
   const { leave_type_id, start_date, end_date, half_day, reason } = input;
   commit({ ...next, notifications: [...next.notifications, ...leaveNotifications(next, row, "filed", today(), row.filed_at, uid, null)] },
-    () => api("POST", "/leave-requests", { leave_type_id, start_date, end_date, half_day, half_day_part: row.half_day_part, reason }));
+    () => api("POST", "/leave-requests", { leave_type_id, start_date, end_date, half_day, half_day_part: row.half_day_part, reason, maternity_kind: input.maternity_kind ?? null, allocated_days: input.allocated_days ?? null, allocated_to: input.allocated_to ?? null }));
   return row;
 }
 

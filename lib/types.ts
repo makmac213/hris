@@ -449,6 +449,10 @@ export interface LeaveRequest {
   end_date: string;
   half_day: boolean; // single-day requests only
   half_day_part?: HalfDayPart | null; // which half; null on requests from before the choice existed
+  // Maternity leave only (RA 11210): the case, which sets the days, and up to 7 days given to the father or an alternate caregiver.
+  maternity_kind?: MaternityKind | null;
+  allocated_days?: number | null;
+  allocated_to?: string | null; // the employee who receives them; null when the caregiver doesn't work here
   reason: string;
   status: RequestStatus;
   filed_at: string;

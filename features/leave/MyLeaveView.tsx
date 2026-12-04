@@ -6,8 +6,8 @@ import { MyMaternity } from "./MaternityView";
 import { useState, type FormEvent } from "react";
 import { cancelLeave, fileLeave, isPeriodLocked, today, useCurrentUser, useDb } from "@/lib/store";
 import { displayName, formatDate } from "@/lib/format";
-import { SIL_ID, leaveBalance, leaveTypesFor, requestDays, validateLeave, type LeaveBalance } from "@/lib/leave";
-import type { Database, Employee, HalfDayPart, LeaveType } from "@/lib/types";
+import { ALLOCATED_MATERNITY_ID, MATERNITY_ID, MATERNITY_KIND_LABEL, MAX_ALLOCATED_DAYS, SIL_ID, allocatedMaternityLeft, isStatutoryType, leaveBalance, leaveTypesFor, maternityLimit, requestDays, validateLeave, type LeaveBalance, type MaternityInput } from "@/lib/leave";
+import type { Database, Employee, HalfDayPart, LeaveType, MaternityKind } from "@/lib/types";
 import { Choice } from "@/features/payroll/SettingsDialog";
 import { Button, Dialog, EmptyState, Field, Icon, Blank } from "@/components/ui";
 import { RequestStatusBadge } from "@/features/requests/MyRequests";
@@ -175,21 +175,27 @@ export function LeaveDialog({ employee, initialType, onClose, onDone }: { employ
   const types = leaveTypesFor(db);
   const first = initialType ?? types.find((t) => t.counts_as_sil) ?? types[0];
   const [f, setF] = useState({ type: first.id, start: today(), end: today(), half: false, part: "full" as "full" | HalfDayPart, reason: "" });
+  const [m, setM] = useState({ kind: "live_birth" as MaternityKind, give: "", to: "" });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => { setF((p) => ({ ...p, [k]: v, ...(k === "start" && p.end < (v as string) ? { end: v as string } : {}) })); setErrors({}); };
   const t = types.find((x) => x.id === f.type)!;
+  const isMaternity = isStatutoryType(t, MATERNITY_ID);
+  const give = m.kind === "miscarriage" ? 0 : Number(m.give) || 0;
+  const maternity: MaternityInput = isMaternity ? { maternity_kind: m.kind, allocated_days: give || null, allocated_to: give ? m.to || null : null } : {};
+  const others = db.employees.filter((x) => x.id !== employee.id && x.status !== "offboarded").sort((a, b) => displayName(a).localeCompare(displayName(b)));
   const n = f.half ? 0.5 : requestDays(db, { start_date: f.start, end_date: f.end, half_day: false, leave_type_id: t.id, employee_id: employee.id });
   const year = Number(f.start.slice(0, 4));
   const b = leaveBalance(db, employee, t, year, f.start > today() ? f.start : today()); // credits earned by the first day
 
   const submit = (ev: FormEvent) => {
     ev.preventDefault();
-    const e = validateLeave(db, employee, t, f.start, f.end, f.half, today(), f.half && f.part !== "full" ? f.part : null);
+    const e = validateLeave(db, employee, t, f.start, f.end, f.half, today(), f.half && f.part !== "full" ? f.part : null, maternity);
     if (isPeriodLocked(db, f.start)) e.start = "Payroll for this date is finalized. Ask HR to handle it as an adjustment.";
     if (f.reason.trim().length < 3) e.reason = "Add a short note for your approver.";
     setErrors(e);
     if (Object.keys(e).length) return;
-    fileLeave({ employee_id: employee.id, leave_type_id: t.id, start_date: f.start, end_date: f.end, half_day: f.half, half_day_part: f.half && f.part !== "full" ? f.part : null, reason: f.reason.trim() });
+    fileLeave({ employee_id: employee.id, leave_type_id: t.id, start_date: f.start, end_date: f.end, half_day: f.half, half_day_part: f.half && f.part !== "full" ? f.part : null, reason: f.reason.trim(),
+      maternity_kind: maternity.maternity_kind ?? null, allocated_days: maternity.allocated_days ?? null, allocated_to: maternity.allocated_to ?? null });
     onDone(`${t.name} requested for ${f.half ? (f.part === "am" ? "the morning" : "the afternoon") : days(n)}. It goes to ${approverText(db, employee.id, displayName)}.`);
   };
 
@@ -201,7 +207,7 @@ export function LeaveDialog({ employee, initialType, onClose, onDone }: { employ
     >
       <form id="leave-form" className="form-grid" onSubmit={submit} noValidate>
         <div className="span-2">
-          <Field label="Type of leave" error={errors.type} hint={errors.type ? undefined : t.accrual === "per_event" ? `Up to ${days(t.days)} each time${t.legal_basis ? ` (${t.legal_basis})` : ""}.` : `${b.available - b.pending} days available on ${formatDate(f.start > today() ? f.start : today())}${b.pending ? `, after ${b.pending} pending` : ""}${t.accrual === "monthly" ? `. You earn ${+(t.days / 12).toFixed(2)} more each month` : ""}.`}>
+          <Field label="Type of leave" error={errors.type} hint={errors.type ? undefined : isMaternity ? `Up to ${days(maternityLimit(t, maternity))} (${t.legal_basis}).` : isStatutoryType(t, ALLOCATED_MATERNITY_ID) ? `${days(allocatedMaternityLeft(db, employee.id))} given to you by the mother (${t.legal_basis}).` : t.accrual === "per_event" ? `Up to ${days(t.days)} each time${t.legal_basis ? ` (${t.legal_basis})` : ""}.` : `${b.available - b.pending} days available on ${formatDate(f.start > today() ? f.start : today())}${b.pending ? `, after ${b.pending} pending` : ""}${t.accrual === "monthly" ? `. You earn ${+(t.days / 12).toFixed(2)} more each month` : ""}.`}>
             {(id, d) => (
               <select id={id} aria-describedby={d} value={f.type} onChange={(e) => set("type", e.target.value)}>
                 {types.map((x) => <option key={x.id} value={x.id}>{x.name}{x.paid ? "" : " (unpaid)"}</option>)}
@@ -209,6 +215,30 @@ export function LeaveDialog({ employee, initialType, onClose, onDone }: { employ
             )}
           </Field>
         </div>
+        {isMaternity && (
+          <>
+            <div className="span-2">
+              <Field label="Case" hint="Solo parents need a Solo Parent ID. A miscarriage or emergency termination is 60 days.">{(id, d) => (
+                <select id={id} aria-describedby={d} value={m.kind} onChange={(e) => { setM({ ...m, kind: e.target.value as MaternityKind }); setErrors({}); }}>
+                  {(Object.keys(MATERNITY_KIND_LABEL) as MaternityKind[]).map((k) => <option key={k} value={k}>{MATERNITY_KIND_LABEL[k]}</option>)}
+                </select>
+              )}</Field>
+            </div>
+            {m.kind !== "miscarriage" && <>
+              <Field label="Days to give the father or a caregiver" error={errors.allocated_days} hint={`Optional, up to ${MAX_ALLOCATED_DAYS}. They come off your leave.`}>
+                {(id, d) => <input id={id} aria-describedby={d} inputMode="numeric" value={m.give} onChange={(e) => { setM({ ...m, give: e.target.value }); setErrors({}); }} />}
+              </Field>
+              <Field label="Given to" error={errors.allocated_to} hint="If they work here, they can then request the days.">
+                {(id, d) => (
+                  <select id={id} aria-describedby={d} value={m.to} disabled={!give} onChange={(e) => { setM({ ...m, to: e.target.value }); setErrors({}); }}>
+                    <option value="">Someone outside the company</option>
+                    {others.map((x) => <option key={x.id} value={x.id}>{displayName(x)}</option>)}
+                  </select>
+                )}
+              </Field>
+            </>}
+          </>
+        )}
         <Field label="First day" error={errors.start}>
           {(id, d) => <input id={id} type="date" aria-describedby={d} value={f.start} onChange={(e) => set("start", e.target.value)} />}
         </Field>
