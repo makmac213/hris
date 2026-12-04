@@ -1,6 +1,6 @@
 # REST API plan (v1)
 
-Halden needs an API for things the web app can't do on its own: a mobile app, biometric and time devices, and integrations with banks, accounting and other HR systems. It's served by the same Next.js app, at `/api/v1`, using the same server code as the web screens. The rules are enforced once, on the server, no matter how a request comes in.
+PinoyHRIS needs an API for things the web app can't do on its own: a mobile app, biometric and time devices, and integrations with banks, accounting and other HR systems. It's served by the same Next.js app, at `/api/v1`, using the same server code as the web screens. The rules are enforced once, on the server, no matter how a request comes in.
 
 ## Shape
 
@@ -17,7 +17,7 @@ Integrations ────────────┘          │         │   
   - `memory`: seeded from `lib/mock-data.ts`, used for development, tests and demos.
   - `supabase`: supabase-js, against the migrations in `supabase/migrations/`.
 
-  `HALDEN_DATA=memory|supabase` picks one. Switching to Supabase needs no code change: set the environment variables listed under Configuration.
+  `PINOYHRIS_DATA=memory|supabase` picks one. Switching to Supabase needs no code change: set the environment variables listed under Configuration.
 - **Engines** (`lib/payroll.ts`, `lib/leave.ts`, `lib/finalpay.ts`, `lib/yearend.ts`) are pure functions, so they run on the server as they are.
 
 ## Authentication
@@ -179,13 +179,13 @@ These are the same rules as the web app. Admin and HR don't change their own loa
 
 | Variable | Used for |
 | --- | --- |
-| `HALDEN_DATA` | `memory` (default) or `supabase` |
+| `PINOYHRIS_DATA` | `memory` (default) or `supabase` |
 | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase Auth in the browser (sign-in only). The anon key reads no tables: migration 0019 revokes every grant |
 | `SUPABASE_SERVICE_ROLE_KEY` | Server-only. Every request uses it, scoped to the caller's company in the repository ([security-audit.md](security-audit.md#c1-no-row-level-security-policies)) |
-| `HALDEN_APP_URL` | The app's address, for the sign-up link in the email |
+| `PINOYHRIS_APP_URL` | The app's address, for the sign-up link in the email |
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Shared rate limit counters. Set them in production |
 | `TURNSTILE_SECRET_KEY` | Cloudflare Turnstile on sign-up. When set, `POST /signup` needs `captcha_token` |
-| `HALDEN_DEV_TOKENS` | `1` allows `dev:<employee_id>` tokens in memory mode. Ignored in production. |
+| `PINOYHRIS_DEV_TOKENS` | `1` allows `dev:<employee_id>` tokens in memory mode. Ignored in production. |
 
 ## Trying it
 

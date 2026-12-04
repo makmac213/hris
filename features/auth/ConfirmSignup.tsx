@@ -3,7 +3,7 @@
 // The link from the sign-up email (docs/security-audit.md, H4). The server sends that email itself, so Supabase signs
 // the person in with tokens in the address fragment (#access_token=...), which only the browser can read. This page
 // keeps that session in cookies, then asks the API to create the company. A link without a sign-up token (the email
-// was already in Halden) just signs the person in.
+// was already in PinoyHRIS) just signs the person in.
 
 import { useEffect, useRef, useState } from "react";
 import { browserAuthClient } from "@/lib/supabase/browser";

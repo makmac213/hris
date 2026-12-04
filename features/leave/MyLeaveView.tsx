@@ -78,7 +78,7 @@ export function MyLeaveView() {
     return (
       <div className="page">
         <header className="page-head"><div><h1>My leave</h1></div></header>
-        <EmptyState title="Leave for your office isn’t in Halden yet" body="Leave here follows Philippine law and Halden’s Philippine policies. Ask HR how leave works where you are." />
+        <EmptyState title="Leave for your office isn’t in PinoyHRIS yet" body="Leave here follows Philippine law and the company’s Philippine policies. Ask HR how leave works where you are." />
       </div>
     );
   }
@@ -93,7 +93,7 @@ export function MyLeaveView() {
       <header className="page-head">
         <div>
           <h1>My leave</h1>
-          <p className="muted">Balances for {year}. Philippine law sets the minimum; Halden’s policies add to it.</p>
+          <p className="muted">Balances for {year}. Philippine law sets the minimum; the company’s policies add to it.</p>
         </div>
         <div className="head-actions">
           <Link href="/leave-calendar" className="btn btn-secondary btn-md">Leave calendar</Link>

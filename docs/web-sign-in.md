@@ -28,7 +28,7 @@ Either way, the person comes back to `/auth/callback`, which trades the code for
 
 `tests/visibility.test.ts` checks these rules for an employee, a manager, operations, HR and admin.
 
-**"View as" is gone once signed in.** It stays in the prototype (`HALDEN_DATA=memory`), which has no sign-in and uses the sample company.
+**"View as" is gone once signed in.** It stays in the prototype (`PINOYHRIS_DATA=memory`), which has no sign-in and uses the sample company.
 
 **Saving moves to the server one module at a time (step 2).** When signed in, a module that has moved saves through the API. A module that hasn't moved yet doesn't change anything in the browser alone: if someone tries, a banner says nothing was saved.
 
@@ -117,4 +117,4 @@ Signed in, the reports screen calls `GET /api/v1/reports/{key}` with the same fi
 
 ## Configuration
 
-Set `HALDEN_DATA=supabase` when building as well as at runtime, so the pages are rendered for each request. You also need the Supabase variables in [api.md](api.md#configuration). In Supabase Auth, turn on the email provider plus whichever of Google, Azure and SAML companies use, and add `<app>/auth/callback` and `<app>/signup/confirm` to the redirect URLs.
+Set `PINOYHRIS_DATA=supabase` when building as well as at runtime, so the pages are rendered for each request. You also need the Supabase variables in [api.md](api.md#configuration). In Supabase Auth, turn on the email provider plus whichever of Google, Azure and SAML companies use, and add `<app>/auth/callback` and `<app>/signup/confirm` to the redirect URLs.

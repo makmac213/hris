@@ -73,7 +73,7 @@ export function MyPayView() {
               : <><Button icon="download" onClick={() => saveFile(payslipPdf(db, slip))}>Download PDF</Button><Button variant="ghost" icon="file" onClick={printSlip}>Print</Button></>}
           </div>
           <div className="print-only payslip-print-head">
-            <strong>Halden</strong>
+            <strong>{db.organization.name}</strong>
             <span>Payslip for {displayName(slip.employee)} · {slip.employee.employee_number} · {slip.employee.job_title}</span>
           </div>
           <Payslip slip={slip} showEmployer={false} />

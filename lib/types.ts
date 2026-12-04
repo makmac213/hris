@@ -985,7 +985,7 @@ export interface Organization {
   cancelled_on: string | null;
   sso_provider: SsoProvider;
   saml_metadata_url: string | null;
-  sso_idp_id: string | null; // Microsoft: the Entra tenant id. SAML: the provider id Halden set up. Ties sign-in to the company's own provider.
+  sso_idp_id: string | null; // Microsoft: the Entra tenant id. SAML: the provider id PinoyHRIS set up. Ties sign-in to the company's own provider.
   sso_required: boolean;
   created_at: string;
 }
@@ -994,7 +994,7 @@ export interface SsoDomain {
   id: string;
   organization_id: string;
   domain: string; // lowercase, unique across companies
-  token: string; // the TXT record's value: halden-verify=<token>
+  token: string; // the TXT record's value: pinoyhris-verify=<token>
   verified_at: string | null;
   added_by: string;
   added_at: string;

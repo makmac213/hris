@@ -13,7 +13,7 @@ A review of the whole HRIS for exploits and vulnerabilities before real employee
 | C1, M7 | Fixed: migration `0019_security.sql` revokes every table, sequence and function grant from `anon` and `authenticated`, and adds a restrictive company isolation policy on every table. The API is the only way to the data; `userClient` is gone. |
 | C2 | Fixed: sign-in, every page needs a session, the browser only receives what the person may see, every save goes through the API with the person's own session, and reports run on the server ([web-sign-in.md](web-sign-in.md)). `tests/web-saves.test.ts` runs the store's saves against the API. Still needs a run on a Supabase branch before launch. |
 | H1 | Fixed: every child table has `organization_id` with a trigger that refuses a row whose parent is in another company. The repository is bound to one company and scopes every select, update, upsert and remove. |
-| H2 | Fixed: SSO links only through the company's provider, with an email the provider verified, and for Microsoft only from the company's tenant (`ssoIdentityProblem` in `lib/saas.ts`). SAML waits for the provider id Halden support sets. |
+| H2 | Fixed: SSO links only through the company's provider, with an email the provider verified, and for Microsoft only from the company's tenant (`ssoIdentityProblem` in `lib/saas.ts`). SAML waits for the provider id PinoyHRIS support sets. |
 | H3 | Fixed: 1 MB body cap before reading, and rate limits per address, per token and on the open routes (`lib/server/ratelimit.ts`). Production needs the Upstash variables for shared counters. |
 | H4 | Fixed: sign-up is two steps. `POST /signup` always answers the same and creates nothing; `POST /signup/confirm` creates the company from the emailed link and links the admin. Optional Turnstile. |
 | H5 | Fixed: the server makes every path, uploads go through signed URLs, the stored file's real size and type (from its first bytes) are checked, and downloads are 60 second links. Buckets are private with size and type limits. |
@@ -38,7 +38,7 @@ The fixes are covered by new tests in `tests/saas.test.ts` and `tests/documents.
 | H1 | High | Service-role reads load every company's rows and filter them in code; one table is never filtered | `lib/server/repo/supabase.ts` |
 | H2 | High | Single sign-on links an account by email from any provider | `lib/server/auth.ts` |
 | H3 | High | No rate limits and no request size limit | `lib/server/http.ts` |
-| H4 | High | Sign-up reveals whether any email is in Halden, and lets anyone squat a company email | `lib/server/services/saas.ts`, `lib/tenants.ts` |
+| H4 | High | Sign-up reveals whether any email is in PinoyHRIS, and lets anyone squat a company email | `lib/server/services/saas.ts`, `lib/tenants.ts` |
 | H5 | High | Document storage paths come from the client; no server-side file checks | `lib/server/services/documents.ts`, `lib/documents.ts` |
 | M1 | Medium | Admin and HR can change their own loans and their own employment record | `lib/server/services/loans.ts`, `employees.ts` |
 | M2 | Medium | API key scopes are too broad for sensitive records | `lib/server/context.ts` and services |
@@ -114,7 +114,7 @@ Together, this can let an outsider take over an employee who hasn't signed in ye
 
 ### H4. Sign-up reveals emails and allows squatting
 
-`POST /signup` checks the admin's work email against **every company** and answers "This email already belongs to someone in Halden". Anyone can use it to test whether an email works at a Halden customer. It also creates the company and its admin before anyone proves they own the email, so anyone can register `ceo@bigcorp.com` and block BigCorp from signing up with it.
+`POST /signup` checks the admin's work email against **every company** and answers "This email already belongs to someone in PinoyHRIS". Anyone can use it to test whether an email works at a PinoyHRIS customer. It also creates the company and its admin before anyone proves they own the email, so anyone can register `ceo@bigcorp.com` and block BigCorp from signing up with it.
 
 **Fix.** Make sign-up two steps: send a magic link first, and create the company only when it's clicked, from the verified session. Answer every sign-up the same way ("Check your email"), and if the email is already in use, say so in the email instead of on screen. Expire unconfirmed sign-ups after 24 hours.
 
@@ -209,7 +209,7 @@ Postgres lets everyone execute new functions by default. `record_punch(p_org, p_
 
 ## Data Privacy Act (RA 10173)
 
-An HRIS holds sensitive personal information under the Act: government ids, health records, discipline, dependents, and time photos with GPS. Halden is a personal information processor for each customer, who is the controller. Not legal advice, but these are the usual obligations to plan for before launch:
+An HRIS holds sensitive personal information under the Act: government ids, health records, discipline, dependents, and time photos with GPS. PinoyHRIS is a personal information processor for each customer, who is the controller. Not legal advice, but these are the usual obligations to plan for before launch:
 
 - **Register with the National Privacy Commission** and appoint a Data Protection Officer.
 - **A data processing agreement** with every customer, covering security, subprocessors (Supabase, Vercel) and deletion at the end of the contract.

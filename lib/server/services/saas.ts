@@ -58,15 +58,15 @@ async function captchaOk(token: string | undefined): Promise<boolean> {
 
 /** Sends the email link through Supabase Auth. Opening it signs the person in, which proves they own the address. */
 async function sendLink(email: string, path: string) {
-  const app = process.env.HALDEN_APP_URL;
-  if (!app) throw new Error("HALDEN_APP_URL is not set. See docs/api.md, \"Configuration\".");
+  const app = process.env.PINOYHRIS_APP_URL ?? process.env.HALDEN_APP_URL;
+  if (!app) throw new Error("PINOYHRIS_APP_URL is not set. See docs/api.md, \"Configuration\".");
   const { error } = await serviceClient().auth.signInWithOtp({ email, options: { emailRedirectTo: new URL(path, app).toString(), shouldCreateUser: true } });
   if (error) throw new Error(`signInWithOtp: ${error.message}`);
 }
 
 /**
  * Step 1 of sign-up (docs/security-audit.md, H4). Nothing is created yet, and the answer is the same whether or not
- * the email is already in Halden, so the form can't be used to find out who works where or to claim someone's email.
+ * the email is already in PinoyHRIS, so the form can't be used to find out who works where or to claim someone's email.
  */
 export async function signup(body: unknown, now: string) {
   const input = parse(SignupBody, body);
@@ -82,7 +82,7 @@ export async function signup(body: unknown, now: string) {
     const expires = new Date(Date.parse(now) + 24 * 3600 * 1000).toISOString();
     await sys.savePendingSignup({ id: randomUUID(), email, token_hash: sha256(token), payload: form, created_at: now, expires_at: expires, used_at: null });
   }
-  if (dataMode() === "supabase") await sendLink(email, taken ? "/signup/confirm" : `/signup/confirm?token=${encodeURIComponent(token)}`); // already in Halden: the page just signs them in
+  if (dataMode() === "supabase") await sendLink(email, taken ? "/signup/confirm" : `/signup/confirm?token=${encodeURIComponent(token)}`); // already in PinoyHRIS: the page just signs them in
   // Development only: there's no email, so hand back what the link would carry.
   return { ...CHECK_EMAIL, ...(dataMode() === "memory" && devTokensAllowed() ? { dev_confirm_token: token } : {}) };
 }
@@ -109,7 +109,7 @@ export async function confirmSignup(body: unknown, now: string, authorization: s
   const pending = await sys.takePendingSignup(sha256(token), now);
   if (!pending || (verifiedEmail !== null && verifiedEmail !== pending.email)) throw new ApiError("not_found", "This link has expired or was already used. Sign up again.");
   const form = parse(SignupBody, pending.payload);
-  if (await sys.workEmailTaken(pending.email)) throw conflict("This email is already in Halden. Sign in instead.");
+  if (await sys.workEmailTaken(pending.email)) throw conflict("This email is already in PinoyHRIS. Sign in instead.");
   const orgId = memory ? `org-${randomBytes(5).toString("hex")}` : randomUUID();
   const adminId = memory ? `${orgId}-e1` : randomUUID();
   const db = newTenantDatabase(form, orgId, adminId, now, memory ? undefined : () => randomUUID());
@@ -173,7 +173,7 @@ export async function putSso(ctx: Ctx, body: unknown) {
   const db = await ctx.repo.snapshot(ctx.orgId);
   check(validateSso(db.organization, db.sso_domains, me, input));
   const o = db.organization;
-  // Microsoft: the admin's tenant id. SAML: the provider id Halden support sets when it registers the metadata, kept while the URL stays the same.
+  // Microsoft: the admin's tenant id. SAML: the provider id PinoyHRIS support sets when it registers the metadata, kept while the URL stays the same.
   const idp = input.provider === "microsoft" ? input.tenant_id!.trim().toLowerCase()
     : input.provider === "saml" && o.sso_provider === "saml" && o.saml_metadata_url === input.saml_metadata_url ? o.sso_idp_id : null;
   await ctx.repo.updateOrganization(ctx.orgId, { sso_provider: input.provider, saml_metadata_url: input.provider === "saml" ? input.saml_metadata_url! : null, sso_idp_id: idp, sso_required: input.required });
@@ -211,7 +211,7 @@ export async function verifyDomain(ctx: Ctx, domain: string) {
   const d = db.sso_domains.find((x) => x.domain === domain.toLowerCase());
   if (!d) throw notFound("Domain");
   if (d.verified_at) return domainView(d);
-  if (!hasRecord(await lookupTxt(d.domain), d)) throw conflict(`Halden doesn't see the TXT record yet. Add ${txtRecord(d)} at ${d.domain}; DNS changes can take up to an hour.`);
+  if (!hasRecord(await lookupTxt(d.domain), d)) throw conflict(`PinoyHRIS doesn't see the TXT record yet. Add ${txtRecord(d)} at ${d.domain}; DNS changes can take up to an hour.`);
   const [row] = await ctx.repo.update("sso_domains", "id", d.id, { verified_at: ctx.now });
   return domainView(row);
 }

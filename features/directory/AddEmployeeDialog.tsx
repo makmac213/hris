@@ -43,7 +43,7 @@ export function AddEmployeeDialog({ onClose, onCreated }: { onClose: () => void;
     const e: Record<string, string> = {};
     if (!f.first_name.trim()) e.first_name = "Enter a first name.";
     if (!f.last_name.trim()) e.last_name = "Enter a last name.";
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f.work_email)) e.work_email = "Enter an email like name@halden.co.";
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f.work_email)) e.work_email = "Enter an email like name@company.com.";
     else if (db.employees.some((x) => x.work_email === f.work_email)) e.work_email = "Someone already uses this email.";
     if (!f.job_title.trim()) e.job_title = "Enter a job title.";
     if (!f.department_id) e.department_id = "Choose a department.";

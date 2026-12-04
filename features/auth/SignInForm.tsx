@@ -43,9 +43,9 @@ export function SignInForm({ next, error }: { next: string; error: string | null
     <main className="auth-page">
       <div className="auth-card">
         <span className="brand-mark" aria-hidden="true">H</span>
-        <h1>Sign in to Halden</h1>
+        <h1>Sign in to PinoyHRIS</h1>
         {state.kind === "sent" ? (
-          <p className="callout-info" role="status">If {email.trim()} works at a company on Halden, a sign-in link is on its way. It works once and expires in an hour.</p>
+          <p className="callout-info" role="status">If {email.trim()} works at a company on PinoyHRIS, a sign-in link is on its way. It works once and expires in an hour.</p>
         ) : (
           <form onSubmit={submit} className="stack" noValidate>
             <Field label="Work email" error={state.kind === "error" ? state.message : undefined}>

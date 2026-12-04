@@ -78,7 +78,7 @@ export function PayTypesView() {
       <header className="page-head">
         <div>
           <h1>Pay types</h1>
-          <p className="muted">Halden’s own allowances, benefits, bonuses and deductions. Name them and set who gets them; each one is taxed the way the law treats its kind.</p>
+          <p className="muted">The company’s own allowances, benefits, bonuses and deductions. Name them and set who gets them; each one is taxed the way the law treats its kind.</p>
         </div>
       </header>
 

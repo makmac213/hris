@@ -30,9 +30,9 @@ test("an SSS loan is deducted on the payslip, with its reference and balance", (
   assert.match(l!.detail ?? "", /0426-1187-34/);
 });
 
-test("the balance counts what was repaid before Halden and what issued payslips took", () => {
+test("the balance counts what was repaid before PinoyHRIS and what issued payslips took", () => {
   const s = loanSummary(seed, seed.loans.find((l) => l.id === "ln-sss-e16")!, TODAY);
-  // ₱52,800 − ₱11,000 before Halden − ₱1,100 on the issued Nov 1–15 payslip
+  // ₱52,800 − ₱11,000 before PinoyHRIS − ₱1,100 on the issued Nov 1–15 payslip
   assert.equal(s.repaid, 12100);
   assert.equal(s.balance, 40700);
   assert.equal(s.next?.amount, 1100);
@@ -117,7 +117,7 @@ test("final pay deducts an authorized company loan's balance and lists agency lo
   const fp13 = finalPay(seed, emp(seed, "e13"), "2026-12-15", "resignation", NOW, "2026-11-10");
   const co = fp13.deductions.find((l) => l.key === "bal-ln-co-e13");
   assert.ok(co, "company loan balance is deducted");
-  // ₱24,000 − ₱8,000 before Halden − ₱2,000 a cutoff for Nov 1–15, Nov 16–30 and Dec 1–15
+  // ₱24,000 − ₱8,000 before PinoyHRIS − ₱2,000 a cutoff for Nov 1–15, Nov 16–30 and Dec 1–15
   assert.equal(co!.amount, 10000);
   const fp16 = finalPay(seed, emp(seed, "e16"), "2026-12-15", "resignation", NOW, "2026-11-10");
   assert.ok(fp16.statutoryLoans.some((l) => l.key === "bal-ln-sss-e16"));

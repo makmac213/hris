@@ -57,9 +57,9 @@ test("/me returns the employee and role", async () => {
 });
 
 test("development tokens can be turned off", async () => {
-  process.env.HALDEN_DEV_TOKENS = "0";
+  process.env.PINOYHRIS_DEV_TOKENS = "0";
   try { assert.equal((await call("GET", "/me", { as: "e04" })).status, 401); }
-  finally { delete process.env.HALDEN_DEV_TOKENS; }
+  finally { delete process.env.PINOYHRIS_DEV_TOKENS; }
 });
 
 test("the directory hides private fields from other employees", async () => {

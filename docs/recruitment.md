@@ -16,11 +16,11 @@ An opening is a role the company is hiring for: title, department, branch, clien
 
 Admin and HR create openings that start open. A manager can request one for their own team; it opens when admin or HR approves it. Admin and HR put an opening on hold, reopen it or close it (`PATCH /openings/{id}` with `status`). Employees see open roles without the salary range.
 
-Halden checks the description and title against the Anti-Age Discrimination in Employment Act (RA 10911): a posting can't state an age range or an age limit ("18 to 35 years old", "not over 30"). It refuses to save one that does.
+PinoyHRIS checks the description and title against the Anti-Age Discrimination in Employment Act (RA 10911): a posting can't state an age range or an age limit ("18 to 35 years old", "not over 30"). It refuses to save one that does.
 
 ## Candidates and applications
 
-A candidate is a person, with their name, email, phone, where they came from (career site, job board, referral, walk-in, agency) and their resume. An application is that person applying for one opening. The same person can apply for several openings; Halden matches them by email.
+A candidate is a person, with their name, email, phone, where they came from (career site, job board, referral, walk-in, agency) and their resume. An application is that person applying for one opening. The same person can apply for several openings; PinoyHRIS matches them by email.
 
 | Stage | Meaning |
 | --- | --- |
@@ -40,7 +40,7 @@ Each interview has a kind (phone screen, skills test, panel, final), a time, a p
 
 ## Offers
 
-Admin or HR makes an offer: monthly salary, start date and the date the offer expires. An offer can't be made until at least one interview has feedback. Halden refuses a salary:
+Admin or HR makes an offer: monthly salary, start date and the date the offer expires. An offer can't be made until at least one interview has feedback. PinoyHRIS refuses a salary:
 
 - below the regional minimum wage for the opening's branch (daily rate × 261 ÷ 12), or
 - outside the opening's approved range. Change the opening first if the range has to move.
@@ -49,7 +49,7 @@ The offer is then marked sent, and later accepted or declined. An offer past its
 
 ## Hiring
 
-When an offer is accepted, admin or HR clicks Hire. Halden creates the employee from the opening (title, department, branch, client, manager, employment type) and the offer (start date, and their monthly pay from the offered salary), starts their onboarding checklist, and links the application to the new profile. In a Philippine branch they start on probation, and their 201 file asks for the usual documents. When hires reach the headcount, the opening is filled.
+When an offer is accepted, admin or HR clicks Hire. PinoyHRIS creates the employee from the opening (title, department, branch, client, manager, employment type) and the offer (start date, and their monthly pay from the offered salary), starts their onboarding checklist, and links the application to the new profile. In a Philippine branch they start on probation, and their 201 file asks for the usual documents. When hires reach the headcount, the opening is filled.
 
 ## Referrals and the job board
 
