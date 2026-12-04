@@ -8,7 +8,7 @@ import { zoned } from "@/lib/time";
 import { peso } from "@/lib/payroll";
 import {
   alphalistDat, annualFilings, BANKS, bankFile, bankLines, bankName, bir1601cPdf, bir2316Pdf, figures1601C, formatTin, monthlyFilings,
-  pagibigMcrf, philhealthRf1, readiness, registrationOf, sssR3, type FileOut, type FilingInfo, type FilingKind,
+  pagibigMcrf, philhealthRf1, readiness, registrationOf, sssBreakdownCsv, sssR3, type FileOut, type FilingInfo, type FilingKind,
 } from "@/lib/filings";
 import { saveFile } from "@/lib/download";
 import type { Database, EmployerRegistration } from "@/lib/types";
@@ -49,7 +49,8 @@ export function FilingsView() {
       case "bank-file": return period ? bankFile(db, period, nowIso) : null;
     }
   };
-  const download = (kind: FilingKind, schedule?: 1 | 2) => { const f = build(kind, schedule); if (f) saveFile(f); };
+  // Schedule 2 of the R-3 row is the SSS breakdown: regular SS and MPF apart, for checking against the PRN.
+  const download = (kind: FilingKind, schedule?: 1 | 2) => { const f = kind === "sss-r3" && schedule === 2 ? sssBreakdownCsv(db, month, nowIso) : build(kind, schedule); if (f) saveFile(f); };
 
   return (
     <div className="page page-xl">
@@ -159,7 +160,9 @@ function FilingTable({ db, rows, people, today, onDownload, showMissing, setShow
                   )}
                 </td>
                 <td className="r">
-                  {f.kind === "bir-alphalist" ? (
+                  {f.kind === "sss-r3" ? (
+                    <div className="row-actions"><Button size="sm" icon="download" onClick={() => onDownload(f.kind)}>R-3</Button><Button size="sm" icon="download" onClick={() => onDownload(f.kind, 2)}>SS and MPF</Button></div>
+                  ) : f.kind === "bir-alphalist" ? (
                     <div className="row-actions"><Button size="sm" icon="download" onClick={() => onDownload(f.kind, 1)}>Schedule 1</Button><Button size="sm" icon="download" onClick={() => onDownload(f.kind, 2)}>Schedule 2</Button></div>
                   ) : <Button size="sm" icon="download" onClick={() => onDownload(f.kind)}>Download</Button>}
                 </td>

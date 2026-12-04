@@ -131,6 +131,8 @@ NCR is correct: **₱755 under Wage Order No. NCR-28, from September 26, 2026**.
 
 ### M3. SSS R-3 layout and the MPF portion
 
+**Status: split built; layout still to confirm.** Regular SS and MPF are now computed apart for every member, shown on the payslip, and downloadable as an SS and MPF breakdown next to the R-3. No official SSS source showing a separate MPF column in the R-3 could be found, so the R-3 keeps the combined amount the PRN bills. Run one R-3 through SSS's validator before the first real filing. See [filings](filings.md#sss-r-3).
+
 **What the law says.** Under RA 11199, 2026 contributions are 15% of the monthly salary credit (₱5,000 to ₱35,000), 5% employee and 10% employer, plus EC of ₱10 (MSC below ₱15,000) or ₱30. Contributions on the part of the MSC above ₱20,000 go to the Mandatory Provident Fund (MPF), which SSS accounts for separately.
 
 **What the app does.** Rates and EC are correct. The R-3 file puts regular SS and MPF together in the SS column ([filings.md](filings.md#sss-r-3)).

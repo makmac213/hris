@@ -36,6 +36,10 @@ Every amount comes from the payslips: issued ones for finalized periods, the est
 
 SS is the employee and employer shares together (MPF included), EC is the employer's compensation contribution (₱10 below a ₱15,000 salary credit, ₱30 from there). The month's amounts go in its column of the quarter. The remark is `1` for a new hire, `2` for a separation, `N` otherwise.
 
+**Regular SS and the MPF.** Under RA 11199 and the 2025 schedule, contributions on the first ₱20,000 of the salary credit are regular SS, and those on the rest (up to ₱35,000) go to the member's Mandatory Provident Fund (MPF, formerly WISP). At a ₱35,000 credit: regular SS ₱1,000 employee and ₱2,000 employer, MPF ₱750 and ₱1,500, EC ₱30, ₱5,280 in all. `sssSplit` in `lib/payroll.ts` computes it, each remittance row carries `mpfEe` and `mpfEr`, and the payslip says how much goes to MPF.
+
+The R-3 keeps them in one SS column, because the total is what the payment reference (PRN) bills. We couldn't find an official SSS layout that gives MPF its own column: SSS's published contribution collection list (R-3) form predates the MPF, and the payroll vendors we found also show MPF next to the SS amount rather than in the upload. So **SS and MPF** next to the R-3 download gives a CSV per member with regular SS and MPF apart, both shares, EC and the total, for checking against the PRN and the members' records. If SSS's R-3 validator or the employer portal asks for MPF in its own column, the split is already computed: only the line in `sssR3` changes.
+
 ### PhilHealth RF-1
 
 Four employer lines (PEN, name, address, applicable period MMYYYY), a header row, then per member: PIN, surname, suffix, given name, middle name, birth date (MMDDYYYY), sex, monthly basic salary, personal share, employer share, status (`A` active, `NH` new hire, `S` separated) and its effective date. The last row has the share totals and the member count.
@@ -97,7 +101,7 @@ The change log records that a number or account changed, never the number itself
 | Method | Path | What |
 | --- | --- | --- |
 | GET | `/filings?month=&year=` | What's due, with what's missing per file |
-| GET | `/filings/{kind}` | The file: `sss-r3`, `philhealth-rf1`, `pagibig-mcrf`, `bir-1601c` (month); `bir-alphalist` (year, schedule 1 or 2); `bir-2316` (year, optional employee_id); `bank-file` (period_id) |
+| GET | `/filings/{kind}` | The file: `sss-r3`, `sss-breakdown` (month: regular SS and MPF apart), `philhealth-rf1`, `pagibig-mcrf`, `bir-1601c` (month); `bir-alphalist` (year, schedule 1 or 2); `bir-2316` (year, optional employee_id); `bank-file` (period_id) |
 | GET | `/payroll-periods/{id}/bank-summary` | Net pay to credit, and who has no account |
 | GET | `/payslips/{id}/pdf` | One payslip as a PDF |
 | GET, PATCH | `/employer-registration` | The company's registrations |
