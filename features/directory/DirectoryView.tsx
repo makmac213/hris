@@ -80,7 +80,12 @@ export function DirectoryView() {
             {startingSoon > 0 && <> · <Link href="/onboarding" className="link">{startingSoon} starting soon</Link></>}
           </p>
         </div>
-        {canManage && <Button variant="primary" icon="plus" onClick={() => setAdding(true)}>Add employee</Button>}
+        {canManage && (
+          <div className="head-actions">
+            <Link href="/employees/import" className="btn btn-secondary btn-md"><Icon name="upload" size={18} />Import</Link>
+            <Button variant="primary" icon="plus" onClick={() => setAdding(true)}>Add employee</Button>
+          </div>
+        )}
       </header>
 
       <div className="toolbar" role="search">

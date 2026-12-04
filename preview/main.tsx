@@ -48,6 +48,7 @@ import { AssetsView } from "@/features/offboarding/AssetsView";
 import { MyEmploymentView } from "@/features/offboarding/MyEmploymentView";
 import { AnnouncementsView } from "@/features/announcements/AnnouncementsView";
 import { CompanySettingsView } from "@/features/company/CompanySettingsView";
+import { ImportView } from "@/features/directory/ImportView";
 import { usePathname } from "./shims/navigation";
 
 function Routes() {
@@ -55,7 +56,8 @@ function Routes() {
   const parts = path.split("/").filter(Boolean);
   useEffect(() => { window.scrollTo(0, 0); }, [path]);
   let view;
-  if (parts[0] === "employees" && parts[1]) view = <ProfileView key={parts[1]} id={parts[1]} />;
+  if (parts[0] === "employees" && parts[1] === "import") view = <ImportView />;
+  else if (parts[0] === "employees" && parts[1]) view = <ProfileView key={parts[1]} id={parts[1]} />;
   else if (parts[0] === "onboarding" && parts[1]) view = <OnboardingCaseView key={parts[1]} id={parts[1]} />;
   else if (parts[0] === "onboarding") view = <OnboardingListView />;
   else if (parts[0] === "org-chart") view = <OrgChartView />;

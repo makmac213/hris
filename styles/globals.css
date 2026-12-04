@@ -1215,3 +1215,8 @@ td.rot-skip { background: transparent; color: var(--ink-3); font-style: italic; 
 .geo-status.geo-ok { background: var(--ok-bg); color: var(--ok-ink); }
 .geo-status.geo-danger { background: var(--danger-bg); color: var(--danger); }
 .field-end { display: flex; align-items: flex-end; }
+
+/* CSV import (docs/imports.md) */
+.import-actions { display: flex; gap: var(--s2); margin-left: auto; }
+.import-notes { margin: 0; padding-left: var(--s5); display: flex; flex-direction: column; gap: var(--s1); color: var(--ink-2); }
+.import-table td { vertical-align: top; }
