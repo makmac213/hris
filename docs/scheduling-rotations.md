@@ -47,7 +47,7 @@ Holidays now have an id and `location_ids`. Empty means nationwide; otherwise on
 - **2026:** Proclamation No. 1006, s. 2025, plus the two regular holidays proclaimed separately: Eid'l Fitr on March 20 (Proclamation No. 1189, s. 2026) and Eid'l Adha on May 27 (Proclamation No. 1264, s. 2026).
 - **2027:** Proclamation No. 1427, including its special non-working days on February 6, March 27, November 2 and December 24. Eid'l Fitr and Eid'l Adha are added when they're proclaimed.
 
-Migration 0025 adds both lists to every company and to the template new companies copy, skipping dates a company already has, and fills in the legal basis of rows that lack one.
+Migration 0026 adds both lists to every company and to the template new companies copy, skipping dates a company already has, and fills in the legal basis of rows that lack one.
 
 ### When a year's list is missing
 
@@ -75,7 +75,7 @@ Apply answers `{ days, shifts, rest_days, skipped: [{ employee_id, date, reason 
 
 ## Data
 
-Migration `0025_rotations_rest_days_local_holidays.sql`, additive:
+Migration `0026_rotations_rest_days_local_holidays.sql`, additive:
 
 - `employees.rest_days smallint[]`, checked to 1 to 6 values from 0 to 6.
 - `holidays.id` (new primary key) and `holidays.location_ids uuid[]`. The old key was `(organization_id, date)`; a partial unique index keeps one nationwide holiday per date.
