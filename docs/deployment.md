@@ -28,7 +28,7 @@ After changing a variable, redeploy so the build picks it up.
 In Supabase, Authentication, URL Configuration:
 
 - Site URL: the production address.
-- Redirect URLs: `<app>/auth/callback`, `<app>/signup/confirm`, and `https://*-outsource-accelerator.vercel.app/**` for preview links.
+- Redirect URLs: `<app>/auth/callback`, `<app>/signup/confirm`, and a wildcard for preview links such as `https://halden-hris-*.vercel.app/**`.
 
 The email provider is on by default. Google, Azure and SAML are only needed once a company uses single sign-on.
 
