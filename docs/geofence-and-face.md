@@ -75,7 +75,7 @@ Hosting is paused, so this hasn't been run against AWS yet. Before turning it on
 
 ## Data
 
-Migration `0026_geofence_and_face_match.sql`, additive:
+Migration `0027_geofence_and_face_match.sql`, additive:
 
 - `locations`: `latitude`, `longitude`, `geofence_radius_m` (both coordinates or neither; radius 25 to 5,000 m).
 - `employees`: `punch_anywhere`, `face_consent_at`, `face_reference_path` (a reference needs consent).
