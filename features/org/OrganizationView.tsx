@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { archiveClient, assignPeople, deleteOrgUnit, saveBranch, saveClient, saveDepartment, useCurrentUser, useDb } from "@/lib/store";
 import { displayName } from "@/lib/format";
-import { REGIONAL_WAGES } from "@/lib/regions";
+import { REGIONS, regionInfo } from "@/lib/regions";
 import type { Client, Department, Employee, Location, PhRegion } from "@/lib/types";
 import { Button, Dialog, EmptyState, Field, Icon, PersonCell, SearchInput, Blank, RowMenu } from "@/components/ui";
 
@@ -197,7 +197,7 @@ const TIMEZONES = ["Asia/Manila", "Asia/Singapore", "Australia/Sydney", "America
 
 function BranchDialog({ row, onClose, onDone }: { row: Location | null; onClose: () => void; onDone: (msg: string) => void }) {
   const db = useDb();
-  const [f, setF] = useState({ name: row?.name ?? "", city: row?.city ?? "", country_code: row?.country_code ?? "PH", timezone: row?.timezone ?? "Asia/Manila", is_remote: row?.is_remote ?? false, ph_region: (row ? row.ph_region : "NCR") as PhRegion | null });
+  const [f, setF] = useState({ name: row?.name ?? "", city: row?.city ?? "", country_code: row?.country_code ?? "PH", timezone: row?.timezone ?? "Asia/Manila", is_remote: row?.is_remote ?? false, ph_region: (row ? row.ph_region : "NCR") as PhRegion | null, wage_category: row?.wage_category ?? null });
   const [err, setErr] = useState("");
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => { setF({ ...f, [k]: v }); setErr(""); };
   const ph = f.country_code.toUpperCase() === "PH" && !f.is_remote;
@@ -205,7 +205,7 @@ function BranchDialog({ row, onClose, onDone }: { row: Location | null; onClose:
     const n = f.name.trim();
     if (!n) return setErr("Give the branch a name.");
     if (db.locations.some((l) => l.id !== row?.id && l.name.toLowerCase() === n.toLowerCase())) return setErr(`There’s already a ${n} branch.`);
-    saveBranch({ id: row?.id, name: n, city: f.is_remote ? null : f.city.trim() || null, country_code: f.is_remote ? null : f.country_code.trim().toUpperCase() || null, timezone: f.timezone, is_remote: f.is_remote, ph_region: ph ? f.ph_region ?? "NCR" : null });
+    saveBranch({ id: row?.id, name: n, city: f.is_remote ? null : f.city.trim() || null, country_code: f.is_remote ? null : f.country_code.trim().toUpperCase() || null, timezone: f.timezone, is_remote: f.is_remote, ph_region: ph ? f.ph_region ?? "NCR" : null, wage_category: ph ? f.wage_category : null });
     onDone(row ? `${n} saved.` : `${n} added.`);
   };
   return (
@@ -220,8 +220,15 @@ function BranchDialog({ row, onClose, onDone }: { row: Location | null; onClose:
         </>}
         {ph && (
           <Field label="Region" hint="For the regional minimum wage">{(id, d) => (
-            <select id={id} aria-describedby={d} value={f.ph_region ?? "NCR"} onChange={(e) => set("ph_region", e.target.value as PhRegion)}>
-              {REGIONAL_WAGES.map((r) => <option key={r.region} value={r.region}>{r.region}, {r.name}</option>)}
+            <select id={id} aria-describedby={d} value={f.ph_region ?? "NCR"} onChange={(e) => setF({ ...f, ph_region: e.target.value as PhRegion, wage_category: null })}>
+              {REGIONS.map((r) => <option key={r.region} value={r.region}>{r.region}, {r.name}</option>)}
+            </select>
+          )}</Field>
+        )}
+        {ph && (regionInfo(f.ph_region)?.categories.length ?? 0) > 1 && (
+          <Field label="Wage category" hint={regionInfo(f.ph_region)!.note ?? "Which rate in the region’s wage order applies here. The default is the highest."}>{(id, d) => (
+            <select id={id} aria-describedby={d} value={f.wage_category ?? regionInfo(f.ph_region)!.categories[0].key} onChange={(e) => set("wage_category", e.target.value === regionInfo(f.ph_region)!.categories[0].key ? null : e.target.value)}>
+              {regionInfo(f.ph_region)!.categories.map((c, i) => <option key={c.key} value={c.key}>{c.label}{i === 0 ? " (default)" : ""}</option>)}
             </select>
           )}</Field>
         )}

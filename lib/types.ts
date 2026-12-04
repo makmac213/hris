@@ -41,6 +41,7 @@ export interface Location {
   timezone: string;
   is_remote: boolean;
   ph_region: PhRegion | null; // for the regional minimum wage
+  wage_category?: string | null; // which of the region's wage order categories applies; null: the highest (lib/regions.ts)
 }
 
 /** A client account people are assigned to (BPO). */

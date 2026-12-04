@@ -1,8 +1,9 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { updatePayrollSettings, useDb } from "@/lib/store";
-import { REGIONAL_WAGES } from "@/lib/regions";
+import { today, updatePayrollSettings, useDb } from "@/lib/store";
+import { regionInfo, upcomingWages, wagesOn } from "@/lib/regions";
+import { formatDate } from "@/lib/format";
 import { peso } from "@/lib/payroll";
 import type { PayrollSettings } from "@/lib/types";
 import { Button, Dialog, Field, Blank } from "@/components/ui";
@@ -96,21 +97,24 @@ export function PayrollSettingsDialog({ onClose }: { onClose: () => void }) {
           label="Use the regional minimum wage of each person’s work location"
           checked={f.use_regional_minimum_wage}
           onChange={(v) => set("use_regional_minimum_wage", v)}
-          hint="Wage orders are set per region by the Regional Tripartite Wages and Productivity Boards. Locations without a region use the figure below."
+          hint="Wage orders are set per region by the Regional Tripartite Wages and Productivity Boards, often in tranches. Payroll uses the rate in force during each cutoff, and each branch picks its wage category under Organization. Branches without a region use the figure below."
         />
         {f.use_regional_minimum_wage && (
           <div className="span-2 region-table-wrap">
             <table className="table region-table">
               <caption className="sr-only">Regional daily minimum wages</caption>
-              <thead><tr><th scope="col">Region</th><th scope="col" className="num">Daily</th><th scope="col">Wage order</th><th scope="col">Your locations</th></tr></thead>
+              <thead><tr><th scope="col">Region</th><th scope="col" className="num">Daily</th><th scope="col">Wage order</th><th scope="col">Your branches</th></tr></thead>
               <tbody>
-                {REGIONAL_WAGES.map((w) => {
-                  const locs = db.locations.filter((l) => l.ph_region === w.region).map((l) => l.name);
+                {wagesOn(today()).map((w) => {
+                  const info = regionInfo(w.region)!;
+                  const isDefault = info.categories[0].key === w.category;
+                  const locs = db.locations.filter((l) => l.ph_region === w.region && (l.wage_category ?? info.categories[0].key) === w.category).map((l) => l.name);
+                  const next = upcomingWages(today()).find((u) => u.region === w.region && u.category === w.category);
                   return (
-                    <tr key={w.region} className={locs.length ? "" : "row-muted"}>
-                      <td>{w.name}{w.note && <span className="cell-sub">{w.note}</span>}</td>
-                      <td className="num">{peso(w.daily)}</td>
-                      <td>{w.wageOrder} · from {w.effective}</td>
+                    <tr key={`${w.region}-${w.category}`} className={locs.length ? "" : "row-muted"}>
+                      <td>{w.name}{info.categories.length > 1 && <span className="cell-sub">{w.categoryLabel}</span>}{isDefault && info.note && <span className="cell-sub">{info.note}</span>}</td>
+                      <td className="num">{peso(w.daily)}{next && <span className="cell-sub">{peso(next.daily)} from {formatDate(next.effective)}</span>}</td>
+                      <td>{w.wageOrder} · from {formatDate(w.effective)}</td>
                       <td>{locs.join(", ") || <Blank />}</td>
                     </tr>
                   );
