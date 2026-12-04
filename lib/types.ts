@@ -42,6 +42,11 @@ export interface Location {
   is_remote: boolean;
   ph_region: PhRegion | null; // for the regional minimum wage
   wage_category?: string | null; // which of the region's wage order categories applies; null: the highest (lib/regions.ts)
+  /** The office's position, for checking where people record time. null: not set, so time isn't checked against it. */
+  latitude?: number | null;
+  longitude?: number | null;
+  /** How far from the office a punch still counts as at the office. null: the company default. */
+  geofence_radius_m?: number | null;
 }
 
 /** A client account people are assigned to (BPO). */
@@ -76,6 +81,11 @@ export interface Employee {
   avatar_url: string | null;
   role: AppRole;
   shift_code_id: string | null;
+  /** Field work, client sites, work from home: time can be recorded anywhere, so it isn't checked against the office. */
+  punch_anywhere?: boolean;
+  /** Face matching: when the person agreed to it, and the punch photo their later photos are compared with. */
+  face_consent_at?: string | null;
+  face_reference_path?: string | null;
   /** Default rest days when operations hasn't scheduled the day: 0 Sunday to 6 Saturday. null or missing: Saturday and Sunday. */
   rest_days?: number[] | null;
   // Philippine employment terms (null for people outside the Philippines)
@@ -121,6 +131,33 @@ export interface TimeRecord {
   longitude: number | null;
   accuracy_m: number | null;
   device: string | null;
+  /** Where the punch was against the office (lib/geofence.ts). Missing on older records. */
+  geofence?: GeofenceStatus | null;
+  distance_m?: number | null;
+  /** The face check on the photo (lib/face.ts), and the similarity when a matcher compared it (0 to 100). */
+  face?: FaceStatus | null;
+  face_score?: number | null;
+  /** A person's review of a flagged punch: fine, or a problem to follow up. */
+  review?: "ok" | "problem" | null;
+  review_note?: string | null;
+  reviewed_by?: string | null;
+  reviewed_at?: string | null;
+}
+
+export type GeofenceStatus = "inside" | "outside" | "weak_signal" | "anywhere" | "no_site";
+export type FaceStatus = "match" | "mismatch" | "review" | "no_reference" | "no_consent" | "off";
+
+/** Where and how time can be recorded (docs/geofence-and-face.md). One row per company. */
+export interface TimekeepingSettings {
+  /** off: not checked. flag: recorded and flagged for review. block: refused outside the office. */
+  geofence_mode: "off" | "flag" | "block";
+  default_radius_m: number;
+  /** A GPS fix less accurate than this can't place the person, so the punch is flagged (never blocked). */
+  max_accuracy_m: number;
+  /** off: no face check. on: a face matcher compares each punch photo with the person's reference photo; people check the misses and any it couldn't compare. */
+  face_match: "off" | "on";
+  /** Similarity (0 to 100) at or above which the matcher counts it as the same person. */
+  face_threshold: number;
 }
 
 export interface Compensation {
@@ -1104,6 +1141,7 @@ export interface Database {
   employee_statutory: EmployeeStatutory[];
   maternity_claims: MaternityClaim[];
   shift_patterns: ShiftPattern[];
+  timekeeping_settings: TimekeepingSettings;
   employer_registration: EmployerRegistration;
   offense_types: OffenseType[];
   disciplinary_cases: DisciplinaryCase[];

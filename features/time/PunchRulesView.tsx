@@ -1,0 +1,149 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+import { setOfficeSite, updateTimekeeping, useCurrentUser, useDb } from "@/lib/store";
+import { ACCURACY_LIMITS, RADIUS_LIMITS, hasSite, settingsOf } from "@/lib/geofence";
+import type { Location, TimekeepingSettings } from "@/lib/types";
+import { Button, Dialog, EmptyState, Field, Icon } from "@/components/ui";
+import { formatCoords, mapsUrl } from "./shared";
+
+const GEO_MODES: { value: TimekeepingSettings["geofence_mode"]; label: string; hint: string }[] = [
+  { value: "off", label: "Don’t check", hint: "Location is recorded with every punch, but not compared with the office." },
+  { value: "flag", label: "Flag for review", hint: "Punches away from the office are recorded and listed for the manager or HR to check." },
+  { value: "block", label: "Refuse outside", hint: "Punches clearly away from the office are refused; the person files a correction. A weak GPS fix is flagged, never refused." },
+];
+
+/** Where and how time can be recorded: the office geofence and face matching. Admin and HR. */
+export function PunchRulesView() {
+  const db = useDb();
+  const { canManage } = useCurrentUser();
+  const s = settingsOf(db);
+  const [radius, setRadius] = useState(String(s.default_radius_m));
+  const [accuracy, setAccuracy] = useState(String(s.max_accuracy_m));
+  const [threshold, setThreshold] = useState(String(s.face_threshold));
+  const [errs, setErrs] = useState<Record<string, string>>({});
+  const [note, setNote] = useState("");
+  const [site, setSite] = useState<Location | null>(null);
+  if (!canManage) return <div className="page"><EmptyState title="Only admins and HR set punch rules" body="Your time is on the My time page." action={<Link href="/my-time" className="btn btn-secondary btn-md">Go to My time</Link>} /></div>;
+
+  const saveNumbers = () => {
+    const r = Number(radius), a = Number(accuracy), t = Number(threshold);
+    const e: Record<string, string> = {};
+    if (!Number.isInteger(r) || r < RADIUS_LIMITS.min || r > RADIUS_LIMITS.max) e.radius = `A whole number of metres from ${RADIUS_LIMITS.min} to ${RADIUS_LIMITS.max}.`;
+    if (!Number.isInteger(a) || a < ACCURACY_LIMITS.min || a > ACCURACY_LIMITS.max) e.accuracy = `A whole number of metres from ${ACCURACY_LIMITS.min} to ${ACCURACY_LIMITS.max}.`;
+    if (!Number.isFinite(t) || t < 50 || t > 99.9) e.threshold = "From 50 to 99.9.";
+    setErrs(e);
+    if (Object.keys(e).length) return;
+    updateTimekeeping({ default_radius_m: r, max_accuracy_m: a, face_threshold: t });
+    setNote("Punch rules saved. They apply to punches from now on.");
+  };
+  const physical = db.locations.filter((l) => !l.is_remote);
+  const missing = physical.filter((l) => !hasSite(l)).length;
+
+  return (
+    <div className="page">
+      <header className="page-head">
+        <div>
+          <p className="crumbs"><Link href="/time/review">Punch review</Link></p>
+          <h1>Punch rules</h1>
+          <p className="muted">Every punch already carries a live photo and GPS. These rules decide what is checked, and what happens when a check fails.</p>
+        </div>
+      </header>
+      {note && (
+        <div className="toast" role="status">
+          <Icon name="check" size={18} /><span>{note}</span>
+          <button type="button" className="icon-btn" aria-label="Dismiss" onClick={() => setNote("")}><Icon name="x" size={16} /></button>
+        </div>
+      )}
+
+      <section className="section">
+        <h2>Office geofence</h2>
+        <fieldset className="chip-field">
+          <legend>Punches away from the office</legend>
+          <div className="chips" role="radiogroup" aria-label="Punches away from the office">
+            {GEO_MODES.map((m) => <button key={m.value} type="button" role="radio" aria-checked={s.geofence_mode === m.value} className={`chip ${s.geofence_mode === m.value ? "chip-on" : ""}`} onClick={() => { updateTimekeeping({ geofence_mode: m.value }); setNote(`${m.label}: saved.`); }}>{m.label}</button>)}
+          </div>
+          <p className="muted small">{GEO_MODES.find((m) => m.value === s.geofence_mode)?.hint} People marked as working anywhere, and remote branches, are never checked.</p>
+        </fieldset>
+        <div className="form-grid detail-note">
+          <Field label="Default radius (metres)" hint="How far from the office a punch still counts as there, for branches without their own radius. 150 covers most buildings and their entrances." error={errs.radius}>{(id, d) => <input id={id} aria-describedby={d} inputMode="numeric" value={radius} onChange={(e) => setRadius(e.target.value)} />}</Field>
+          <Field label="Weakest GPS to judge by (metres)" hint="A fix less accurate than this can’t place anyone, so the punch is flagged for review instead of judged." error={errs.accuracy}>{(id, d) => <input id={id} aria-describedby={d} inputMode="numeric" value={accuracy} onChange={(e) => setAccuracy(e.target.value)} />}</Field>
+        </div>
+
+        <h3 className="section-title detail-note">Offices {missing > 0 && <span className="text-warn small">· {missing} without a position, so punches there aren’t checked</span>}</h3>
+        <div className="table-wrap">
+          <table className="table">
+            <thead><tr><th>Branch</th><th>Position</th><th className="num">Radius</th><th><span className="sr-only">Actions</span></th></tr></thead>
+            <tbody>
+              {db.locations.map((l) => (
+                <tr key={l.id}>
+                  <td>{l.name}{l.city ? <span className="muted"> · {l.city}</span> : null}</td>
+                  <td>{l.is_remote ? <span className="muted">Remote, not checked</span> : hasSite(l) ? <a className="link num" href={mapsUrl(l.latitude, l.longitude)} target="_blank" rel="noreferrer">{formatCoords(l.latitude, l.longitude)}</a> : <span className="text-warn">Not set</span>}</td>
+                  <td className="num">{l.is_remote ? "" : `${l.geofence_radius_m ?? s.default_radius_m} m${l.geofence_radius_m == null ? " (default)" : ""}`}</td>
+                  <td className="actions-cell">{!l.is_remote && <Button size="sm" onClick={() => setSite(l)}>{hasSite(l) ? "Edit" : "Set position"}</Button>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section className="section">
+        <h2>Face matching</h2>
+        <p className="muted small">When on, each punch photo is compared with the person’s reference photo by a face matcher, and the ones that don’t match, or couldn’t be compared, are listed for review. A punch is never refused for its face. Only people who agree on their My time page are checked: a face is personal data under the Data Privacy Act, so say why you use it in your privacy notice. The matcher is set up on the server; until it is, every photo is listed for a person to compare.</p>
+        <div className="chips" role="radiogroup" aria-label="Face matching">
+          {(["off", "on"] as const).map((v) => <button key={v} type="button" role="radio" aria-checked={s.face_match === v} className={`chip ${s.face_match === v ? "chip-on" : ""}`} onClick={() => { updateTimekeeping({ face_match: v }); setNote(v === "on" ? "Face matching is on for people who agree to it." : "Face matching is off. Reference photos are kept until people withdraw."); }}>{v === "on" ? "On" : "Off"}</button>)}
+        </div>
+        {s.face_match === "on" && (
+          <div className="form-grid detail-note">
+            <Field label="Same person at (similarity %)" hint="90 is a common starting point. Higher flags more photos; lower lets more through." error={errs.threshold}>{(id, d) => <input id={id} aria-describedby={d} inputMode="decimal" value={threshold} onChange={(e) => setThreshold(e.target.value)} />}</Field>
+            <p className="muted small">{db.employees.filter((e) => e.status !== "offboarded" && e.face_consent_at).length} people agreed; {db.employees.filter((e) => e.status !== "offboarded" && e.face_consent_at && e.face_reference_path).length} have a reference photo. Pick one from <Link href="/time/review">Punch review</Link>.</p>
+          </div>
+        )}
+      </section>
+      <div className="head-actions detail-note"><Button variant="primary" onClick={saveNumbers}>Save changes</Button></div>
+      {site && <SiteDialog site={site} defaultRadius={s.default_radius_m} onClose={() => setSite(null)} onDone={(t) => { setSite(null); setNote(t); }} />}
+    </div>
+  );
+}
+
+function SiteDialog({ site, defaultRadius, onClose, onDone }: { site: Location; defaultRadius: number; onClose: () => void; onDone: (t: string) => void }) {
+  const [lat, setLat] = useState(site.latitude != null ? String(site.latitude) : "");
+  const [lng, setLng] = useState(site.longitude != null ? String(site.longitude) : "");
+  const [radius, setRadius] = useState(site.geofence_radius_m != null ? String(site.geofence_radius_m) : "");
+  const [errs, setErrs] = useState<Record<string, string>>({});
+  const [locating, setLocating] = useState(false);
+  const here = () => {
+    if (!navigator.geolocation) return setErrs({ lat: "This browser can’t share location." });
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      (p) => { setLat(p.coords.latitude.toFixed(6)); setLng(p.coords.longitude.toFixed(6)); setLocating(false); },
+      () => { setErrs({ lat: "Couldn’t get this device’s location. Type it in instead." }); setLocating(false); },
+      { enableHighAccuracy: true, timeout: 15000 },
+    );
+  };
+  const save = () => {
+    const e: Record<string, string> = {};
+    const la = lat.trim() === "" ? null : Number(lat), lo = lng.trim() === "" ? null : Number(lng), r = radius.trim() === "" ? null : Number(radius);
+    if (la !== null && (!Number.isFinite(la) || la < -90 || la > 90)) e.lat = "From -90 to 90.";
+    if (lo !== null && (!Number.isFinite(lo) || lo < -180 || lo > 180)) e.lng = "From -180 to 180.";
+    if ((la === null) !== (lo === null)) e.lat = "Give both, or clear both.";
+    if (r !== null && (!Number.isInteger(r) || r < RADIUS_LIMITS.min || r > RADIUS_LIMITS.max)) e.radius = `A whole number from ${RADIUS_LIMITS.min} to ${RADIUS_LIMITS.max}, or empty for the default.`;
+    setErrs(e);
+    if (Object.keys(e).length) return;
+    setOfficeSite(site.id, { latitude: la, longitude: lo, geofence_radius_m: r });
+    onDone(la === null ? `${site.name}: position cleared, so punches there aren’t checked.` : `${site.name} office saved.`);
+  };
+  return (
+    <Dialog title={`${site.name} office`} description="Stand at the entrance and use this device’s location, or copy the coordinates from a map (right-click the spot in most map apps)." onClose={onClose}
+      footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" onClick={save}>Save</Button></>}>
+      <div className="form-grid">
+        <Field label="Latitude" error={errs.lat}>{(id, d) => <input id={id} aria-describedby={d} inputMode="decimal" value={lat} onChange={(e) => setLat(e.target.value)} placeholder="14.5547" />}</Field>
+        <Field label="Longitude" error={errs.lng}>{(id, d) => <input id={id} aria-describedby={d} inputMode="decimal" value={lng} onChange={(e) => setLng(e.target.value)} placeholder="121.0244" />}</Field>
+        <Field label="Radius (metres)" hint={`Empty uses the default, ${defaultRadius} m.`} error={errs.radius}>{(id, d) => <input id={id} aria-describedby={d} inputMode="numeric" value={radius} onChange={(e) => setRadius(e.target.value)} />}</Field>
+        <div className="field-end"><Button icon="pin" onClick={here} disabled={locating}>{locating ? "Locating…" : "Use this device’s location"}</Button></div>
+      </div>
+    </Dialog>
+  );
+}

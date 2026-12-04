@@ -13,9 +13,10 @@ import { DEFAULT_SCHEDULE_SETTINGS } from "@/lib/schedule";
 import type { ApiKey, PendingSignup, Repository, Row, SettingsKey, StoredResponse, SystemRepository, Table } from "./types";
 import { DEFAULT_LOAN_SETTINGS } from "@/lib/loans";
 import { DEFAULT_EMPLOYER_REGISTRATION } from "@/lib/filings";
+import { DEFAULT_TIMEKEEPING } from "@/lib/geofence";
 
 /** Defaults for each settings object, used until an organization saves its own row. */
-const SETTINGS_DEFAULTS: { [K in SettingsKey]: Database[K] } = { loan_settings: DEFAULT_LOAN_SETTINGS, employer_registration: DEFAULT_EMPLOYER_REGISTRATION };
+const SETTINGS_DEFAULTS: { [K in SettingsKey]: Database[K] } = { loan_settings: DEFAULT_LOAN_SETTINGS, employer_registration: DEFAULT_EMPLOYER_REGISTRATION, timekeeping_settings: DEFAULT_TIMEKEEPING };
 
 /** App table names that differ from the SQL schema. */
 const SQL_NAME: Partial<Record<Table, string>> = { correction_requests: "time_correction_requests" };

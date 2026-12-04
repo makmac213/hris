@@ -3,6 +3,7 @@ import "server-only";
 
 import { z } from "zod";
 import { regionInfo } from "@/lib/regions";
+import { RADIUS_LIMITS } from "@/lib/geofence";
 import type { Client, Department, Employee, Location } from "@/lib/types";
 import { type Ctx, requirePrivileged, requireScope } from "../context";
 import { conflict, invalid, notFound } from "../errors";
@@ -59,6 +60,10 @@ export const SaveBranch = z.object({
   is_remote: z.boolean().default(false),
   ph_region: z.enum(REGIONS).nullable().default(null),
   wage_category: z.string().trim().max(40).nullable().default(null),
+  // The office's position and how far from it a punch still counts as there (docs/geofence-and-face.md).
+  latitude: z.number().min(-90).max(90).nullable().default(null),
+  longitude: z.number().min(-180).max(180).nullable().default(null),
+  geofence_radius_m: z.number().int().min(RADIUS_LIMITS.min).max(RADIUS_LIMITS.max).nullable().default(null),
 });
 function checkBranch(all: Location[], b: z.infer<typeof SaveBranch>, id: string | null) {
   if (all.some((x) => x.id !== id && x.name.toLowerCase() === b.name.toLowerCase())) throw invalid({ name: `There's already a ${b.name} branch.` });
@@ -68,6 +73,7 @@ function checkBranch(all: Location[], b: z.infer<typeof SaveBranch>, id: string 
   if (b.wage_category && (!b.ph_region || !regionInfo(b.ph_region)?.categories.some((c) => c.key === b.wage_category))) {
     throw invalid({ wage_category: b.ph_region ? `Region ${b.ph_region} has no ${b.wage_category} category. Use one of: ${regionInfo(b.ph_region)!.categories.map((c) => c.key).join(", ")}.` : "A wage category needs a region." });
   }
+  if ((b.latitude == null) !== (b.longitude == null)) throw invalid({ latitude: "Give both latitude and longitude, or neither." });
 }
 export async function createBranch(ctx: Ctx, body: unknown) {
   requirePrivileged(ctx, "employees:write");

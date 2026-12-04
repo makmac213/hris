@@ -625,6 +625,8 @@ export function computePayslip(db: Database, employee: Employee, period: Payroll
   if (!shift) flags.push("No shift code, so no scheduled time can be paid. Assign one before finalizing.");
 
   const recs = db.time_records.filter((r) => r.employee_id === employee.id);
+  const problems = recs.filter((r) => r.review === "problem" && r.work_date >= period.start_date && r.work_date <= period.end_date).length;
+  if (problems) flags.push(`${problems} punch${problems > 1 ? "es were" : " was"} noted as a problem in punch review. Settle ${problems > 1 ? "them" : "it"} (a correction, or a note on file) before finalizing.`);
   const ot = db.overtime_requests.filter((r) => r.employee_id === employee.id);
   const holidayOn = (d: string) => holidayFor(db, employee, d); // nationwide, or a local one for their branch
   const leaves = leaveByDate(db, employee.id);

@@ -4,8 +4,9 @@ import { approverText } from "@/lib/approvals";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { unclosedDays } from "@/lib/punch";
-import { today as todayIso, useCurrentUser, useDb, workDateFor } from "@/lib/store";
-import { cellFor, datesFrom, scheduleFor } from "@/lib/schedule";
+import { setFaceConsent, today as todayIso, useCurrentUser, useDb, workDateFor } from "@/lib/store";
+import { cellFor, datesFrom, restDaysText, scheduleFor } from "@/lib/schedule";
+import { settingsOf } from "@/lib/geofence";
 import { displayName, formatDate } from "@/lib/format";
 import { formatDuration, formatInstant, shiftHours, shiftKindLabel, summarizeDay } from "@/lib/time";
 import type { TimeRecord } from "@/lib/types";
@@ -167,8 +168,10 @@ export function MyTimeView() {
             );
           })}
         </ol>
-        <p className="muted small detail-note">Operations sets your schedule. Days they haven’t scheduled follow your usual shift.</p>
+        <p className="muted small detail-note">Operations sets your schedule. Days they haven’t scheduled follow your usual shift and rest days ({restDaysText(me.rest_days)}).</p>
       </section>
+
+      {settingsOf(db).face_match === "on" && <FaceConsent />}
 
       <section className="section">
         <h2>Recent days</h2>
@@ -238,5 +241,28 @@ export function MyTimeView() {
         />
       )}
     </div>
+  );
+}
+
+/** The person's own choice about face matching on their time photos (docs/geofence-and-face.md). */
+function FaceConsent() {
+  const { employee: me } = useCurrentUser();
+  const on = !!me.face_consent_at;
+  return (
+    <section className="section">
+      <h2>Face matching</h2>
+      <div className="panel stack-md">
+        <p className="small">
+          {on
+            ? <>You agreed on {formatDate(me.face_consent_at!.slice(0, 10))}. Each time photo is compared with {me.face_reference_path ? "your reference photo" : "a reference photo HR picks from your punches"}, only to confirm it’s you recording your time. A photo that doesn’t match is shown to your manager or HR to check; your time is never refused for it.</>
+            : <>Your company compares time photos with a reference photo to confirm it’s you recording your time. It’s up to you: if you don’t agree, your photos are kept as they are today and nobody compares them. A photo that doesn’t match is only flagged for a person to check, never refused.</>}
+        </p>
+        <div className="head-actions">
+          {on
+            ? <Button size="sm" onClick={() => setFaceConsent(me.id, false)}>Withdraw and delete my reference photo</Button>
+            : <Button size="sm" variant="primary" onClick={() => setFaceConsent(me.id, true)}>I agree to face matching</Button>}
+        </div>
+      </div>
+    </section>
   );
 }

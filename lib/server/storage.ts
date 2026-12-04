@@ -19,6 +19,8 @@ export interface FileStore {
   inspect(bucket: string, path: string): Promise<StoredObject | null>;
   /** A download URL that expires in DOWNLOAD_URL_SECONDS. With a filename it saves the file instead of opening it. */
   downloadUrl(bucket: string, path: string, filename: string | null): Promise<string>;
+  /** The whole object, for server-side work such as face matching. null if missing. */
+  read(bucket: string, path: string): Promise<Uint8Array | null>;
 }
 
 const memoryObjects = new Map<string, Uint8Array>();
@@ -33,6 +35,7 @@ const memoryStore: FileStore = {
     return b ? { size: b.byteLength, head: b.slice(0, 16) } : null;
   },
   async downloadUrl(bucket, path) { return `memory://${bucket}/${path}`; },
+  async read(bucket, path) { return memoryObjects.get(`${bucket}/${path}`) ?? null; },
 };
 
 const supabaseStore: FileStore = {
@@ -51,6 +54,11 @@ const supabaseStore: FileStore = {
     const { data, error } = await serviceClient().storage.from(bucket).createSignedUrl(path, DOWNLOAD_URL_SECONDS, filename ? { download: filename } : undefined);
     if (error || !data) throw new Error(`storage download url: ${error?.message}`);
     return data.signedUrl;
+  },
+  async read(bucket, path) {
+    const { data, error } = await serviceClient().storage.from(bucket).download(path);
+    if (error || !data) return null;
+    return new Uint8Array(await data.arrayBuffer());
   },
 };
 

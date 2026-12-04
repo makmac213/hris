@@ -55,6 +55,7 @@ import { STATUTORY_LEAVES } from "./leave";
 import { isWeekend, localToIso, phDefaultCodes, spanMinutes, zoned } from "./time";
 import { DEFAULT_APPROVAL_SETTINGS } from "./approvals";
 import { DEFAULT_LOAN_SETTINGS } from "./loans";
+import { DEFAULT_TIMEKEEPING, checkLocation } from "./geofence";
 import { DEFAULT_DOCUMENT_TYPES, documentNotifications } from "./documents";
 import { DEFAULT_COMPETENCIES, blankReview, launchReviews, managerReviewed, selfReviewed, probationReview } from "./performance";
 import { buildApplication, buildInterview, buildOpening, hiredApplication, movedApplication, offeredApplication, respondedApplication } from "./recruitment";
@@ -85,10 +86,10 @@ const departments: Department[] = [
 
 // Branches. Client Operations runs from Manila and Cebu.
 const locations: Location[] = [
-  { id: "loc-mnl", organization_id: ORG_ID, name: "Manila", city: "Makati", country_code: "PH", timezone: "Asia/Manila", is_remote: false, ph_region: "NCR" },
-  { id: "loc-ceb", organization_id: ORG_ID, name: "Cebu", city: "Cebu City", country_code: "PH", timezone: "Asia/Manila", is_remote: false, ph_region: "VII" },
-  { id: "loc-sin", organization_id: ORG_ID, name: "Singapore", city: "Singapore", country_code: "SG", timezone: "Asia/Singapore", is_remote: false, ph_region: null },
-  { id: "loc-syd", organization_id: ORG_ID, name: "Sydney", city: "Sydney", country_code: "AU", timezone: "Australia/Sydney", is_remote: false, ph_region: null },
+  { id: "loc-mnl", organization_id: ORG_ID, name: "Manila", city: "Makati", country_code: "PH", timezone: "Asia/Manila", is_remote: false, ph_region: "NCR", latitude: 14.5547, longitude: 121.0244, geofence_radius_m: 150 },
+  { id: "loc-ceb", organization_id: ORG_ID, name: "Cebu", city: "Cebu City", country_code: "PH", timezone: "Asia/Manila", is_remote: false, ph_region: "VII", latitude: 10.3181, longitude: 123.905, geofence_radius_m: 200 },
+  { id: "loc-sin", organization_id: ORG_ID, name: "Singapore", city: "Singapore", country_code: "SG", timezone: "Asia/Singapore", is_remote: false, ph_region: null, latitude: 1.283, longitude: 103.851, geofence_radius_m: null },
+  { id: "loc-syd", organization_id: ORG_ID, name: "Sydney", city: "Sydney", country_code: "AU", timezone: "Australia/Sydney", is_remote: false, ph_region: null, latitude: -33.8688, longitude: 151.2093, geofence_radius_m: null },
   { id: "loc-sfo", organization_id: ORG_ID, name: "San Francisco", city: "San Francisco", country_code: "US", timezone: "America/Los_Angeles", is_remote: false, ph_region: null },
   { id: "loc-remote", organization_id: ORG_ID, name: "Remote", city: null, country_code: null, timezone: "UTC", is_remote: true, ph_region: null },
 ];
@@ -251,6 +252,8 @@ const employees: Employee[] = rows.map(([id, first, last, title, dep, loc, manag
   avatar_url: null,
   role: (ROLES[id] ?? "employee") as AppRole,
   shift_code_id: SHIFT_ASSIGNMENTS[id] ?? null,
+  face_consent_at: ["e13", "e41", "e42", "e43", "e44", "e45", "e46", "e47", "e48", "e53"].includes(id) ? "2026-10-01T01:00:00.000Z" : null,
+  face_reference_path: ["e13", "e41", "e42", "e43", "e44", "e45", "e46", "e47", "e48", "e53"].includes(id) ? `mock:${id}` : null,
   rest_days: dep === "dep-ops" && CLIENT_OF[id] ? normalizeRestDays(REST_DAYS[CLIENT_OF[id]] ?? null) : null,
   employment_status_ph: isPhLocation(loc) ? "regular" : null,
   probation_end_date: isPhLocation(loc) ? probationEndFor(start) : null,
@@ -542,7 +545,34 @@ function buildTimeRecords(nowIso: string): TimeRecord[] {
       out.push(mk(LAST_SATURDAY, "clock_in", at(LAST_SATURDAY, "08:56"), r), mk(LAST_SATURDAY, "clock_out", at(LAST_SATURDAY, "14:04"), r));
     }
   }
-  return out;
+  return out.map(checkSeedPunch);
+}
+
+// Where each punch was against the office, and the face check (docs/geofence-and-face.md). Client Operations and
+// Carlo agreed to face matching; their punches matched except the scripted cases below.
+const FACE_PEOPLE = new Set(["e13", "e41", "e42", "e43", "e44", "e45", "e46", "e47", "e48", "e53"]);
+const PUNCH_SCRIPT: Record<string, Partial<TimeRecord>> = {
+  // Paul timed in from about 7 km away, in Pasig: flagged, not reviewed yet.
+  [`tr-e43-${W(1)}-clock_in`]: { latitude: 14.5764, longitude: 121.0851, accuracy_m: 14 },
+  // Cherry Mae's phone had a poor fix indoors.
+  [`tr-e46-${W(0)}-clock_in`]: { accuracy_m: 420, latitude: 10.3232, longitude: 123.9101 },
+  // Kristine's photo didn't match her reference: someone should look.
+  [`tr-e42-${W(2)}-clock_in`]: { face: "mismatch", face_score: 41.2 },
+  // The matcher was down for one of Liza's punches.
+  [`tr-e47-${W(1)}-clock_out`]: { face: "review", face_score: null },
+  // Carlo timed out at a client's office after a release; his manager checked it.
+  [`tr-e13-${W(5)}-clock_out`]: { latitude: 14.5869, longitude: 121.0614, accuracy_m: 9, review: "ok", review_note: "Release support at the client's office in Ortigas.", reviewed_by: "e06" },
+};
+function checkSeedPunch(rec: TimeRecord): TimeRecord {
+  const r: TimeRecord = { ...rec, ...(PUNCH_SCRIPT[rec.id] ?? {}) };
+  const e = employees.find((x) => x.id === r.employee_id)!;
+  const loc = checkLocation({ locations, timekeeping_settings: { ...DEFAULT_TIMEKEEPING } }, e, { latitude: r.latitude!, longitude: r.longitude!, accuracy_m: r.accuracy_m });
+  const face = FACE_PEOPLE.has(e.id) ? r.face ?? "match" : "no_consent";
+  return {
+    ...r, geofence: loc.status, distance_m: loc.distance_m, face,
+    face_score: face === "match" ? r.face_score ?? +(95 + rand(`${r.id}face`) * 4.5).toFixed(1) : r.face_score ?? null,
+    review: r.review ?? null, review_note: r.review_note ?? null, reviewed_by: r.reviewed_by ?? null, reviewed_at: r.reviewed_by ? r.recorded_at : null,
+  };
 }
 
 // ---- Requests ---------------------------------------------------------------------
@@ -819,6 +849,7 @@ export const seed: Database = {
   employer_registration,
   maternity_claims,
   shift_patterns,
+  timekeeping_settings: { ...DEFAULT_TIMEKEEPING, face_match: "on" as const },
   offense_types: DEFAULT_OFFENSE_TYPES.map((t) => ({ ...t, organization_id: ORG_ID })),
   disciplinary_cases: [],
   competencies: DEFAULT_COMPETENCIES.map((c) => ({ ...c, organization_id: ORG_ID })),
