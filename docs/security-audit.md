@@ -214,9 +214,9 @@ An HRIS holds sensitive personal information under the Act: government ids, heal
 - **Register with the National Privacy Commission** and appoint a Data Protection Officer (NPC Circular 2022-04 thresholds and who must register: [privacy-program.md](privacy-program.md#registration-and-the-data-protection-officer)).
 - **A data processing agreement** with every customer, covering security, subprocessors (Supabase, Vercel) and deletion at the end of the contract. Outline: [privacy-program.md](privacy-program.md#processing-agreement-with-each-customer). Security measures mapped against NPC Circular 2023-06 there too.
 - **Breach notification** to the NPC and the people affected within 72 hours of knowing, and the full report within 5 days of discovery, which a pending request doesn't pause (NPC Advisory No. 2026-02). PinoyHRIS tells each customer within 24 hours. Runbook: [privacy-program.md](privacy-program.md#breach-response-runbook).
-- **Privacy notice** inside the app, including why time photos and GPS are collected, and how long they're kept.
+- **Privacy notice** inside the app, including why time photos and GPS are collected, and how long they're kept. Built: [privacy.md](privacy.md).
 - **Data subject rights:** each person can download their own data and ask for corrections. The employee profile and 201 file cover most of it; add an export.
-- **Retention schedules** for each kind of record (payroll at least 3 years under the Labor Code, candidates per the recruitment setting, time photos much shorter), enforced by jobs.
+- **Retention schedules** for each kind of record (payroll at least 3 years under the Labor Code, candidates per the recruitment setting, time photos much shorter), enforced by jobs. Time photos: built, 180 days by default, deleted from Punch rules or the API ([privacy.md](privacy.md)); a scheduled job is still to do.
 - **Where data lives:** pick the Supabase region closest to the Philippines (Singapore) and list it in the processing agreement.
 - **Encryption:** Supabase encrypts disks; also encrypt government id numbers and bank details at the column level (Supabase Vault) once those fields exist.
 

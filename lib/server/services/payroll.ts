@@ -42,7 +42,10 @@ export async function finalize(ctx: Ctx, id: string) {
   if (pending) throw conflict(`${pending} request${pending > 1 ? "s are" : " is"} still pending in this period.`);
   const noHolidays = holidayListBlock(db, p);
   if (noHolidays) throw conflict(noHolidays);
-  const below = db.employees.map((e) => computePayslip(db, e, p, ctx.now)).filter((s) => s?.belowMinimum);
+  const computed = db.employees.map((e) => computePayslip(db, e, p, ctx.now));
+  const extra = computed.reduce((n, s) => n + (s?.extraToReview ?? 0), 0);
+  if (extra) throw conflict(`${extra} day${extra > 1 ? "s have" : " has"} time outside the schedule that nobody has decided. Their approvers pay it as overtime or record why it wasn't work (GET /extra-time).`);
+  const below = computed.filter((s) => s?.belowMinimum);
   if (below.length) throw conflict(`${below.length} ${below.length > 1 ? "people are" : "person is"} paid below the minimum wage.`);
   // Postgres: one transaction for the period and its payslips.
   const [row] = await ctx.repo.update("payroll_periods", "id", id, { status: "finalized", finalized_at: ctx.now, finalized_by: ctx.principal.employee.id });

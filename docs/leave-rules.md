@@ -10,6 +10,8 @@ Code: `lib/leave.ts`. Screens: **My leave**, **Leave policies** (admin and HR), 
 | --- | --- | --- | --- | --- |
 | Service incentive leave (SIL) | 5 workdays a year | Everyone with at least 1 year of service. Exempt: companies that already give at least 5 paid leave days, managerial staff, field personnel, and establishments with fewer than 10 workers | Employer. Unused days are converted to cash at year end | Labor Code Art. 95; IRR Book III Rule V |
 | Maternity leave | 105 calendar days. 120 for solo parents. 60 for miscarriage or emergency termination | Female employees, every pregnancy, no service minimum. Up to 7 days can be given to the father | SSS benefit, advanced by the employer and reimbursed. The employer pays any salary difference | RA 11210 and IRR |
+| Maternity leave extension | Up to 30 calendar days, unpaid | Mothers after maternity leave for a live birth, if they choose. Starts the day after maternity leave ends | Unpaid | RA 11210 Sec. 3 |
+| Allocated maternity leave | Up to 7 workdays, as given | The child's father or an alternate caregiver, with days the mother gave from her maternity leave. On top of paternity leave | Employer, full pay | RA 11210 Sec. 6 |
 | Paternity leave | 7 workdays | Married male employees who live with their spouse, for the first 4 deliveries or miscarriages | Employer, full pay | RA 8187. Still 7 days in 2026; bills to extend it are pending |
 | Solo parent leave | 7 workdays a year | Solo parents with a Solo Parent ID and at least 6 months of service | Employer, full pay | RA 8972 as amended by RA 11861 (2022) |
 | VAWC leave | 10 days a year, extendable by a protection order | Women who are victims of violence, and their children | Employer, full pay | RA 9262 Sec. 43 |
@@ -27,6 +29,16 @@ Statutory leave is a yearly entitlement once the person is eligible. It is not p
 | Birthday leave | 1 a year | Yearly | In the birthday month. |
 | Leave without pay | Up to 30 each time | Per event | Unpaid. Deducted like an absence and left out of the 13th month base. |
 | Paternity leave | 10 (law: 7) | Per event | Shows how a company can be more generous with a statutory leave. |
+
+## Maternity cases
+
+A maternity request says its case, which sets the days: live birth 105, live birth as a solo parent 120, miscarriage or emergency termination 60. Any days the company adds to maternity leave apply to every case.
+
+- **Giving days away.** After a live birth, the mother can give up to 7 days to the child's father or an alternate caregiver. They come off her days. If the person works at the company, they can then request "Allocated maternity leave" for up to the days given, on top of their paternity leave. Days given outside the company are recorded on the request.
+- **Extension.** After maternity leave for a live birth, she can take up to 30 more days without pay, starting the day after it ends. Payroll deducts them like leave without pay.
+- **SSS claim.** Tracking the SSS benefit for a request starts with the case from the request ([maternity.md](maternity.md)).
+
+Statutory leave types are recognized by name as well as by id, because each company's database gives them its own ids.
 
 ## How the app applies the floor
 

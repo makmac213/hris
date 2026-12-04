@@ -21,6 +21,8 @@ export interface FileStore {
   downloadUrl(bucket: string, path: string, filename: string | null): Promise<string>;
   /** The whole object, for server-side work such as face matching. null if missing. */
   read(bucket: string, path: string): Promise<Uint8Array | null>;
+  /** Deletes objects. Missing ones are ignored. */
+  remove(bucket: string, paths: string[]): Promise<void>;
 }
 
 const memoryObjects = new Map<string, Uint8Array>();
@@ -36,6 +38,7 @@ const memoryStore: FileStore = {
   },
   async downloadUrl(bucket, path) { return `memory://${bucket}/${path}`; },
   async read(bucket, path) { return memoryObjects.get(`${bucket}/${path}`) ?? null; },
+  async remove(bucket, paths) { for (const p of paths) memoryObjects.delete(`${bucket}/${p}`); },
 };
 
 const supabaseStore: FileStore = {
@@ -59,6 +62,12 @@ const supabaseStore: FileStore = {
     const { data, error } = await serviceClient().storage.from(bucket).download(path);
     if (error || !data) return null;
     return new Uint8Array(await data.arrayBuffer());
+  },
+  async remove(bucket, paths) {
+    for (let i = 0; i < paths.length; i += 100) {
+      const { error } = await serviceClient().storage.from(bucket).remove(paths.slice(i, i + 100));
+      if (error) throw new Error(`storage remove: ${error.message}`);
+    }
   },
 };
 

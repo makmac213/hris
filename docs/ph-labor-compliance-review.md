@@ -40,6 +40,8 @@ No code was changed in this review. Each finding has a severity and a proposed f
 
 ### C1. Holidays stop at December 31, 2026
 
+**Status: fixed** in PR #29: holidays screen, local holidays, the 2027 list, the 2026 Eid holidays, the missing-year warning and the finalize block.
+
 **What the law says.** Regular holidays pay 100% when not worked (if present or on paid leave the workday before) and 200% when worked; special non-working days pay 130% when worked (Labor Code Arts. 93 and 94, as amended by RA 9849; DOLE holiday pay advisories). The holidays for 2027 are set by **Proclamation No. 1427**: 10 regular holidays, 4 special non-working days, 1 special working day, plus 4 additional special non-working days (February 6, March 27, November 2 and December 24, 2027). Eid'l Fitr and Eid'l Adha are regular holidays declared by separate proclamations each year. Local special days (city and province founding days) are declared by proclamation for those places only.
 
 **What the app does.**
@@ -59,6 +61,8 @@ No code was changed in this review. Each finding has a severity and a proposed f
 5. Use the work location of the person (as minimum wage already does) to apply local holidays.
 
 ### C2. Minimum wage tranches aren't applied
+
+**Status: fixed** in PR #28 ([minimum wage](minimum-wage.md)).
 
 **What the law says.** Each Regional Tripartite Wages and Productivity Board sets the minimum by wage order, often in tranches with their own effective dates, and by sector, establishment size or locality. Paying below it is a violation (RA 6727) and also decides whether someone is a minimum wage earner for tax (RR 11-2018).
 
@@ -84,6 +88,8 @@ NCR is correct: **₱755 under Wage Order No. NCR-28, from September 26, 2026**.
 
 ### H1. Maternity and paternity leave variants are refused
 
+**Status: fixed** (migration 0028). The case, days given to the father or caregiver, allocated maternity leave and the unpaid extension are built. See [leave rules](leave-rules.md#maternity-cases).
+
 **What the law says.** RA 11210 and its IRR: 105 days with full pay for live birth regardless of delivery type; **an extra 15 days (120 in all) for a solo parent** under RA 8972 as amended by RA 11861; 60 days for miscarriage or emergency termination; an optional **30-day unpaid extension**; and up to **7 days can be allocated to the child's father, or an alternate caregiver**, on top of his own paternity leave (RA 8187, 7 days; still 7 in 2026, bills to extend it were filed in June 2026 but haven't passed).
 
 **What the app does.** `lt-maternity` is a single per-event type of 105 days and `validateLeave` refuses anything longer ("Maternity leave is up to 105 days each time"). The description mentions 120 days and the allocation, but a solo parent can't file 120 days, the extension can't be filed, and a father can't file paternity leave plus allocated days because paternity is capped at 7.
@@ -92,6 +98,8 @@ NCR is correct: **₱755 under Wage Order No. NCR-28, from September 26, 2026**.
 
 ### H2. Night shifts that run into a rest day
 
+**Status: fixed.** Every part of a shift after midnight takes the type of its own date, including the person's own rest days. Tests in `tests/rest-day-midnight.test.ts`.
+
 **What the law says.** Work on a rest day is paid at least 130% (Art. 93), and hours are classified by the calendar date they fall on, the same rule the app already applies to holidays.
 
 **What the app does.** Shifts are split at midnight only for holidays. A Friday 10 PM to 7 AM shift where Saturday is the rest day pays the hours after midnight as ordinary time plus night differential, not at the rest day rate. This is listed as a known gap in the payroll audit; for a BPO with night shifts and rotating rest days it affects most agents every week, so it belongs before go-live.
@@ -99,6 +107,8 @@ NCR is correct: **₱755 under Wage Order No. NCR-28, from September 26, 2026**.
 **Fix.** Split every shift at midnight and classify each part by its own date (rest day, special day, regular holiday, or combinations). Add tests for Friday night into a Saturday rest day, a rest day night into a workday, and a rest day night into a holiday. Confirm with the payroll accountant whether the company uses the "shift start date" convention instead, which some DOLE opinions allow when written in a policy or CBA.
 
 ### H3. No privacy notice where personal data is collected
+
+**Status: fixed** (migration 0029), except "download my data", which is still open. The record-time dialog says what is captured and for how long, and links to the company's privacy notice; everyone is asked to read and acknowledge it; time photos are deleted after a period the company sets (180 days by default). See [privacy](privacy.md).
 
 **What the law says.** The Data Privacy Act (RA 10173) Sec. 16 and its IRR give every data subject the right to be informed of the purpose, scope, retention and recipients **before or at the time** their data is collected. Photos and location are personal information; government ids, health and discipline records are sensitive personal information (Sec. 3(l)), which needs a lawful basis under Sec. 13.
 
@@ -115,6 +125,8 @@ NCR is correct: **₱755 under Wage Order No. NCR-28, from September 26, 2026**.
 
 ### M1. Unapproved time outside the schedule is never paid
 
+**Status: fixed** (migration 0030). Each day is decided by the approver before payroll can be finalized, and the overtime policy is shown when filing overtime. See [time outside the schedule](extra-time.md).
+
 **What the law says.** Overtime needs the employer's authorization to be claimed, and a written policy requiring prior approval is valid. But hours the employee is "suffered or permitted" to work are hours worked (Art. 84; IRR Book III Rule I Sec. 4), so time the company knowingly allowed can still be claimed, and NLRC money claims commonly rely on time records.
 
 **What the app does.** Mark's principle: pay follows the shift code, and time outside it is paid only with an approved overtime request. The app records the extra minutes (`unapprovedExtraMin`) and shows a flag, but nobody has to act on them.
@@ -123,6 +135,8 @@ NCR is correct: **₱755 under Wage Order No. NCR-28, from September 26, 2026**.
 
 ### M2. DOLE 13th month compliance report
 
+**Status: fixed** (migration 0031). Government filings has the report for each year, due January 15, with a CSV of the figures. See [filings](filings.md#dole-13th-month-pay-compliance-report).
+
 **What the law says.** PD 851; DOLE Labor Advisory No. 21, s. 2026 (signed November 6, 2026) restates that 13th month pay is due by **December 24, 2026** with no deferments, for every rank-and-file employee who worked at least a month, including those who resigned or were terminated. DOLE asks employers to submit a **13th month pay compliance report by January 15** through its online Establishment Report System.
 
 **What the app does.** Computes and pays the 13th month correctly (December 1 to 15 payroll, paid December 20) and pro-rates it in final pay. It doesn't produce the report.
@@ -130,6 +144,8 @@ NCR is correct: **₱755 under Wage Order No. NCR-28, from September 26, 2026**.
 **Fix.** Add a "13th month report" under Payroll, Filings: establishment details, number of employees covered, total amount paid, with a CSV export in the layout the DOLE system asks for. Add the January 15 deadline to the filings calendar.
 
 ### M3. SSS R-3 layout and the MPF portion
+
+**Status: split built; layout still to confirm.** Regular SS and MPF are now computed apart for every member, shown on the payslip, and downloadable as an SS and MPF breakdown next to the R-3. No official SSS source showing a separate MPF column in the R-3 could be found, so the R-3 keeps the combined amount the PRN bills. Run one R-3 through SSS's validator before the first real filing. See [filings](filings.md#sss-r-3).
 
 **What the law says.** Under RA 11199, 2026 contributions are 15% of the monthly salary credit (₱5,000 to ₱35,000), 5% employee and 10% employer, plus EC of ₱10 (MSC below ₱15,000) or ₱30. Contributions on the part of the MSC above ₱20,000 go to the Mandatory Provident Fund (MPF), which SSS accounts for separately.
 
