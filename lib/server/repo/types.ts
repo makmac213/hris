@@ -7,7 +7,7 @@ import type { ApprovalSettings, AuditEntry, Database, Organization, PayrollSetti
 /** Tables that hold rows. `payroll_settings`, `schedule_settings` and `approval_settings` are one object per organization, with their own methods. */
 export type Table = { [K in keyof Database]: Database[K] extends unknown[] ? K : never }[keyof Database];
 /** Settings objects (one row per organization) read and written through `putSettings`. Newer modules add theirs here. */
-export type SettingsKey = "loan_settings" | "employer_registration";
+export type SettingsKey = "loan_settings" | "employer_registration" | "timekeeping_settings";
 export type Row<T extends Table> = Database[T][number];
 
 export type ApiScope =

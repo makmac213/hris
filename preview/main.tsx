@@ -21,6 +21,8 @@ import { MaternityView } from "@/features/leave/MaternityView";
 import { LeaveCalendarView } from "@/features/leave/LeaveCalendarView";
 import { RotationsView } from "@/features/schedule/RotationsView";
 import { HolidaysView } from "@/features/time/HolidaysView";
+import { PunchReviewView } from "@/features/time/PunchReviewView";
+import { PunchRulesView } from "@/features/time/PunchRulesView";
 import { MyLeaveView } from "@/features/leave/MyLeaveView";
 import { LeavePoliciesView } from "@/features/leave/LeavePoliciesView";
 import { OrganizationView } from "@/features/org/OrganizationView";
@@ -62,6 +64,8 @@ function Routes() {
   else if (parts[0] === "schedule") view = <ScheduleView />;
   else if (parts[0] === "time" && parts[1] === "shift-codes") view = <ShiftCodesView />;
   else if (parts[0] === "time" && parts[1] === "holidays") view = <HolidaysView />;
+  else if (parts[0] === "time" && parts[1] === "review") view = <PunchReviewView />;
+  else if (parts[0] === "time" && parts[1] === "punch-rules") view = <PunchRulesView />;
   else if (parts[0] === "time") view = <AttendanceView />;
   else if (parts[0] === "my-time") view = <MyTimeView />;
   else if (parts[0] === "approvals") view = <ApprovalsView />;

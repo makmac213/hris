@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { recordTime } from "@/lib/store";
+import { recordTime, useDb } from "@/lib/store";
+import { checkLocation, hasSite } from "@/lib/geofence";
 import type { Employee, ShiftCode, TimeRecord } from "@/lib/types";
 import { formatDuration, formatInstant, localToIso, spanMinutes } from "@/lib/time";
 import { Button, Dialog, Icon } from "@/components/ui";
@@ -31,6 +32,9 @@ export function RecordTimeDialog({ employee, shift, kind, workDate, onClose, onD
   onDone: (r: TimeRecord) => void;
 }) {
   const now = useNow(true);
+  const db = useDb();
+  const office = db.locations.find((l) => l.id === employee.location_id);
+  const demoGps = hasSite(office) ? { latitude: office.latitude, longitude: office.longitude, accuracy_m: 12 } : DEMO_GPS;
   const video = useRef<HTMLVideoElement>(null);
   const stream = useRef<MediaStream | null>(null);
   const [camera, setCamera] = useState<Step<null>>({ state: "idle" });
@@ -96,7 +100,9 @@ export function RecordTimeDialog({ employee, shift, kind, workDate, onClose, onD
   };
 
   const retake = () => { setPhoto(null); startCamera(); };
-  const ready = !!photo && gps.state === "ready";
+  // Where this would be recorded, against their office: told before they press, not after.
+  const where = gps.state === "ready" && gps.value ? checkLocation(db, employee, gps.value) : null;
+  const ready = !!photo && gps.state === "ready" && !where?.blocked;
   const shiftEnd = Date.parse(localToIso(workDate, shift.start_time, shift.timezone)) + spanMinutes(shift) * 60000;
   const early = kind === "clock_out" ? Math.round((shiftEnd - now) / 60000) : 0;
   const verb = kind === "clock_in" ? "time in" : "time out";
@@ -122,7 +128,7 @@ export function RecordTimeDialog({ employee, shift, kind, workDate, onClose, onD
       onClose={() => { stopCamera(); onClose(); }}
       footer={
         <>
-          {!ready && <span className="foot-hint">{!photo ? "Take a photo to continue." : "Waiting for your location."}</span>}
+          {!ready && <span className="foot-hint">{where?.blocked ? "Away from the office." : !photo ? "Take a photo to continue." : "Waiting for your location."}</span>}
           <Button variant="ghost" onClick={() => { stopCamera(); onClose(); }}>Cancel</Button>
           <Button variant="primary" disabled={!ready || saving} onClick={submit}>Record {verb}</Button>
         </>
@@ -179,13 +185,15 @@ export function RecordTimeDialog({ employee, shift, kind, workDate, onClose, onD
                   <span className="text-danger">{gps.error}</span>
                   <span className="proof-error-actions">
                     <button type="button" className="link" onClick={locate}>Try again</button>
-                    {DEMO && <button type="button" className="link" onClick={() => setGps({ state: "ready", value: DEMO_GPS })}>Use office location (preview only)</button>}
+                    {DEMO && <button type="button" className="link" onClick={() => setGps({ state: "ready", value: demoGps })}>Use office location (preview only)</button>}
                   </span>
                 </span>
               )}
             </span>
           </li>
         </ul>
+        {where && where.status === "inside" && <p className="geo-status geo-ok" role="note"><Icon name="check" size={16} />At the {where.site?.name} office.</p>}
+        {where?.message && <p className={`geo-status ${where.blocked ? "geo-danger" : "geo-warn"}`} role="note"><Icon name="alert" size={16} />{where.message}</p>}
         {early > 0 && (
           <p className="callout-warn" role="note">
             Your shift ends at {formatInstant(new Date(shiftEnd).toISOString(), shift.timezone)}. Timing out now leaves {formatDuration(early)} of the shift unworked, and HR will see it as undertime.

@@ -15,6 +15,8 @@ export function toHash(href: string): string {
   if (parts[0] === "org-chart" && focus) return `#org-chart-${focus}`;
   if (parts[0] === "time" && parts[1] === "shift-codes") return "#shift-codes";
   if (parts[0] === "time" && parts[1] === "holidays") return "#holidays";
+  if (parts[0] === "time" && parts[1] === "review") return "#punch-review";
+  if (parts[0] === "time" && parts[1] === "punch-rules") return "#punch-rules";
   if (parts[0] === "schedule" && parts[1] === "rotations") return "#rotations";
   if (parts[0] === "payroll" && parts[1] === "pay-types") return "#pay-types";
   if (parts[0] === "payroll" && parts[1] === "year-end") return "#year-end";
@@ -42,6 +44,8 @@ export function fromHash(hash: string): { path: string; query: string } {
   if ((m = h.match(/^org-chart-(.+)$/))) return { path: "/org-chart", query: `focus=${m[1]}` };
   if (h === "shift-codes") return { path: "/time/shift-codes", query: "" };
   if (h === "holidays") return { path: "/time/holidays", query: "" };
+  if (h === "punch-review") return { path: "/time/review", query: "" };
+  if (h === "punch-rules") return { path: "/time/punch-rules", query: "" };
   if (h === "rotations") return { path: "/schedule/rotations", query: "" };
   if (h === "pay-types") return { path: "/payroll/pay-types", query: "" };
   if (h === "year-end") return { path: "/payroll/year-end", query: "" };

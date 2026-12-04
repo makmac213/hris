@@ -18,17 +18,18 @@ export function useNow(seconds = false): number {
 }
 
 /** Time-record photo. Mock records carry `mock:<id>` and render a neutral placeholder portrait. */
-export function ProofPhoto({ path, size = 40, alt, recordId }: { path: string | null; size?: number; alt: string; recordId?: string }) {
+export function ProofPhoto({ path, size = 40, alt, recordId, referenceFor }: { path: string | null; size?: number; alt: string; recordId?: string; referenceFor?: string }) {
   // Signed in, photos are in a private bucket: larger views ask the API for a one-minute link (thumbnails stay placeholders).
   const signedIn = useSignedIn();
   const [url, setUrl] = useState<string | null>(null);
   const stored = !!path && !path.startsWith("data:") && !path.startsWith("mock:");
   useEffect(() => {
-    if (!signedIn || !stored || !recordId) return;
+    if (!signedIn || !stored || (!recordId && !referenceFor)) return;
     let live = true;
-    api<{ url: string }>("GET", `/time-records/${encodeURIComponent(recordId)}/photo`).then((r) => live && setUrl(r.url)).catch(() => {});
+    const from = referenceFor ? `/employees/${encodeURIComponent(referenceFor)}/face-reference` : `/time-records/${encodeURIComponent(recordId!)}/photo`;
+    api<{ url: string }>("GET", from).then((r) => live && setUrl(r.url)).catch(() => {});
     return () => { live = false; };
-  }, [signedIn, stored, recordId]);
+  }, [signedIn, stored, recordId, referenceFor]);
   if (url) return <img src={url} alt={alt} width={size} height={size} className="proof-photo" style={{ width: size, height: size }} />;
   if (!path) {
     return (

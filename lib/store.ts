@@ -5,6 +5,8 @@
 // (and React Query / server actions) without touching the views.
 
 import { checkPunch, missingOutNotice } from "./punch";
+import { checkLocation, settingsOf } from "./geofence";
+import { canReview as canReviewPunch, initialFace } from "./face";
 import { actorFor, diffDatabases } from "./audit";
 import { issuePayslips } from "./payslips";
 import { createContext, createElement, useContext, useState, useSyncExternalStore, type ReactNode } from "react";
@@ -37,7 +39,7 @@ import { buildAnnouncement, validateAnnouncement, type AnnouncementInput } from 
 import { buildDocument, probationPatch, returnedNotice, reviewed, validateDocument, validateReview, validateType, type NewDocumentInput, type ReviewInput } from "./documents";
 import { newClaim as newMaternityClaim, validateClaim as validateMaternity, type ClaimInput as MaternityInput } from "./maternity";
 import { cleanRegistration, cleanStatutory, EMPTY_STATUTORY, type StatutoryInput } from "./filings";
-import type { Holiday, ShiftPattern, MaternityClaim, EmployerRegistration, Organization, PlanId, ClaimType, HmoPlan, Competency, Goal, PerformanceReview, ReviewCycle, ReviewKind, DisciplinaryCase, OffenseType, DocumentType, Loan, LoanPayment, LoanSettings, ApprovalSettings, Client, Department, Location, ScheduleSettings, LeaveAdjustment, LeaveRequest, LeaveType, SeparationReason, AppRole, Compensation, CorrectionKind, CorrectionRequest, Database, Employee, EmployeePayrollSettings, OnboardingCase, OnboardingTask, OvertimeRequest, PayItem, PayItemType, PayrollSettings, ShiftCode, TimeRecord } from "./types";
+import type { TimekeepingSettings, Holiday, ShiftPattern, MaternityClaim, EmployerRegistration, Organization, PlanId, ClaimType, HmoPlan, Competency, Goal, PerformanceReview, ReviewCycle, ReviewKind, DisciplinaryCase, OffenseType, DocumentType, Loan, LoanPayment, LoanSettings, ApprovalSettings, Client, Department, Location, ScheduleSettings, LeaveAdjustment, LeaveRequest, LeaveType, SeparationReason, AppRole, Compensation, CorrectionKind, CorrectionRequest, Database, Employee, EmployeePayrollSettings, OnboardingCase, OnboardingTask, OvertimeRequest, PayItem, PayItemType, PayrollSettings, ShiftCode, TimeRecord } from "./types";
 import { type AssignmentInput, assignmentId, checkAssignments, leaveNotifications, lockReason, normalizeRestDays, scheduleFor, toAssignments, validateRestDays, workDateFor as workDateForDb } from "./schedule";
 import { type ApplyInput, type PatternInput, newPattern, planPattern, validatePattern } from "./patterns";
 import { type HolidayInput, holidayListBlock, cleanHoliday, removeError as holidayRemoveError, validateHoliday } from "./holidays";
@@ -406,6 +408,8 @@ export function recordTime(c: TimeCapture): TimeRecord {
     if ("duplicate" in check) return check.duplicate; // a double tap: the first one stands
     throw new Error(check.message);
   }
+  const where = checkLocation(db, emp, c);
+  if (where.blocked) throw new Error(where.message!);
   const rec: TimeRecord = {
     id: `tr-${c.employeeId}-${Date.now().toString(36)}`,
     organization_id: ORG_ID,
@@ -421,6 +425,11 @@ export function recordTime(c: TimeCapture): TimeRecord {
     longitude: c.longitude,
     accuracy_m: c.accuracy_m,
     device: c.device,
+    geofence: where.status,
+    distance_m: where.distance_m,
+    face: initialFace(db, emp), // the server's matcher answers once it's saved
+    face_score: null,
+    review: null, review_note: null, reviewed_by: null, reviewed_at: null,
   };
   const notice = check.unclosed ? missingOutNotice(db, emp, check.unclosed, nowIso, uid("ntf"), ORG_ID, formatDate) : null;
   commit({ ...db, time_records: [...db.time_records, rec], notifications: notice ? [notice, ...db.notifications] : db.notifications }, async () => {
@@ -428,6 +437,52 @@ export function recordTime(c: TimeCapture): TimeRecord {
     await api("POST", "/time-records", { kind: c.kind, photo_path, latitude: c.latitude, longitude: c.longitude, accuracy_m: c.accuracy_m, device: c.device.slice(0, 120) });
   });
   return rec;
+}
+
+// ---- Flagged punches, face matching and the office geofence ---------------------------------
+
+/** Marks a flagged punch as fine or a problem. Returns errors by field. */
+export function reviewPunch(recordId: string, reviewerId: string, review: "ok" | "problem", note: string | null): Record<string, string> {
+  const rec = db.time_records.find((r) => r.id === recordId);
+  if (!rec) return { review: "Not found." };
+  if (!canReviewPunch(db, actorById(reviewerId), rec.employee_id)) return { review: "Their manager, admin or HR reviews these punches, never their own." };
+  const text = note?.trim() || null;
+  if (review === "problem" && !text) return { note: "Say what’s wrong, so the follow-up has it." };
+  const next: TimeRecord = { ...rec, review, review_note: text, reviewed_by: reviewerId, reviewed_at: new Date().toISOString() };
+  commit({ ...db, time_records: db.time_records.map((r) => (r.id === recordId ? next : r)) }, () => api("POST", `/time-records/${enc(recordId)}/review`, { review, note: text }));
+  return {};
+}
+
+/** The person agrees to face matching, or withdraws (which also removes their reference photo). */
+export function setFaceConsent(employeeId: string, consent: boolean) {
+  const patch = consent ? { face_consent_at: new Date().toISOString() } : { face_consent_at: null, face_reference_path: null };
+  commit({ ...db, employees: db.employees.map((e) => (e.id === employeeId ? { ...e, ...patch } : e)) }, () => api("PUT", "/me/face-consent", { consent }));
+}
+
+/** Uses one of the person's punch photos as their reference (null clears it). */
+export function setFaceReference(employeeId: string, recordId: string | null): string | null {
+  const e = db.employees.find((x) => x.id === employeeId);
+  if (!e) return "Not found.";
+  const rec = recordId ? db.time_records.find((r) => r.id === recordId && r.employee_id === employeeId) : null;
+  if (recordId && !e.face_consent_at) return "They haven’t agreed to face matching. They can turn it on from My time.";
+  if (recordId && !rec?.photo_path) return "Pick one of their own punch photos.";
+  commit({ ...db, employees: db.employees.map((x) => (x.id === employeeId ? { ...x, face_reference_path: rec?.photo_path ?? null } : x)) },
+    () => api("PUT", `/employees/${enc(employeeId)}/face-reference`, { time_record_id: recordId }));
+  return null;
+}
+
+export function updateTimekeeping(patch: Partial<TimekeepingSettings>) {
+  commit({ ...db, timekeeping_settings: { ...settingsOf(db), ...patch } }, () => api("PATCH", "/timekeeping-settings", patch));
+}
+
+/** Lets someone record time anywhere (field work, work from home), or puts them back on the office check. */
+export function setPunchAnywhere(employeeId: string, anywhere: boolean) {
+  commit({ ...db, employees: db.employees.map((e) => (e.id === employeeId ? { ...e, punch_anywhere: anywhere } : e)) }, () => api("PATCH", `/employees/${enc(employeeId)}`, { punch_anywhere: anywhere }));
+}
+
+/** The office's position and radius for a branch. null clears it. */
+export function setOfficeSite(locationId: string, site: { latitude: number | null; longitude: number | null; geofence_radius_m: number | null }) {
+  commit({ ...db, locations: db.locations.map((l) => (l.id === locationId ? { ...l, ...site } : l)) }, () => api("PATCH", `/branches/${enc(locationId)}`, site));
 }
 
 /** Overnight shifts belong to the day they started (see lib/schedule.ts). */
@@ -674,7 +729,9 @@ export function saveDepartment(row: Pick<Department, "name" | "head_id"> & { id?
 }
 
 export function saveBranch(row: Omit<Location, "id" | "organization_id"> & { id?: string }): Location {
-  const saved: Location = { ...row, id: row.id ?? uid("loc"), organization_id: ORG_ID, name: row.name.trim() };
+  const old = db.locations.find((l) => l.id === row.id);
+  // The office position is set on Punch rules; keep it when the branch details change here.
+  const saved: Location = { latitude: old?.latitude ?? null, longitude: old?.longitude ?? null, geofence_radius_m: old?.geofence_radius_m ?? null, ...row, id: row.id ?? uid("loc"), organization_id: ORG_ID, name: row.name.trim() };
   const exists = db.locations.some((l) => l.id === saved.id);
   const body = pick(saved, ["name", "city", "country_code", "timezone", "is_remote", "ph_region", "wage_category"]);
   commit({ ...db, locations: exists ? db.locations.map((l) => (l.id === saved.id ? saved : l)) : [...db.locations, saved] },

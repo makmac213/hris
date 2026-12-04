@@ -1,6 +1,7 @@
 "use client";
 
 import { claimStatus, untracked } from "@/lib/maternity";
+import { canReview as canReviewPunch, needsReview } from "@/lib/face";
 import { useDarkMode } from "./theme";
 import { approverRoles } from "@/lib/approvals";
 import Link from "next/link";
@@ -50,6 +51,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const hiringAlerts = hiring ? recruitmentAlerts(db, me, today(), `${today()}${new Date().toISOString().slice(10)}`).length : 0;
   const jobsItem: NavItem = { href: "/jobs", label: "Jobs", icon: "briefcase" };
   const loanRequests = canManage ? db.loans.filter((l) => l.status === "requested" && l.employee_id !== me.id).length : 0;
+  const punchesToReview = db.time_records.filter((r) => needsReview(r) && canReviewPunch(db, me, r.employee_id)).length;
   const maternityDue = (db.maternity_claims ?? []).map((c) => claimStatus(db, c, today())).filter((x) => x.overdue).length + untracked(db).length;
   const pendingForMe = [...db.overtime_requests, ...db.correction_requests, ...db.leave_requests].filter((r) => r.status === "pending" && canApprove(db, me, r.employee_id)).length + claimsToDecide(db, me).length;
   const benefitsWaiting = canManage ? benefitAlerts(db, me, today()).length : 0;
@@ -82,6 +84,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           { href: "/schedule", label: "Schedule", icon: "shift", count: openGaps, exact: true },
           { href: "/schedule/rotations", label: "Rotations", icon: "repeat" },
           { href: "/time", label: "Attendance", icon: "calendar", exact: true },
+          { href: "/time/review", label: "Punch review", icon: "pin", count: punchesToReview },
           { href: "/approvals", label: "Approvals", icon: "check", count: pendingForMe },
           { href: "/payroll", label: "Payroll", icon: "wallet" },
           { href: "/loans", label: "Loans", icon: "receipt", count: loanRequests },
@@ -122,6 +125,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           ...myCasesItem,
           ...(isManager && !roleApproves ? [{ href: "/approvals", label: "Team approvals", icon: "check" as IconName, count: pendingForMe }] : []),
           ...(isManager && !canSchedule ? [{ href: "/schedule", label: "Team schedule", icon: "shift" as IconName }] : []),
+          ...(isManager ? [{ href: "/time/review", label: "Team punches", icon: "pin" as IconName, count: punchesToReview }] : []),
           ...(isManager ? [{ href: "/performance", label: "Team performance", icon: "target" as IconName, count: perfAlerts }] : []),
           ...(hiring ? [{ href: "/recruitment", label: "Hiring", icon: "briefcase" as IconName, count: hiringAlerts }] : []),
           ...(leavingTeam ? [{ href: "/offboarding", label: "Team offboarding", icon: "door" as IconName, count: offboardingWaiting }] : []),

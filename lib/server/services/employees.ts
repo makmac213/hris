@@ -112,6 +112,7 @@ export const UpdateEmployee = z.object({
   probation_end_date: isoDate.nullable(), standards_given_on: isoDate.nullable(), contract_end_date: isoDate.nullable(), birth_date: isoDate.nullable(),
   // Leaving is recorded with POST /employees/{id}/separation, so "offboarded" isn't set here.
   status: z.enum(["active", "onboarding", "on_leave"]),
+  punch_anywhere: z.boolean(), // field work or work from home: punches aren't checked against the office
 }).partial().strict();
 export async function updateEmployee(ctx: Ctx, id: string, body: unknown) {
   requirePrivileged(ctx, "employees:write");

@@ -22,6 +22,7 @@
 | 14 | Payroll completeness: SSS R-3, PhilHealth RF-1 and Pag-IBIG MCRF files; BIR 1601-C worksheet, 1604-C alphalist DAT and 2316 PDFs; bank credit file; payslip PDF; government numbers and bank accounts per person, and the employer registration | [filings.md](filings.md) |
 | 15 | Leave: half days as morning or afternoon (payroll excuses the right half); team leave calendar (team, reports, everyone; teammates see dates only); SSS maternity benefit tracking with the advance, reimbursement and salary differential | [leave-calendar.md](leave-calendar.md), [maternity.md](maternity.md) |
 | 16 | Scheduling: default rest days per person other than the weekend; shift rotations applied to a team over a date range, staggered, skipping leave and finalized payroll; holidays by branch (local special days) used by payroll, leave, attendance and the schedule | [scheduling-rotations.md](scheduling-rotations.md) |
+| 17 | Timekeeping: office geofence per branch (flag or refuse punches away from the office, weak GPS flagged, work-anywhere people); face matching with consent and a reference photo (Amazon Rekognition, or by eye); punch review for managers and HR | [geofence-and-face.md](geofence-and-face.md) |
 
 ## Next
 
@@ -30,7 +31,7 @@ Checked against `main` on December 4, 2026. Built in this order, one pull reques
 1. **Payroll completeness** (done, phase 14, [filings.md](filings.md)): remittance files for SSS, PhilHealth and Pag-IBIG; BIR 1601-C, 1604-C alphalist DAT and 2316 PDF; bank file export; payslip PDF.
 2. **Leave** (done, phase 15): a team leave calendar; half-day leave as morning or afternoon (half days exist, without the choice); maternity leave SSS reimbursement tracking.
 3. **Scheduling** (done, phase 16, [scheduling-rotations.md](scheduling-rotations.md)): shift rotations; default rest days other than the weekend; holiday calendars by branch.
-4. **Timekeeping:** geofencing against office locations (GPS is recorded but not checked against a place); face match on the time photo.
+4. **Timekeeping** (done, phase 17, [geofence-and-face.md](geofence-and-face.md)): geofencing against office locations; face match on the time photo.
 5. **Imports:** employees and compensation from CSV.
 
 Still open after these, not scheduled yet:
