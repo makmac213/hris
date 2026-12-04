@@ -2,7 +2,7 @@
 import "server-only";
 
 import { z } from "zod";
-import { claimStatus, MATERNITY_LEAVE_TYPE, newClaim, validateClaim } from "@/lib/maternity";
+import { claimStatus, isMaternityRequest, newClaim, validateClaim } from "@/lib/maternity";
 import { calendarPeople, leaveCalendar, monthDays, scopesFor } from "@/lib/leave-calendar";
 import { visibleTo } from "@/lib/visibility";
 import { type Ctx, isPrivileged, requirePrivileged, requireScope, selfId } from "../context";
@@ -25,7 +25,7 @@ export async function startClaim(ctx: Ctx, body: unknown) {
   const { leave_request_id } = parse(StartClaim, body);
   const db = await ctx.repo.snapshot(ctx.orgId);
   const leave = db.leave_requests.find((r) => r.id === leave_request_id);
-  if (!leave || leave.leave_type_id !== MATERNITY_LEAVE_TYPE || leave.status !== "approved") throw invalid({ leave_request_id: "Pick an approved maternity leave." });
+  if (!leave || !isMaternityRequest(db, leave) || leave.status !== "approved") throw invalid({ leave_request_id: "Pick an approved maternity leave." });
   if (db.maternity_claims.some((c) => c.leave_request_id === leave.id)) throw conflict("This leave is already being tracked.");
   const row = await ctx.repo.insert("maternity_claims", newClaim(db, leave, ctx.repo.newId("mat"), ctx.now));
   return shape(claimStatus({ ...db, maternity_claims: [...db.maternity_claims, row] }, row, ctx.now.slice(0, 10)));
