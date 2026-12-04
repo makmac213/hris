@@ -137,6 +137,8 @@ export interface Holiday {
   date: string;
   name: string;
   kind: HolidayKind;
+  /** The proclamation or ordinance that declared it, e.g. "Proclamation No. 1006, s. 2025". */
+  legal_basis?: string | null;
   /** Branches it applies to (a local holiday declared for a city or province). null or missing: nationwide. */
   location_ids?: string[] | null;
 }

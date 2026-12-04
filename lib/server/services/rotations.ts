@@ -113,6 +113,7 @@ export async function listHolidays(ctx: Ctx, query: unknown) {
 export const HolidayBody = z.object({
   date: isoDate, name: z.string().max(200), kind: z.enum(["regular", "special_non_working", "special_working"]),
   location_ids: z.array(z.string()).max(100).nullable().default(null),
+  legal_basis: z.string().max(200).nullable().default(null),
 }).strict();
 export async function createHoliday(ctx: Ctx, body: unknown) {
   requirePrivileged(ctx, "payroll:write");
@@ -130,7 +131,11 @@ export async function patchHoliday(ctx: Ctx, id: string, body: unknown) {
   const db = await ctx.repo.snapshot(ctx.orgId);
   const old = db.holidays.find((h) => h.id === id);
   if (!old) throw notFound("Holiday");
-  const next = cleanHoliday({ date: patch.date ?? old.date, name: patch.name ?? old.name, kind: patch.kind ?? old.kind, location_ids: patch.location_ids !== undefined ? patch.location_ids : old.location_ids ?? null });
+  const next = cleanHoliday({
+    date: patch.date ?? old.date, name: patch.name ?? old.name, kind: patch.kind ?? old.kind,
+    location_ids: patch.location_ids !== undefined ? patch.location_ids : old.location_ids ?? null,
+    legal_basis: patch.legal_basis !== undefined ? patch.legal_basis : old.legal_basis ?? null,
+  });
   const errors = validateHoliday(db, next, id);
   if (failed(errors)) throw invalid(errors);
   const [row] = await ctx.repo.update("holidays", "id", id, next as Partial<Holiday>);

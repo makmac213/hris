@@ -40,6 +40,21 @@ Holidays now have an id and `location_ids`. Empty means nationwide; otherwise on
 - **Finalized payroll:** holidays on dates in a finalized period can't be added, changed, moved or removed.
 - **The page:** **Time and pay > Holidays** lists the year, filterable by branch. Admin and HR add, edit and remove. The schedule header shows "Local holiday" when one applies to a branch on screen, and the person's cell says so.
 - New companies get the nationwide holidays only. Their branches are their own.
+- **Where it comes from:** each holiday has a `legal_basis`, shown on the Holidays page as "Declared by".
+
+### The national lists on file
+
+- **2026:** Proclamation No. 1006, s. 2025, plus the two regular holidays proclaimed separately: Eid'l Fitr on March 20 (Proclamation No. 1189, s. 2026) and Eid'l Adha on May 27 (Proclamation No. 1264, s. 2026).
+- **2027:** Proclamation No. 1427, including its special non-working days on February 6, March 27, November 2 and December 24. Eid'l Fitr and Eid'l Adha are added when they're proclaimed.
+
+Migration 0025 adds both lists to every company and to the template new companies copy, skipping dates a company already has, and fills in the legal basis of rows that lack one.
+
+### When a year's list is missing
+
+Without a year's regular holidays, payroll pays them as ordinary days. So:
+
+- The Payroll page warns when this year has no nationwide regular holidays on file, and from December 1 also when next year has none, with a link to the Holidays page.
+- A period whose year has none can't be finalized (the button is disabled, and the API answers 409).
 
 The sample data adds Cebu City Charter Day (February 24, special non-working) for the Cebu branch. Check each year's local proclamations for your branches; the list here is an example, not a source.
 

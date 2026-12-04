@@ -3,7 +3,7 @@ import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { seed, SEED_NOW, TODAY } from "@/lib/mock-data";
 import { addDays } from "@/lib/format";
-import { holidayFor, isDayOff, validateHoliday } from "@/lib/holidays";
+import { holidayFor, holidayListBlock, isDayOff, missingHolidayYears, validateHoliday } from "@/lib/holidays";
 import { workdaysBetween } from "@/lib/leave";
 import { computePayslip } from "@/lib/payroll";
 import { cycleIndex, patternSummary, planPattern, validatePattern } from "@/lib/patterns";
@@ -97,6 +97,23 @@ test("holidays: clashes, unknown branches and finalized payroll are refused", ()
   assert.ok(validateHoliday(seed, { ...base, date: "2027-01-05", location_ids: ["nope"] }).location_ids);
   assert.ok(validateHoliday(seed, { ...base, date: "2026-11-05", location_ids: null }).date, "Nov 1 to 15 is paid");
   assert.ok(validateHoliday(seed, { ...base, name: " ", date: "2027-01-05", location_ids: null }).name);
+});
+
+test("the 2026 and 2027 national lists are on file, with where each comes from", () => {
+  const h = (d: string) => seed.holidays.find((x) => x.date === d && !x.location_ids);
+  assert.equal(h("2026-03-20")?.name, "Eid’l Fitr");
+  assert.equal(h("2026-05-27")?.legal_basis, "Proclamation No. 1264, s. 2026");
+  for (const d of ["2027-02-06", "2027-03-27", "2027-11-02", "2027-12-24"]) assert.equal(h(d)?.kind, "special_non_working", d);
+  assert.equal(h("2027-01-01")?.legal_basis, "Proclamation No. 1427");
+});
+
+test("a missing year's list warns from December and blocks finalizing that year", () => {
+  assert.deepEqual(missingHolidayYears(seed, "2026-12-04"), []);
+  const only2026: Database = { ...seed, holidays: seed.holidays.filter((x) => x.date < "2027-01-01") };
+  assert.deepEqual(missingHolidayYears(only2026, "2026-11-27"), [], "next year isn't asked for before December");
+  assert.deepEqual(missingHolidayYears(only2026, "2026-12-01"), [2027]);
+  assert.match(holidayListBlock(only2026, { start_date: "2027-01-01", end_date: "2027-01-15" })!, /2027 holidays aren’t on file/);
+  assert.equal(holidayListBlock(only2026, { start_date: "2026-12-16", end_date: "2026-12-31" }), null);
 });
 
 // ---- Rotations ----------------------------------------------------------------------------

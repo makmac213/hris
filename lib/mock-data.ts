@@ -391,22 +391,36 @@ const onboarding_tasks: OnboardingTask[] = [
   ...buildOnboardingTasks("ob-e36", "2026-12-08", "2026-11-25"),
 ];
 
-// ---- Holidays (Proclamation No. 1006, s. 2025) ------------------------------------
+// ---- Holidays ----------------------------------------------------------------------
+// 2026: Proclamation No. 1006, s. 2025, plus Eid'l Fitr and Eid'l Adha, proclaimed separately. 2027: Proclamation
+// No. 1427 (Eid'l Fitr and Eid'l Adha are added when proclaimed). See docs/scheduling-rotations.md.
 
-const holidays: Holiday[] = [
-  ["2026-01-01", "New Year’s Day", "regular"], ["2026-02-17", "Chinese New Year", "special_non_working"],
-  ["2026-02-25", "EDSA People Power Anniversary", "special_working"], ["2026-04-02", "Maundy Thursday", "regular"],
-  ["2026-04-03", "Good Friday", "regular"], ["2026-04-04", "Black Saturday", "special_non_working"],
-  ["2026-04-09", "Araw ng Kagitingan", "regular"], ["2026-05-01", "Labor Day", "regular"],
-  ["2026-06-12", "Independence Day", "regular"], ["2026-08-21", "Ninoy Aquino Day", "special_non_working"],
-  ["2026-08-31", "National Heroes Day", "regular"], ["2026-11-01", "All Saints’ Day", "special_non_working"],
-  ["2026-11-02", "All Souls’ Day", "special_non_working"], ["2026-11-30", "Bonifacio Day", "regular"],
-  ["2026-12-08", "Feast of the Immaculate Conception", "special_non_working"], ["2026-12-24", "Christmas Eve", "special_non_working"],
-  ["2026-12-25", "Christmas Day", "regular"], ["2026-12-30", "Rizal Day", "regular"],
-  ["2026-12-31", "Last Day of the Year", "special_non_working"],
-].map(([date, name, kind]) => ({ id: `hol-${date}`, date, name, kind: kind as HolidayKind, location_ids: null as string[] | null }));
+const P1006 = "Proclamation No. 1006, s. 2025", P1427 = "Proclamation No. 1427";
+const holidays: Holiday[] = ([
+  ["2026-01-01", "New Year’s Day", "regular", P1006], ["2026-02-17", "Chinese New Year", "special_non_working", P1006],
+  ["2026-02-25", "EDSA People Power Anniversary", "special_working", P1006], ["2026-03-20", "Eid’l Fitr", "regular", "Proclamation No. 1189, s. 2026"],
+  ["2026-04-02", "Maundy Thursday", "regular", P1006], ["2026-04-03", "Good Friday", "regular", P1006],
+  ["2026-04-04", "Black Saturday", "special_non_working", P1006], ["2026-04-09", "Araw ng Kagitingan", "regular", P1006],
+  ["2026-05-01", "Labor Day", "regular", P1006], ["2026-05-27", "Eid’l Adha", "regular", "Proclamation No. 1264, s. 2026"],
+  ["2026-06-12", "Independence Day", "regular", P1006], ["2026-08-21", "Ninoy Aquino Day", "special_non_working", P1006],
+  ["2026-08-31", "National Heroes Day", "regular", P1006], ["2026-11-01", "All Saints’ Day", "special_non_working", P1006],
+  ["2026-11-02", "All Souls’ Day", "special_non_working", P1006], ["2026-11-30", "Bonifacio Day", "regular", P1006],
+  ["2026-12-08", "Feast of the Immaculate Conception", "special_non_working", P1006], ["2026-12-24", "Christmas Eve", "special_non_working", P1006],
+  ["2026-12-25", "Christmas Day", "regular", P1006], ["2026-12-30", "Rizal Day", "regular", P1006],
+  ["2026-12-31", "Last Day of the Year", "special_non_working", P1006],
+  ["2027-01-01", "New Year’s Day", "regular", P1427], ["2027-02-06", "Chinese New Year", "special_non_working", P1427],
+  ["2027-02-25", "EDSA People Power Anniversary", "special_working", P1427], ["2027-03-25", "Maundy Thursday", "regular", P1427],
+  ["2027-03-26", "Good Friday", "regular", P1427], ["2027-03-27", "Black Saturday", "special_non_working", P1427],
+  ["2027-04-09", "Araw ng Kagitingan", "regular", P1427], ["2027-05-01", "Labor Day", "regular", P1427],
+  ["2027-06-12", "Independence Day", "regular", P1427], ["2027-08-21", "Ninoy Aquino Day", "special_non_working", P1427],
+  ["2027-08-30", "National Heroes Day", "regular", P1427], ["2027-11-01", "All Saints’ Day", "special_non_working", P1427],
+  ["2027-11-02", "All Souls’ Day", "special_non_working", P1427], ["2027-11-30", "Bonifacio Day", "regular", P1427],
+  ["2027-12-08", "Feast of the Immaculate Conception", "special_non_working", P1427], ["2027-12-24", "Christmas Eve", "special_non_working", P1427],
+  ["2027-12-25", "Christmas Day", "regular", P1427], ["2027-12-30", "Rizal Day", "regular", P1427],
+  ["2027-12-31", "Last Day of the Year", "special_non_working", P1427],
+] as [string, string, HolidayKind, string][]).map(([date, name, kind, legal_basis]) => ({ id: `hol-${date}`, date, name, kind, legal_basis, location_ids: null as string[] | null }));
 // A local holiday: only the Cebu branch gets it (docs/scheduling-rotations.md).
-holidays.push({ id: "hol-2026-02-24-ceb", date: "2026-02-24", name: "Cebu City Charter Day", kind: "special_non_working", location_ids: ["loc-ceb"] });
+holidays.push({ id: "hol-2026-02-24-ceb", date: "2026-02-24", name: "Cebu City Charter Day", kind: "special_non_working", legal_basis: "Local special day (sample)", location_ids: ["loc-ceb"] });
 holidays.sort((a, b) => a.date.localeCompare(b.date));
 
 const isHoliday = (d: string) => holidays.some((h) => h.date === d && h.kind !== "special_working" && !h.location_ids);

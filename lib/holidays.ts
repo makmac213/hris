@@ -50,7 +50,7 @@ export function whereText(db: Pick<Database, "locations">, h: Pick<Holiday, "loc
 
 // ---- Adding and changing ------------------------------------------------------------------
 
-export interface HolidayInput { date: string; name: string; kind: HolidayKind; location_ids: string[] | null }
+export interface HolidayInput { date: string; name: string; kind: HolidayKind; location_ids: string[] | null; legal_basis?: string | null }
 
 const finalized = (db: Pick<Database, "payroll_periods">, date: string) =>
   db.payroll_periods.some((p) => p.status !== "open" && date >= p.start_date && date <= p.end_date);
@@ -62,6 +62,7 @@ export function validateHoliday(db: Pick<Database, "holidays" | "locations" | "p
   if (!x.name.trim()) errors.name = "Give it a name, as the proclamation or ordinance does.";
   else if (x.name.trim().length > 120) errors.name = "Keep it under 120 characters.";
   if (!HOLIDAY_KINDS.some((k) => k.value === x.kind)) errors.kind = "Pick a kind.";
+  if ((x.legal_basis ?? "").trim().length > 200) errors.legal_basis = "Keep it under 200 characters.";
   const locs = x.location_ids && x.location_ids.length ? x.location_ids : null;
   if (locs) {
     if (locs.some((l) => !db.locations.some((b) => b.id === l))) errors.location_ids = "Unknown branch.";
@@ -85,7 +86,28 @@ export function validateHoliday(db: Pick<Database, "holidays" | "locations" | "p
 
 export const cleanHoliday = (x: HolidayInput): HolidayInput => ({
   date: x.date, name: x.name.trim(), kind: x.kind, location_ids: x.location_ids && x.location_ids.length ? [...x.location_ids] : null,
+  legal_basis: x.legal_basis?.trim() || null,
 });
+
+// ---- Is the year's list on file? ----------------------------------------------------------------
+
+/** Does the year have its nationwide regular holidays on file? Without them, holiday pay can't be computed. */
+export const hasHolidayList = (db: Pick<Database, "holidays">, year: number) =>
+  db.holidays.some((h) => h.kind === "regular" && isNationwide(h) && h.date.startsWith(`${year}-`));
+
+/** Years payroll will need soon with no nationwide regular holidays on file: this year, and next year from December 1. */
+export function missingHolidayYears(db: Pick<Database, "holidays">, today: string): number[] {
+  const year = Number(today.slice(0, 4));
+  const years = today.slice(5, 7) === "12" ? [year, year + 1] : [year];
+  return years.filter((y) => !hasHolidayList(db, y));
+}
+
+/** Why a period can't be finalized for want of a holiday list, or null. */
+export function holidayListBlock(db: Pick<Database, "holidays">, period: { start_date: string; end_date: string }): string | null {
+  const years = [...new Set([Number(period.start_date.slice(0, 4)), Number(period.end_date.slice(0, 4))])];
+  const missing = years.filter((y) => !hasHolidayList(db, y));
+  return missing.length ? `The ${missing.join(" and ")} holidays aren’t on file, so holiday pay can’t be worked out. Add them on the Holidays page from the year’s proclamation first.` : null;
+}
 
 /** Can this holiday be removed? Not when payroll for its date is finalized. */
 export const removeError = (db: Pick<Database, "payroll_periods">, h: Holiday) =>

@@ -58,6 +58,7 @@ export function HolidaysView() {
                 <th>Date</th>
                 <th>Holiday</th>
                 <th className="col-md">Kind</th>
+                <th className="col-lg">Declared by</th>
                 <th>Where</th>
                 {canManage && <th><span className="sr-only">Actions</span></th>}
               </tr>
@@ -68,6 +69,7 @@ export function HolidaysView() {
                   <td className="nowrap num">{formatDate(h.date)} <span className="muted">{weekday(h.date)}</span></td>
                   <td>{h.name}</td>
                   <td className="col-md nowrap">{kindLabel(h.kind)}</td>
+                  <td className="col-lg muted small">{h.legal_basis ?? ""}</td>
                   <td>{isNationwide(h) ? <span className="muted">Nationwide</span> : <span className="badge badge-onboarding">{whereText(db, h)}</span>}</td>
                   {canManage && (
                     <td className="actions-cell">
@@ -93,7 +95,7 @@ export function HolidaysView() {
 }
 
 function HolidayDialog({ db, holiday, onClose, onDone }: { db: Database; holiday: Holiday | null; onClose: () => void; onDone: (msg: string) => void }) {
-  const [f, setF] = useState<HolidayInput>({ date: holiday?.date ?? "", name: holiday?.name ?? "", kind: holiday?.kind ?? "special_non_working", location_ids: holiday?.location_ids ?? null });
+  const [f, setF] = useState<HolidayInput>({ date: holiday?.date ?? "", name: holiday?.name ?? "", kind: holiday?.kind ?? "special_non_working", location_ids: holiday?.location_ids ?? null, legal_basis: holiday?.legal_basis ?? "" });
   const [scope, setScope] = useState<"all" | "some">(holiday && !isNationwide(holiday) ? "some" : "all");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const locked = holiday ? removeError(db, holiday) : null;
@@ -120,6 +122,7 @@ function HolidayDialog({ db, holiday, onClose, onDone }: { db: Database; holiday
             </select>
           )}
         </Field>
+        <Field label="Declared by" hint="The proclamation or ordinance, so payroll can be traced to it." error={errors.legal_basis}>{(id, d) => <input id={id} aria-describedby={d} value={f.legal_basis ?? ""} maxLength={200} onChange={(e) => set("legal_basis", e.target.value)} placeholder="Proclamation No. 1427" />}</Field>
         <fieldset className="span-2 chip-field">
           <legend>Where</legend>
           <div className="chips" role="radiogroup" aria-label="Where">

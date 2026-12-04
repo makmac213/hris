@@ -40,7 +40,7 @@ import { cleanRegistration, cleanStatutory, EMPTY_STATUTORY, type StatutoryInput
 import type { Holiday, ShiftPattern, MaternityClaim, EmployerRegistration, Organization, PlanId, ClaimType, HmoPlan, Competency, Goal, PerformanceReview, ReviewCycle, ReviewKind, DisciplinaryCase, OffenseType, DocumentType, Loan, LoanPayment, LoanSettings, ApprovalSettings, Client, Department, Location, ScheduleSettings, LeaveAdjustment, LeaveRequest, LeaveType, SeparationReason, AppRole, Compensation, CorrectionKind, CorrectionRequest, Database, Employee, EmployeePayrollSettings, OnboardingCase, OnboardingTask, OvertimeRequest, PayItem, PayItemType, PayrollSettings, ShiftCode, TimeRecord } from "./types";
 import { type AssignmentInput, assignmentId, checkAssignments, leaveNotifications, lockReason, normalizeRestDays, scheduleFor, toAssignments, validateRestDays, workDateFor as workDateForDb } from "./schedule";
 import { type ApplyInput, type PatternInput, newPattern, planPattern, validatePattern } from "./patterns";
-import { type HolidayInput, cleanHoliday, removeError as holidayRemoveError, validateHoliday } from "./holidays";
+import { type HolidayInput, holidayListBlock, cleanHoliday, removeError as holidayRemoveError, validateHoliday } from "./holidays";
 import { buildOnboardingTasks, ORG_ID, seed, TEMPLATE_ID, TODAY } from "./mock-data";
 import { probationEndFor } from "./employment";
 import { api, fetchState, uploadDocument, uploadTimePhoto } from "./web-api";
@@ -495,7 +495,7 @@ export function decideRequest(type: "overtime" | "correction", id: string, appro
 export function finalizePayroll(periodId: string, byId: string) {
   const now = new Date().toISOString();
   const period = db.payroll_periods.find((p) => p.id === periodId);
-  if (!period || period.status !== "open") return;
+  if (!period || period.status !== "open" || holidayListBlock(db, period)) return;
   const issued = issuePayslips(db, period, now, ORG_ID);
   commit({
     ...db,
