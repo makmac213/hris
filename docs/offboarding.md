@@ -4,7 +4,7 @@ From a resignation letter, or any other separation, to a cleared employee, relea
 
 ## Resignation
 
-An employee resigns from **My employment** with the date of their letter, the last day they propose and, if they want, a reason. The law asks for at least 30 days' notice (Labor Code Art. 300), so Halden refuses a proposed last day sooner than 30 days after the letter, unless the employee asks for a shorter notice. Then HR decides whether to waive it.
+An employee resigns from **My employment** with the date of their letter, the last day they propose and, if they want, a reason. The law asks for at least 30 days' notice (Labor Code Art. 300), so PinoyHRIS refuses a proposed last day sooner than 30 days after the letter, unless the employee asks for a shorter notice. Then HR decides whether to waive it.
 
 Admin or HR accepts the resignation and confirms the last day. A last day sooner than 30 days needs a waiver note: the company agreed to release them early. The employee can withdraw the resignation until it's accepted; after that, only HR can undo it.
 
@@ -22,7 +22,7 @@ One per separation: the person, the last day, the reason, and three deadlines fr
 
 HR records the final pay as released with the date and the amount (prefilled from the final pay statement), and the 2316 as given with the date. The case closes when final pay is released, the 2316 is given and every clearance item is done.
 
-**Clearance never holds final pay.** A company may require clearance, but it can't keep final pay past the 30 days. Halden shows the final pay deadline from the day the case opens, whatever the clearance says, and flags it 7 days ahead and when overdue.
+**Clearance never holds final pay.** A company may require clearance, but it can't keep final pay past the 30 days. PinoyHRIS shows the final pay deadline from the day the case opens, whatever the clearance says, and flags it 7 days ahead and when overdue.
 
 ## Clearance
 
@@ -48,7 +48,7 @@ Admin and HR keep a register of company assets: kind, name, serial number, value
 
 Anyone, current or former, can ask for a COE. Current employees ask from **My employment** with the purpose (a loan, a visa, a new job) and whether to include their pay. HR records requests from former employees, who no longer sign in.
 
-HR issues it within 3 days of the request (LA 06-20). The certificate states the person's name, their positions and the dates of employment, and the pay only when asked. It never states the reason for leaving. It's issued whether or not clearance is done. Halden numbers each one and keeps the text as issued.
+HR issues it within 3 days of the request (LA 06-20). The certificate states the person's name, their positions and the dates of employment, and the pay only when asked. It never states the reason for leaving. It's issued whether or not clearance is done. PinoyHRIS numbers each one and keeps the text as issued.
 
 ## Who sees what
 

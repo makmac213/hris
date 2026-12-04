@@ -16,11 +16,11 @@ A plan is what the company bought from an HMO provider: the provider (Maxicare, 
 | Eligible | Everyone from hire, or regular employees only (after probation). Contractors and interns are never eligible. Plans cover people in Philippine branches; health insurance elsewhere is out of scope |
 | Active | Inactive plans take no new enrollments; people already on one stay until moved |
 
-The employee's share for extra dependents is a payroll deduction. It's an insurance premium advanced by the employer, so it needs the employee's written consent (Labor Code Art. 113, DO 195-18). Halden won't enroll an extra dependent without a reference to the signed consent, and it adds the deduction as a pay item split across both cutoffs, starting with the coverage date.
+The employee's share for extra dependents is a payroll deduction. It's an insurance premium advanced by the employer, so it needs the employee's written consent (Labor Code Art. 113, DO 195-18). PinoyHRIS won't enroll an extra dependent without a reference to the signed consent, and it adds the deduction as a pay item split across both cutoffs, starting with the coverage date.
 
 ## Enrollment
 
-Admin or HR enrolls a person in a plan from a date. Halden refuses:
+Admin or HR enrolls a person in a plan from a date. PinoyHRIS refuses:
 
 - a person the plan isn't for (wrong type, or still on probation when the plan is for regular employees),
 - a second active enrollment for the same person. Moving to another plan ends the old one the day before.
@@ -55,7 +55,7 @@ A claim is an expense the company pays back: medical not covered by the HMO, tra
 | Eligible | Everyone, or regular employees only |
 | Active | Inactive types take no new claims |
 
-An employee files a claim with the type, the expense date, the amount, what it was for, and the receipt (number and file). Halden refuses a claim:
+An employee files a claim with the type, the expense date, the amount, what it was for, and the receipt (number and file). PinoyHRIS refuses a claim:
 
 - past the filing window, or dated in the future,
 - above what's left of the limit for the year or month. Pending and approved claims count against it,

@@ -9,7 +9,7 @@ import { webSession } from "@/lib/server/session";
 import "@/styles/globals.css";
 
 export const metadata: Metadata = {
-  title: { default: "Halden HRIS", template: "%s · Halden HRIS" },
+  title: { default: "PinoyHRIS", template: "%s · PinoyHRIS" },
 };
 
 /** Pages that work without a session: they render on their own, without the app's navigation. */
@@ -18,7 +18,7 @@ const BARE = [/^\/sign-in(\/|$)/, /^\/auth\//, /^\/signup\/confirm(\/|$)/];
 export default async function RootLayout({ children }: { children: ReactNode }) {
   const session = await webSession();
   const h = await headers();
-  const path = session.kind === "demo" ? "" : h.get("x-halden-path") ?? "";
+  const path = session.kind === "demo" ? "" : h.get("x-pinoyhris-path") ?? "";
   const nonce = h.get("x-nonce") ?? undefined;
   const bare = BARE.some((p) => p.test(path));
   return (

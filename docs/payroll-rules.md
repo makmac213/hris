@@ -1,6 +1,6 @@
 # Philippine payroll rules
 
-> **Verify before go-live.** This is research for a prototype, compiled in November 2026. Rates change (wage orders, SSS schedules, holiday proclamations) and several items have exceptions not modelled here. Before Halden runs real payroll, have a Philippine payroll accountant or labor lawyer confirm every rule below, and re-check DOLE, BIR, SSS, PhilHealth and Pag-IBIG for updates. Every constant lives in one place, `RULES` in `lib/payroll.ts`, so a change is a one-line edit.
+> **Verify before go-live.** This is research for a prototype, compiled in November 2026. Rates change (wage orders, SSS schedules, holiday proclamations) and several items have exceptions not modelled here. Before PinoyHRIS runs real payroll, have a Philippine payroll accountant or labor lawyer confirm every rule below, and re-check DOLE, BIR, SSS, PhilHealth and Pag-IBIG for updates. Every constant lives in one place, `RULES` in `lib/payroll.ts`, so a change is a one-line edit.
 
 ## The principle Mark set
 

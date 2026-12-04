@@ -7,19 +7,23 @@ How the web app runs online: Next.js on Vercel, with the data and sign-in on Sup
 | App | Vercel project `halden-hris`, built from `main` of `makmac213/hris`. Every push to `main` deploys to production; other branches get preview links |
 | Database, auth, storage | Supabase project `halden-hris` (ref `ujflbafemieirmdegrbn`), free tier, migrations 0001 to 0021 applied |
 
+The product is now called PinoyHRIS. The Vercel and Supabase projects keep their `halden-hris` names and the Supabase ref is unchanged, so nothing has to move.
+
 ## Environment variables on Vercel
 
 Set for Production and Preview.
 
 | Variable | Value | Notes |
 | --- | --- | --- |
-| `HALDEN_DATA` | `supabase` | Needed at build time too, so pages render per request |
+| `PINOYHRIS_DATA` | `supabase` | Needed at build time too, so pages render per request |
 | `NEXT_PUBLIC_SUPABASE_URL` | `https://ujflbafemieirmdegrbn.supabase.co` | Public |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | The project's legacy anon key | Public. It can read no tables (migration 0019) |
 | `SUPABASE_SERVICE_ROLE_KEY` | Supabase, Project Settings, API Keys, `service_role` | Secret. Added by hand as a Sensitive variable, never committed or pasted in chat |
-| `HALDEN_APP_URL` | The production address, for example `https://halden-hris.vercel.app` | Used in sign-up emails |
+| `PINOYHRIS_APP_URL` | The production address, for example `https://halden-hris.vercel.app` | Used in sign-up emails |
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Not set yet | Without them, rate limits are counted per server instance. Add an Upstash Redis database before real customers |
 | `TURNSTILE_SECRET_KEY` | Not set yet | Without it, sign-up has no captcha |
+
+The app still reads the older `HALDEN_DATA`, `HALDEN_APP_URL` and `HALDEN_DEV_TOKENS` names when the `PINOYHRIS_` ones aren't set, so an existing deployment keeps working. Rename them on Vercel when convenient.
 
 After changing a variable, redeploy so the build picks it up.
 

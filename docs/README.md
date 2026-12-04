@@ -1,4 +1,4 @@
-# Halden HRIS docs
+# PinoyHRIS docs
 
 All planning and documentation for the project lives here. Start with the roadmap if you want to know what's next, or a module page if you want to know how something works.
 

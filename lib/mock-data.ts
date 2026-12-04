@@ -553,7 +553,7 @@ const employee_payroll_settings: EmployeePayrollSettings[] = [
 
 const P0 = PREVIOUS_PERIOD.start_date;
 const P1 = CURRENT_PERIOD.start_date;
-// Company-defined pay item types. Halden names them and sets their rules; the category is the legal treatment.
+// Company-defined pay item types. The company names them and sets their rules; the category is the legal treatment.
 const T = (id: string, name: string, direction: PayItemType["direction"], category: PayItemType["category"], extra: Partial<PayItemType> = {}): PayItemType => ({
   id, name, direction, category, de_minimis_kind: null, description: null, default_amount: null, default_schedule: "every_cutoff",
   applies_to: "individual", counts_for_13th: false, is_statutory: false, active: true, ...extra,
@@ -599,7 +599,7 @@ const pay_items: PayItem[] = [
 ];
 
 // ---- Loans (lib/loans.ts) -------------------------------------------------------------
-// Loans that started before Halden carry what was already repaid; payroll pays down the rest.
+// Loans that started before PinoyHRIS carry what was already repaid; payroll pays down the rest.
 
 const loan = (id: string, employee_id: string, kind: Loan["kind"], extra: Partial<Loan>): Loan => ({
   id, organization_id: ORG_ID, employee_id, kind, reference_no: null, purpose: null, principal: 0, paid_before: 0, monthly_amortization: 0,
@@ -667,7 +667,7 @@ const leave_adjustments: LeaveAdjustment[] = [
   { id: "la-2", employee_id: "e13", leave_type_id: "lt-vl", year: 2025, days: 3, note: "Unused 2025 balance at go-live" },
 ];
 
-// Year-to-date payroll before Halden went live on Nov 1, 2026 (from the previous payroll provider).
+// Year-to-date payroll before the company went live on PinoyHRIS on Nov 1, 2026 (from the previous payroll provider).
 const payroll_openings: PayrollOpening[] = compensation.filter((c) => c.employee_id !== "e34" && c.employee_id !== "e37").map((c) => {
   const e = employees.find((x) => x.id === c.employee_id)!;
   const monthly = c.pay_basis === "monthly" ? c.rate : c.rate * 4 * 22;

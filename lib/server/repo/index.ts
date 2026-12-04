@@ -1,4 +1,4 @@
-// Picks the storage from HALDEN_DATA: "memory" (default) or "supabase".
+// Picks the storage from PINOYHRIS_DATA (or the older HALDEN_DATA): "memory" (default) or "supabase".
 import "server-only";
 
 import { MemoryRepository } from "./memory";
@@ -10,7 +10,7 @@ import { resetRateLimits } from "../ratelimit";
 import { resetMemoryObjects } from "../storage";
 
 export type DataMode = "memory" | "supabase";
-export const dataMode = (): DataMode => (process.env.HALDEN_DATA === "supabase" ? "supabase" : "memory");
+export const dataMode = (): DataMode => ((process.env.PINOYHRIS_DATA ?? process.env.HALDEN_DATA) === "supabase" ? "supabase" : "memory");
 
 // In memory, each company is its own MemoryRepository; the sample company is the default one.
 const tenants = new Map<string, MemoryRepository>();

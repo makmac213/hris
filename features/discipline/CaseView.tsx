@@ -178,7 +178,7 @@ function NteDialog({ c, emp, onClose }: { c: DisciplinaryCase; emp: Employee; on
   const [due, setDue] = useState(addDays(today(), MIN_EXPLANATION_DAYS));
   const { errors, submit } = useSubmit(() => issueNoticeToExplain(c.id, me.id, { nte_text: text, explanation_due: due }), onClose);
   return (
-    <Dialog wide title={`Notice to explain for ${displayName(emp)}`} description={`${displayName(emp)} is notified and can answer in Halden. This is the first of the two written notices.`} onClose={onClose} footer={footer(onClose, "Issue notice", submit)}>
+    <Dialog wide title={`Notice to explain for ${displayName(emp)}`} description={`${displayName(emp)} is notified and can answer in PinoyHRIS. This is the first of the two written notices.`} onClose={onClose} footer={footer(onClose, "Issue notice", submit)}>
       <div className="form-grid">
         {errors.body && <p className="callout-warn span-2">{errors.body}</p>}
         <div className="span-2"><Field label="What they're asked to explain" hint="The specific acts, when and where, and the rule. A general charge isn't enough." error={errors.nte_text}>{(id, d) => <textarea id={id} aria-describedby={d} rows={6} value={text} onChange={(e) => setText(e.target.value)} />}</Field></div>

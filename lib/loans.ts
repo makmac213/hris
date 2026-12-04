@@ -64,8 +64,8 @@ const earliestPeriod = (db: Database) => db.payroll_periods.reduce<string | null
 const paymentsOf = (db: Database, loan: Loan) => (db.loan_payments ?? []).filter((x) => x.loan_id === loan.id);
 
 /**
- * Balance left when the given period starts. Periods before Halden's first payroll are covered by
- * "repaid before Halden"; issued periods count what was actually taken; later ones assume the scheduled amount.
+ * Balance left when the given period starts. Periods before the company's first PinoyHRIS payroll are covered by
+ * "repaid before PinoyHRIS"; issued periods count what was actually taken; later ones assume the scheduled amount.
  */
 export function balanceBefore(db: Database, loan: Loan, period: Pick<PayrollPeriod, "start_date" | "end_date">): number {
   let bal = loan.principal - loan.paid_before - paymentsOf(db, loan).filter((x) => x.paid_on <= period.end_date).reduce((n, x) => n + x.amount, 0);
@@ -123,7 +123,7 @@ export interface LoanSummary {
 export function loanSummary(db: Database, loan: Loan, today: string): LoanSummary {
   const info = LOAN_KINDS[loan.kind];
   const ledger: LedgerEntry[] = [];
-  if (loan.paid_before > 0) ledger.push({ date: loan.created_at.slice(0, 10), kind: "opening", label: "Repaid before Halden", amount: loan.paid_before, period_id: null, payment_id: null });
+  if (loan.paid_before > 0) ledger.push({ date: loan.created_at.slice(0, 10), kind: "opening", label: "Repaid before PinoyHRIS", amount: loan.paid_before, period_id: null, payment_id: null });
   for (const p of db.payroll_periods) {
     const taken = takenOnIssued(db, loan, p);
     if (taken) ledger.push({ date: p.pay_date, kind: "payroll", label: `Payroll deduction, ${formatDate(p.start_date).replace(/, \d{4}$/, "")} – ${formatDate(p.end_date)}`, amount: taken, period_id: p.id, payment_id: null });
@@ -182,7 +182,7 @@ export function openCompanyLoans(db: Database, employeeId: string, today: string
 export function validateLoanRequest(db: Database, employee: Employee, input: Partial<LoanRequestInput>, today: string): Record<string, string> {
   const s = settingsOf(db);
   const e: Record<string, string> = {};
-  if (!s.allow_requests) return { body: "Halden isn't taking loan or advance requests through the app. Talk to HR." };
+  if (!s.allow_requests) return { body: "The company isn't taking loan or advance requests through the app. Talk to HR." };
   if (!monthlyBasic(db, employee.id)) return { body: "Loans and advances are for people on the Philippine payroll." };
   if (employee.end_date) return { body: "You have a last day on record, so you can't ask for a loan or advance." };
   if (!input.kind || !LOAN_KINDS[input.kind]?.requestable) e.kind = "Choose a cash advance or a company loan.";

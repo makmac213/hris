@@ -10,7 +10,7 @@ export const VAT_RATE = 0.12;
 export const EXPORT_DAYS = 90;
 
 export const PLANS: Record<PlanId, { label: string; price: number; minimum: number; requireSso: boolean; blurb: string }> = {
-  standard: { label: "Standard", price: 150, minimum: 3000, requireSso: false, blurb: "Everything in Halden." },
+  standard: { label: "Standard", price: 150, minimum: 3000, requireSso: false, blurb: "Everything in PinoyHRIS." },
   plus: { label: "Plus", price: 220, minimum: 10000, requireSso: true, blurb: "Everything, plus requiring single sign-on and priority support." },
 };
 export const PROVIDER_LABEL: Record<SsoProvider, string> = { password: "Email and password", google: "Google Workspace", microsoft: "Microsoft Entra ID", saml: "SAML 2.0" };
@@ -117,16 +117,18 @@ export const domainOf = (email: string) => email.trim().toLowerCase().split("@")
 
 export function validateDomain(all: Pick<SsoDomain, "domain" | "organization_id">[], orgId: string, raw: string): Record<string, string> {
   const d = raw.trim().toLowerCase().replace(/^@/, "");
-  if (!/^(?=.{4,253}$)([a-z0-9](-?[a-z0-9])*\.)+[a-z]{2,}$/.test(d)) return { domain: "A domain like halden.co, without https:// or a path." };
+  if (!/^(?=.{4,253}$)([a-z0-9](-?[a-z0-9])*\.)+[a-z]{2,}$/.test(d)) return { domain: "A domain like yourcompany.ph, without https:// or a path." };
   if (FREE_DOMAINS.has(d)) return { domain: "A free email domain can't be used for single sign-on." };
   const taken = all.find((x) => x.domain === d);
-  if (taken) return { domain: taken.organization_id === orgId ? "Already added." : "Another company has claimed this domain. Contact Halden support if it's yours." };
+  if (taken) return { domain: taken.organization_id === orgId ? "Already added." : "Another company has claimed this domain. Contact PinoyHRIS support if it's yours." };
   return {};
 }
 
-export const txtRecord = (d: Pick<SsoDomain, "token">) => `halden-verify=${d.token}`;
+export const txtRecord = (d: Pick<SsoDomain, "token">) => `pinoyhris-verify=${d.token}`;
+/** Records handed out before the rename still verify. */
+const legacyTxtRecord = (d: Pick<SsoDomain, "token">) => `halden-verify=${d.token}`;
 /** True when the domain's DNS has the TXT record. */
-export const hasRecord = (txt: string[][], d: Pick<SsoDomain, "token">) => txt.some((chunks) => chunks.join("").trim() === txtRecord(d));
+export const hasRecord = (txt: string[][], d: Pick<SsoDomain, "token">) => txt.some((chunks) => { const v = chunks.join("").trim(); return v === txtRecord(d) || v === legacyTxtRecord(d); });
 
 export const verifiedDomains = (domains: SsoDomain[]) => domains.filter((d) => d.verified_at).map((d) => d.domain);
 
@@ -134,7 +136,7 @@ export interface SsoInput { provider: SsoProvider; saml_metadata_url?: string | 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
- * A metadata URL that's safe to fetch from Halden's servers (security audit L6): https on the default port, a public
+ * A metadata URL that's safe to fetch from PinoyHRIS's servers (security audit L6): https on the default port, a public
  * host name, no credentials, no IP address. Whatever fetches it must still check the address the name resolves to
  * and follow no redirects (docs/security-audit.md).
  */
@@ -150,7 +152,7 @@ export function publicHttpsUrl(raw: string | null | undefined): boolean {
 export function validateSso(org: Organization, domains: SsoDomain[], me: Pick<Employee, "work_email" | "role">, input: SsoInput): Record<string, string> {
   if (me.role !== "admin") return { body: "Admin sets how people sign in." };
   const verified = verifiedDomains(domains);
-  if (input.provider !== "password" && !verified.length) return { provider: "Verify a domain first, so Halden knows whose accounts to send there." };
+  if (input.provider !== "password" && !verified.length) return { provider: "Verify a domain first, so PinoyHRIS knows whose accounts to send there." };
   if (input.provider === "saml" && !publicHttpsUrl(input.saml_metadata_url)) return { saml_metadata_url: "Your identity provider's public metadata URL, starting with https://." };
   if (input.provider === "microsoft" && !UUID.test((input.tenant_id ?? "").trim())) return { tenant_id: "Your Microsoft Entra tenant ID, like 72f988bf-86f1-41af-91ab-2d7cd011db47. Find it in the Entra admin center, Overview." };
   if (input.required) {
@@ -184,7 +186,7 @@ export interface SsoIdentity {
 /**
  * Why this sign-in can't be linked to an employee of this company, or null when it can. The provider must be the
  * one the company chose, the email verified by it, and for Microsoft the account must come from the company's own
- * tenant (another tenant can put any email on an account). SAML must come through the provider Halden set up for it.
+ * tenant (another tenant can put any email on an account). SAML must come through the provider PinoyHRIS set up for it.
  */
 export function ssoIdentityProblem(org: Pick<Organization, "sso_provider" | "sso_idp_id">, id: SsoIdentity): string | null {
   const wrong = `Sign in with ${PROVIDER_LABEL[org.sso_provider]}, your company's provider.`;
@@ -195,7 +197,7 @@ export function ssoIdentityProblem(org: Pick<Organization, "sso_provider" | "sso
     if (!org.sso_idp_id || (id.tenantId ?? "").toLowerCase() !== org.sso_idp_id.toLowerCase()) return "This Microsoft account isn't from your company's tenant.";
   }
   if (org.sso_provider === "saml") {
-    if (!org.sso_idp_id) return "Halden support is still finishing your SAML setup.";
+    if (!org.sso_idp_id) return "PinoyHRIS support is still finishing your SAML setup.";
     if (id.provider !== `sso:${org.sso_idp_id}`) return wrong;
   }
   if (!id.emailVerified) return "Your identity provider hasn't verified this email.";

@@ -170,7 +170,7 @@ test("API: sign up a second company; each sees only its own", async () => {
   assert.deepEqual([o.body.name, o.body.state], ["Bayanihan Foods", "trial"]);
 });
 
-test("API: sign-up never says whether an email is in Halden, and a link works once", async () => {
+test("API: sign-up never says whether an email is in PinoyHRIS, and a link works once", async () => {
   const taken = await call("POST", "/signup", null, { company_name: "Copy", admin: { first_name: "A", last_name: "B", work_email: "LEAH.SANTOS@halden.co", job_title: "X" } });
   const fresh = await call("POST", "/signup", null, { company_name: "New Co", admin: { first_name: "A", last_name: "B", work_email: "a@newco.ph", job_title: "X" } });
   assert.deepEqual([taken.status, taken.body.status, taken.body.message], [fresh.status, fresh.body.status, fresh.body.message], "same answer either way");
@@ -211,7 +211,7 @@ test("API: a trial that ended without a plan is read-only, except time and billi
 test("API: claim and verify a domain, then require SSO; sign-in discovery follows", async () => {
   const add = await call("POST", "/organization/sso/domains", "e04", { domain: "halden.ph" });
   assert.equal(add.status, 201);
-  assert.match(add.body.record.value, /^halden-verify=/);
+  assert.match(add.body.record.value, /^pinoyhris-verify=/);
   assert.equal((await call("POST", "/organization/sso/domains", "e04", { domain: "halden.co" })).status, 422, "already ours");
   assert.equal((await call("POST", "/organization/sso/domains/halden.ph/verify", "e04")).status, 409, "no record yet");
   setTxtLookup(async (d) => (d === "halden.ph" ? [[add.body.record.value]] : []));

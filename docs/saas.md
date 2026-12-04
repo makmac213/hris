@@ -1,12 +1,12 @@
 # SaaS basics: companies, sign-in, billing and announcements
 
-Halden runs many companies on one deployment. Each company signs up on its own, signs its people in with their work Google or Microsoft account if it wants, pays per employee each month, and tells its people things through announcements. This page covers those four pieces.
+PinoyHRIS runs many companies on one deployment. Each company signs up on its own, signs its people in with their work Google or Microsoft account if it wants, pays per employee each month, and tells its people things through announcements. This page covers those four pieces.
 
 ## Companies (tenants)
 
 Every row belongs to one company (`organization_id`), and every query is scoped to the caller's company: by the repository, which adds the company to every query and write, and by a company isolation policy on every table as a second wall (migration 0019). A person belongs to one company. Someone who works for two companies has two accounts.
 
-**Sign-up.** Anyone can start a company from the sign-up page: the company's name and the first admin's name, work email and job title. Halden creates:
+**Sign-up.** Anyone can start a company from the sign-up page: the company's name and the first admin's name, work email and job title. PinoyHRIS creates:
 
 - the company, on a 30-day trial of the Plus plan, with nothing to pay and no card;
 - the admin as its first employee, with the admin role;
@@ -18,11 +18,11 @@ The admin then adds branches, departments and people as usual. Sign-up refuses a
 
 ## Single sign-on
 
-Admin chooses how people sign in: with a password (the default), Google Workspace, Microsoft Entra ID, or any SAML 2.0 identity provider. Supabase Auth runs the sign-in itself; Halden decides which company and which employee the account belongs to.
+Admin chooses how people sign in: with a password (the default), Google Workspace, Microsoft Entra ID, or any SAML 2.0 identity provider. Supabase Auth runs the sign-in itself; PinoyHRIS decides which company and which employee the account belongs to.
 
-1. **Claim the domain.** Admin adds the company's email domain. Halden gives a TXT record (`halden-verify=…`) to add at the domain's DNS. Once Halden sees it, the domain is verified. A domain belongs to one company only, and free email domains can't be claimed.
+1. **Claim the domain.** Admin adds the company's email domain. PinoyHRIS gives a TXT record (`pinoyhris-verify=…`) to add at the domain's DNS. Once PinoyHRIS sees it, the domain is verified. A domain belongs to one company only, and free email domains can't be claimed.
 2. **Choose the provider.** Google or Microsoft need nothing else. SAML needs the provider's metadata URL.
-3. **Turn it on.** People whose work email is on a verified domain see "Continue with Google" (or Microsoft, or their company's sign-in) after typing their email. Halden links the account to the employee whose work email matches, the first time they sign in.
+3. **Turn it on.** People whose work email is on a verified domain see "Continue with Google" (or Microsoft, or their company's sign-in) after typing their email. PinoyHRIS links the account to the employee whose work email matches, the first time they sign in.
 4. **Require it** (Plus plan). Password sign-in is turned off for every email on the company's verified domains. Admin can require it only while signed in with an email on a verified domain, so they don't lock themselves out.
 
 Someone who left (offboarded) can't sign in, whatever the identity provider says. An email that matches no employee is refused: SSO never creates people. HR adds them first.
@@ -35,12 +35,12 @@ Two plans, priced per employee per month, before 12% VAT:
 
 | Plan | Per employee | Monthly minimum | What it adds |
 | --- | --- | --- | --- |
-| Standard | ₱150 | ₱3,000 | Everything in Halden |
+| Standard | ₱150 | ₱3,000 | Everything in PinoyHRIS |
 | Plus | ₱220 | ₱10,000 | Requiring single sign-on, priority support |
 
 **Who counts.** Each month bills everyone employed on at least one day of it: from their start date to their last day, whatever their status, contractors included. Someone hired for the 28th counts that month; someone who left on the 2nd counts too. People who haven't started yet don't.
 
-**Invoices.** On the 1st, Halden issues the invoice for the month before: the seats, the plan's price (or the minimum, if higher), 12% VAT and the total. It's due in 15 days. Months inside the trial aren't billed, and the month the trial ends in bills only the days after it. A plan change takes effect from the next month's invoice; the month it changes in bills at the plan in force at its end.
+**Invoices.** On the 1st, PinoyHRIS issues the invoice for the month before: the seats, the plan's price (or the minimum, if higher), 12% VAT and the total. It's due in 15 days. Months inside the trial aren't billed, and the month the trial ends in bills only the days after it. A plan change takes effect from the next month's invoice; the month it changes in bills at the plan in force at its end.
 
 **The account's state.**
 
@@ -52,7 +52,7 @@ Two plans, priced per employee per month, before 12% VAT:
 | Read-only | An invoice is unpaid 30 days after its due date, or the trial ended without a plan | People can still view everything, record their time and download their payslips. Nothing else changes until it's paid. |
 | Cancelled | Admin cancelled | Read-only for 90 days to export everything, then deleted. |
 
-The payroll records stay available in every state: employers must keep them for at least three years (the Labor Code's implementing rules, Book III, Rule X) and longer for the BIR, so Halden never blocks reading or exporting them.
+The payroll records stay available in every state: employers must keep them for at least three years (the Labor Code's implementing rules, Book III, Rule X) and longer for the BIR, so PinoyHRIS never blocks reading or exporting them.
 
 ## Announcements
 
@@ -86,7 +86,7 @@ Admin and HR see, for each announcement, how many of its audience have read it a
 
 | Method and path | What | Who |
 | --- | --- | --- |
-| `POST /signup` | Ask to start a company. Always answers 202 "check your email", whether or not the email is in Halden, and creates nothing yet | Anyone; no token |
+| `POST /signup` | Ask to start a company. Always answers 202 "check your email", whether or not the email is in PinoyHRIS, and creates nothing yet | Anyone; no token |
 | `POST /signup/confirm` | `{ token }` from the emailed link, with the session that link signed in: creates the company and links its first admin | The person who opened the link |
 | `POST /auth/discover` | How an email signs in | Anyone; no token |
 | `GET`, `PATCH /organization` | The company's profile and account state | Read: everyone in it. Write: admin |
@@ -104,8 +104,8 @@ Migration `0018_saas.sql`: columns on `organizations` (registered name, TIN, pla
 ## Not yet
 
 - The public sign-up page and the sign-in screen with "Continue with Google". The API has both (`POST /signup`, `POST /auth/discover`); the prototype runs one company.
-- Paying online by card, GCash or Maya through a payment provider. For now Halden's finance team records payments.
-- Halden's own console for its staff: every company, its plan and its invoices.
+- Paying online by card, GCash or Maya through a payment provider. For now PinoyHRIS's finance team records payments.
+- PinoyHRIS's own console for its staff: every company, its plan and its invoices.
 - SCIM: adding and removing people from the identity provider automatically.
 - One person in several companies with one account.
 - Email and push for announcements; for now they show in the app.

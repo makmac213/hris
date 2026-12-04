@@ -42,4 +42,4 @@ Done since the last update: the REST API runs on Supabase, the web screens save 
 
 ## Known gaps in the prototype
 
-The prototype (`HALDEN_DATA=memory`) has no persistence and uses the view-as switcher; the signed-in app uses Supabase. The payroll rules and filing layouts need sign-off from a Philippine payroll accountant before real use (see [payroll rules](payroll-rules.md)).
+The prototype (`PINOYHRIS_DATA=memory`) has no persistence and uses the view-as switcher; the signed-in app uses Supabase. The payroll rules and filing layouts need sign-off from a Philippine payroll accountant before real use (see [payroll rules](payroll-rules.md)).

@@ -8,7 +8,7 @@ Until now a loan was a pay item with a number of installments. That breaks in th
 
 1. **A cutoff that can't cover it.** When pay runs short (unpaid leave, absences), the deduction is skipped or taken in part, but the installment count still moved on, so the loan "ends" with money still owed.
 2. **Payments made outside payroll.** People pay SSS directly, or settle a cash advance in cash. There was nowhere to record it.
-3. **Go-live.** Loans that started before Halden had no way to say how much was already repaid.
+3. **Go-live.** Loans that started before PinoyHRIS had no way to say how much was already repaid.
 
 A loan now carries an amount to repay and keeps a ledger. Payroll deducts the amortization, or what's left if that's less, and stops by itself at zero. Anything that couldn't be taken stays in the balance and is collected later, so the term stretches instead of the money being lost.
 
@@ -23,7 +23,7 @@ A loan now carries an amount to repay and keeps a ledger. Payroll deducts the am
 | Company loan | HR, or the employee asks and HR approves | Yes | Labor Code Art. 113: other deductions need the employee's written authorization |
 | Cash advance | HR, or the employee asks and HR approves | Yes | Same |
 
-The agency sets SSS and Pag-IBIG amortizations, interest included. HR types in what the agency's billing says; Halden doesn't compute agency interest. Company loans and cash advances are interest-free. If a company does charge interest, the total goes in the amount to repay and the interest is stated in the signed authorization.
+The agency sets SSS and Pag-IBIG amortizations, interest included. HR types in what the agency's billing says; PinoyHRIS doesn't compute agency interest. Company loans and cash advances are interest-free. If a company does charge interest, the total goes in the amount to repay and the interest is stated in the signed authorization.
 
 A company loan or cash advance without an authorization on file is never deducted. It shows on the loan and on the payslip flags, as other unauthorized deductions do today.
 
@@ -32,7 +32,7 @@ A company loan or cash advance without an authorization on file is never deducte
 | Field | Meaning |
 | --- | --- |
 | Amount to repay | For agency loans, the total in the agency's amortization schedule. For company loans and advances, the amount released. |
-| Repaid before Halden | Amount already paid when the loan was entered (go-live, or a loan started elsewhere). |
+| Repaid before PinoyHRIS | Amount already paid when the loan was entered (go-live, or a loan started elsewhere). |
 | Monthly amortization | What the loan takes in a month. |
 | Deduct on | Split across both cutoffs (half each), the 1st–15th cutoff only, or the 16th–end cutoff only. Matches the contribution timing choice. |
 | First deduction | The first payroll period ending on or after this date takes the first deduction. SSS amortizations start on the second month after the loan is granted, so HR enters that date. |
@@ -43,12 +43,12 @@ A company loan or cash advance without an authorization on file is never deducte
 
 ```
 balance = amount to repay
-        − repaid before Halden
+        − repaid before PinoyHRIS
         − deductions on issued payslips
         − payments recorded outside payroll
 ```
 
-Issued payslips are the record of what payroll actually took, because they never change ([payslips.md](payslips.md)). The open period shows an estimate. To project a future period, Halden assumes every earlier period not yet issued takes its full scheduled amount.
+Issued payslips are the record of what payroll actually took, because they never change ([payslips.md](payslips.md)). The open period shows an estimate. To project a future period, PinoyHRIS assumes every earlier period not yet issued takes its full scheduled amount.
 
 Each deduction is the smaller of the scheduled amount and the balance, and then whatever pay can still cover after contributions and tax, in the existing priority order: SSS loans, Pag-IBIG loans, union dues, insurance, company loans, other authorized, loss or damage. A short cutoff leaves the rest in the balance.
 

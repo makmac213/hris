@@ -88,7 +88,7 @@ export class PdfDoc {
     }
     objs[catalog - 1] = `<< /Type /Catalog /Pages ${pagesId} 0 R >>`;
     objs[pagesId - 1] = `<< /Type /Pages /Kids [${kids.map((k) => `${k} 0 R`).join(" ")}] /Count ${kids.length} >>`;
-    const info = add(`<< /Title (${esc(this.title)}) /Producer (Halden HRIS) >>`);
+    const info = add(`<< /Title (${esc(this.title)}) /Producer (PinoyHRIS) >>`);
 
     let out = "%PDF-1.4\n%\xe2\xe3\xcf\xd3\n";
     const offsets: number[] = [];
