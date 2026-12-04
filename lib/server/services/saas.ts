@@ -82,7 +82,7 @@ export async function signup(body: unknown, now: string) {
     const expires = new Date(Date.parse(now) + 24 * 3600 * 1000).toISOString();
     await sys.savePendingSignup({ id: randomUUID(), email, token_hash: sha256(token), payload: form, created_at: now, expires_at: expires, used_at: null });
   }
-  if (dataMode() === "supabase") await sendLink(email, taken ? "/auth/callback" : `/signup/confirm?token=${encodeURIComponent(token)}`); // already in Halden: a plain sign-in link
+  if (dataMode() === "supabase") await sendLink(email, taken ? "/signup/confirm" : `/signup/confirm?token=${encodeURIComponent(token)}`); // already in Halden: the page just signs them in
   // Development only: there's no email, so hand back what the link would carry.
   return { ...CHECK_EMAIL, ...(dataMode() === "memory" && devTokensAllowed() ? { dev_confirm_token: token } : {}) };
 }
