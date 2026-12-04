@@ -8,11 +8,9 @@ import { sssMsc } from "./payroll";
 
 export const MATERNITY_LEAVE_TYPE = "lt-maternity";
 
-/** Days of leave and of benefit by kind. A solo parent gets 15 more; a miscarriage or emergency termination, 60. */
-export const MATERNITY_DAYS: Record<MaternityKind, number> = { live_birth: 105, solo_parent: 120, miscarriage: 60 };
-export const MATERNITY_KIND_LABEL: Record<MaternityKind, string> = {
-  live_birth: "Live birth (105 days)", solo_parent: "Live birth, solo parent (120 days)", miscarriage: "Miscarriage or emergency termination (60 days)",
-};
+// Days of leave and of benefit by kind live with the leave rules, which check requests against them.
+export { MATERNITY_DAYS, MATERNITY_KIND_LABEL } from "./leave";
+import { isStatutoryType, MATERNITY_DAYS, MATERNITY_ID } from "./leave";
 
 /** The regular SS salary credit is capped at ₱20,000 for benefits; the part above goes to the MPF, which doesn't count here. */
 export const BENEFIT_MSC_MAX = 20000;
@@ -81,8 +79,10 @@ export function claimStatus(db: Database, c: MaternityClaim, today: string): Cla
 }
 
 /** Approved maternity leave nobody is tracking yet. */
+export const isMaternityRequest = (db: Database, r: Pick<LeaveRequest, "leave_type_id">) =>
+  isStatutoryType(db.leave_types.find((t) => t.id === r.leave_type_id), MATERNITY_ID);
 export const untracked = (db: Database) =>
-  db.leave_requests.filter((r) => r.leave_type_id === MATERNITY_LEAVE_TYPE && r.status === "approved" && !(db.maternity_claims ?? []).some((c) => c.leave_request_id === r.id));
+  db.leave_requests.filter((r) => isMaternityRequest(db, r) && r.status === "approved" && !(db.maternity_claims ?? []).some((c) => c.leave_request_id === r.id));
 
 export interface ClaimInput {
   kind?: MaternityKind; expected_delivery?: string; actual_delivery?: string | null; msc_basis?: number;
@@ -112,7 +112,7 @@ export function validateClaim(next: MaternityClaim, today: string): Record<strin
 
 export function newClaim(db: Database, leave: LeaveRequest, id: string, nowIso: string): MaternityClaim {
   return {
-    id, employee_id: leave.employee_id, leave_request_id: leave.id, kind: "live_birth", expected_delivery: leave.start_date, actual_delivery: null,
+    id, employee_id: leave.employee_id, leave_request_id: leave.id, kind: leave.maternity_kind ?? "live_birth", expected_delivery: leave.start_date, actual_delivery: null,
     msc_basis: suggestedMsc(db, leave.employee_id), notified_sss_on: null, advanced_on: null, advance_amount: null, claim_filed_on: null,
     reimbursed_on: null, reimbursed_amount: null, differential_exempt: false, note: null, created_at: nowIso,
   };

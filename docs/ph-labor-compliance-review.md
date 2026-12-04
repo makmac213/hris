@@ -40,6 +40,8 @@ No code was changed in this review. Each finding has a severity and a proposed f
 
 ### C1. Holidays stop at December 31, 2026
 
+**Status: fixed** in PR #29: holidays screen, local holidays, the 2027 list, the 2026 Eid holidays, the missing-year warning and the finalize block.
+
 **What the law says.** Regular holidays pay 100% when not worked (if present or on paid leave the workday before) and 200% when worked; special non-working days pay 130% when worked (Labor Code Arts. 93 and 94, as amended by RA 9849; DOLE holiday pay advisories). The holidays for 2027 are set by **Proclamation No. 1427**: 10 regular holidays, 4 special non-working days, 1 special working day, plus 4 additional special non-working days (February 6, March 27, November 2 and December 24, 2027). Eid'l Fitr and Eid'l Adha are regular holidays declared by separate proclamations each year. Local special days (city and province founding days) are declared by proclamation for those places only.
 
 **What the app does.**
@@ -59,6 +61,8 @@ No code was changed in this review. Each finding has a severity and a proposed f
 5. Use the work location of the person (as minimum wage already does) to apply local holidays.
 
 ### C2. Minimum wage tranches aren't applied
+
+**Status: fixed** in PR #28 ([minimum wage](minimum-wage.md)).
 
 **What the law says.** Each Regional Tripartite Wages and Productivity Board sets the minimum by wage order, often in tranches with their own effective dates, and by sector, establishment size or locality. Paying below it is a violation (RA 6727) and also decides whether someone is a minimum wage earner for tax (RR 11-2018).
 
@@ -83,6 +87,8 @@ NCR is correct: **₱755 under Wage Order No. NCR-28, from September 26, 2026**.
 ## High
 
 ### H1. Maternity and paternity leave variants are refused
+
+**Status: fixed** (migration 0028). The case, days given to the father or caregiver, allocated maternity leave and the unpaid extension are built. See [leave rules](leave-rules.md#maternity-cases).
 
 **What the law says.** RA 11210 and its IRR: 105 days with full pay for live birth regardless of delivery type; **an extra 15 days (120 in all) for a solo parent** under RA 8972 as amended by RA 11861; 60 days for miscarriage or emergency termination; an optional **30-day unpaid extension**; and up to **7 days can be allocated to the child's father, or an alternate caregiver**, on top of his own paternity leave (RA 8187, 7 days; still 7 in 2026, bills to extend it were filed in June 2026 but haven't passed).
 
