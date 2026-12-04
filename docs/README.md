@@ -11,6 +11,7 @@ All planning and documentation for the project lives here. Start with the roadma
 | [Design critique](design-critique.md) | Each review against impeccable.style, with the findings and fixes |
 | [Payroll rules](payroll-rules.md) | Philippine labor and tax rules the payroll follows, with sources |
 | [Payroll compliance audit](payroll-compliance-audit.md) | What was checked, what was fixed, company settings, edge cases tested, and what's still missing |
+| [Regional minimum wage](minimum-wage.md) | Wage order rates by region and category, tranches by start date, and how payroll and recruitment use them |
 | [Leave rules](leave-rules.md) | Statutory leave as the floor, company leave on top, and how leave reaches payroll |
 | [Employment terms](employment-rules.md) | Probationary, regular, project, seasonal, casual and fixed-term rules, and separation reasons |
 | [Final pay](final-pay.md) | What's in final pay, separation and retirement pay, tax, notice and timing |

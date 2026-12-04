@@ -4,7 +4,7 @@ import type {
   Application, ApplicationStage, Candidate, Compensation, CandidateSource, Database, Employee, Interview, InterviewKind, InterviewRecommendation, JobOpening, OpeningStatus,
 } from "./types";
 import { addDays, displayName, formatDate } from "./format";
-import { wageFor } from "./regions";
+import { wageOn } from "./regions";
 import { DEFAULT_SETTINGS } from "./payroll";
 
 // ---- Labels ---------------------------------------------------------------------------------
@@ -52,10 +52,13 @@ const AGE_PATTERNS = [
 ];
 export const ageRequirement = (text: string) => AGE_PATTERNS.map((p) => text.match(p)?.[0]).find(Boolean) ?? null;
 
-/** Monthly floor for a branch: the regional daily minimum × 261 ÷ 12. Null outside the Philippines. */
-export function monthlyMinimum(db: Database, locationId: string): number | null {
+/**
+ * Monthly floor for a branch on `date` (the start date, when known): the regional daily minimum for the branch's
+ * wage category × the daily-rate divisor ÷ 12. Null outside the Philippines.
+ */
+export function monthlyMinimum(db: Database, locationId: string, date: string = new Date().toISOString().slice(0, 10)): number | null {
   const loc = db.locations.find((l) => l.id === locationId);
-  const w = wageFor(loc?.ph_region);
+  const w = wageOn(loc?.ph_region, date, loc?.wage_category);
   if (!w) return null;
   const s = db.payroll_settings ?? DEFAULT_SETTINGS;
   return Math.ceil((w.daily * s.workdays_per_year) / 12);
@@ -76,7 +79,7 @@ export function validateOpening(db: Database, input: OpeningInput): Record<strin
   if (!hm || hm.status === "offboarded") e.hiring_manager_id = "Choose the hiring manager.";
   if (!Number.isInteger(input.headcount) || input.headcount < 1 || input.headcount > 200) e.headcount = "From 1 to 200.";
   if (!(input.salary_min > 0) || !(input.salary_max >= input.salary_min)) e.salary_max = "The top of the range is at least the bottom.";
-  const floor = monthlyMinimum(db, input.location_id);
+  const floor = monthlyMinimum(db, input.location_id, input.target_start || undefined);
   if (floor && input.salary_min > 0 && input.salary_min < floor) e.salary_min = `Below the minimum wage for this branch, ${peso(floor)} a month.`;
   if ((input.description ?? "").trim().length < 20) e.description = "Describe the role: what they'll do and what it takes.";
   const age = ageRequirement(`${input.title} ${input.description}`);
@@ -249,7 +252,7 @@ export function validateOffer(db: Database, v: Viewer, a: Application, input: Of
   else if (a.offer_status === "sent" || a.offer_status === "accepted") e.body = "There's already an offer out.";
   else if (o.status !== "open") e.body = `The opening is ${OPENING_STATUS_LABEL[o.status].toLowerCase()}.`;
   else if (!db.interviews.some((i) => i.application_id === a.id && i.submitted_at)) e.body = "Interview them first: at least one interview needs feedback.";
-  const floor = monthlyMinimum(db, o.location_id);
+  const floor = monthlyMinimum(db, o.location_id, input.start_date || today);
   if (!(input.salary > 0)) e.salary = "Monthly salary.";
   else if (floor && input.salary < floor) e.salary = `Below the minimum wage for this branch, ${peso(floor)} a month.`;
   else if (input.salary < o.salary_min || input.salary > o.salary_max) e.salary = `Outside the approved range, ${peso(o.salary_min)} to ${peso(o.salary_max)}. Change the opening first.`;

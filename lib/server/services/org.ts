@@ -2,6 +2,7 @@
 import "server-only";
 
 import { z } from "zod";
+import { regionInfo } from "@/lib/regions";
 import type { Client, Department, Employee, Location } from "@/lib/types";
 import { type Ctx, requirePrivileged, requireScope } from "../context";
 import { conflict, invalid, notFound } from "../errors";
@@ -57,12 +58,16 @@ export const SaveBranch = z.object({
   timezone: z.string().default("Asia/Manila"),
   is_remote: z.boolean().default(false),
   ph_region: z.enum(REGIONS).nullable().default(null),
+  wage_category: z.string().trim().max(40).nullable().default(null),
 });
 function checkBranch(all: Location[], b: z.infer<typeof SaveBranch>, id: string | null) {
   if (all.some((x) => x.id !== id && x.name.toLowerCase() === b.name.toLowerCase())) throw invalid({ name: `There's already a ${b.name} branch.` });
   try { new Intl.DateTimeFormat("en-US", { timeZone: b.timezone }); } catch { throw invalid({ timezone: "Not an IANA time zone, like Asia/Manila." }); }
   if (b.ph_region && b.country_code !== "PH") throw invalid({ ph_region: "A region applies to branches in the Philippines (country_code PH)." });
   if (b.country_code === "PH" && !b.is_remote && !b.ph_region) throw invalid({ ph_region: "Philippine branches need a region for the minimum wage." });
+  if (b.wage_category && (!b.ph_region || !regionInfo(b.ph_region)?.categories.some((c) => c.key === b.wage_category))) {
+    throw invalid({ wage_category: b.ph_region ? `Region ${b.ph_region} has no ${b.wage_category} category. Use one of: ${regionInfo(b.ph_region)!.categories.map((c) => c.key).join(", ")}.` : "A wage category needs a region." });
+  }
 }
 export async function createBranch(ctx: Ctx, body: unknown) {
   requirePrivileged(ctx, "employees:write");
