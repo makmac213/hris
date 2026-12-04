@@ -27,7 +27,8 @@ export const RULES = {
   nightStart: 22 * 60,
   nightEnd: 6 * 60,
   // RA 11199 (SSS): 15% of the monthly salary credit; employee 5%, employer 10%. MSC ₱5,000–₱35,000 in ₱500 steps.
-  sss: { employee: 0.05, employer: 0.1, mscMin: 5000, mscMax: 35000, step: 500, ecLow: 10, ecHigh: 30 },
+  // Contributions on the part of the MSC above regularMax go to the member's Mandatory Provident Fund (MPF, formerly WISP).
+  sss: { employee: 0.05, employer: 0.1, mscMin: 5000, mscMax: 35000, step: 500, ecLow: 10, ecHigh: 30, regularMax: 20000 },
   // RA 11223 (UHC Act): 5% of basic salary, floor ₱10,000, ceiling ₱100,000, shared equally.
   philhealth: { rate: 0.05, floor: 10000, ceiling: 100000 },
   // RA 9679, HDMF Circular 460: 2% each on up to ₱10,000 (1% employee share at ₱1,500 and below).
@@ -149,6 +150,12 @@ export function belowMinimumWage(c: Compensation, shift: ShiftCode | undefined, 
 export function sssMsc(monthlyComp: number) {
   const { mscMin, mscMax, step } = RULES.sss;
   return Math.min(mscMax, Math.max(mscMin, mscMin + step * Math.floor((monthlyComp - (mscMin - step / 2)) / step)));
+}
+
+/** How a salary credit splits between regular SS (up to ₱20,000) and the Mandatory Provident Fund (the rest). */
+export function sssSplit(msc: number) {
+  const regular = Math.min(msc, RULES.sss.regularMax), mpf = Math.max(0, msc - RULES.sss.regularMax);
+  return { regularMsc: regular, mpfMsc: mpf, ssEe: regular * RULES.sss.employee, ssEr: regular * RULES.sss.employer, mpfEe: mpf * RULES.sss.employee, mpfEr: mpf * RULES.sss.employer };
 }
 
 /** One month's contributions. SSS and Pag-IBIG use monthly compensation; PhilHealth uses monthly basic salary. */
@@ -866,7 +873,7 @@ export function computePayslip(db: Database, employee: Employee, period: Payroll
       const part = (k: keyof typeof alreadyFirst) => Math.max(0, month[k] * share - alreadyFirst[k]);
       const when = timing === "split" ? (second ? (firstHadPay ? "rest of the month" : "whole month") : "half this cutoff") : "whole month";
       const lines: [string, string, number, number, boolean, string][] = [
-        ["sss", "SSS", part("sssEe"), part("sssEr"), es.employerPaysSss, `5% of ₱${month.msc.toLocaleString("en-PH")} salary credit (${sssBasisNote}), ${when}`],
+        ["sss", "SSS", part("sssEe"), part("sssEr"), es.employerPaysSss, `5% of ₱${month.msc.toLocaleString("en-PH")} salary credit (${sssBasisNote}), ${when}${month.msc > RULES.sss.regularMax ? `; the part on ₱${(month.msc - RULES.sss.regularMax).toLocaleString("en-PH")} goes to your MPF savings` : ""}`],
         ["philhealth", "PhilHealth", part("phEe"), part("phEr"), es.employerPaysPh, `2.5% of basic salary, ${when}`],
         ["pagibig", "Pag-IBIG", part("pagEe"), part("pagEr"), es.employerPaysPag, `2% up to ₱10,000, ${when}`],
       ];

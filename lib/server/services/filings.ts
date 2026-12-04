@@ -6,7 +6,7 @@ import { z } from "zod";
 import type { EmployeeStatutory } from "@/lib/types";
 import {
   alphalistDat, annualFilings, bankFile, bankLines, bir1601cPdf, bir2316Pdf, cleanRegistration, cleanStatutory, EMPTY_STATUTORY,
-  monthlyFilings, pagibigMcrf, payslipPdf, philhealthRf1, readiness, registrationOf, sssR3, thirteenthCsv, type FileOut, type FilingKind,
+  monthlyFilings, pagibigMcrf, payslipPdf, philhealthRf1, readiness, registrationOf, sssBreakdownCsv, sssR3, thirteenthCsv, type FileOut, type FilingKind,
 } from "@/lib/filings";
 import { slipFor } from "@/lib/payslips";
 import { type Ctx, isPrivileged, requirePrivileged, requireScope, requireSomeoneElse, selfId } from "../context";
@@ -99,6 +99,7 @@ export async function getFiling(ctx: Ctx, kind: string, query: unknown) {
   const q = parse(FileQuery, query);
   const db = await ctx.repo.snapshot(ctx.orgId);
   const need = <T>(v: T | undefined, field: string): T => { if (v === undefined) throw invalid({ [field]: "Required for this file." }); return v; };
+  if (kind === "sss-breakdown") return asFile(sssBreakdownCsv(db, need(q.month, "month"), ctx.now));
   switch (kind as FilingKind) {
     case "sss-r3": return asFile(sssR3(db, need(q.month, "month"), ctx.now));
     case "philhealth-rf1": return asFile(philhealthRf1(db, need(q.month, "month"), ctx.now));

@@ -4,7 +4,7 @@
 
 import type { Database, Employee, EmployeeStatutory, EmployerRegistration, PayrollPeriod } from "./types";
 import { displayName, formatDate } from "./format";
-import { RULES, periodFor, type Payslip } from "./payroll";
+import { RULES, periodFor, sssSplit, type Payslip } from "./payroll";
 import { finalPay } from "./finalpay";
 import { slipFor } from "./payslips";
 import { annualSummary, type AnnualSummary } from "./yearend";
@@ -107,7 +107,9 @@ export interface RemitRow {
   employee: Employee;
   ids: EmployeeStatutory;
   monthlySalary: number; // basic monthly rate, for PhilHealth and Pag-IBIG
-  sssEe: number; sssEr: number; ec: number; // sssEr excludes EC
+  sssEe: number; sssEr: number; ec: number; // sssEr excludes EC; both include the MPF part
+  msc: number; // the month's SSS salary credit
+  mpfEe: number; mpfEr: number; // the part of sssEe and sssEr on the salary credit above ₱20,000 (Mandatory Provident Fund)
   phEe: number; phEr: number;
   pagEe: number; pagEr: number; pagVoluntary: number;
   hired: string | null; // start date if it falls in the month
@@ -131,9 +133,11 @@ export function remittance(db: Database, month: string, nowIso: string, include:
     const sssEe = ee("sss");
     const msc = sssEe / RULES.sss.employee;
     const ec = sssEe > 0 ? (msc < 15000 ? RULES.sss.ecLow : RULES.sss.ecHigh) : 0;
+    const mpfShare = msc > 0 ? sssSplit(msc).mpfMsc / msc : 0;
     const row: RemitRow = {
       employee: e, ids: statutoryOf(db, e.id), monthlySalary: r2(slips[0].comp.pay_basis === "monthly" ? slips[0].comp.rate : slips[0].comp.rate * 8 * 261 / 12),
       sssEe: r2(sssEe), sssEr: r2(er("sss") - ec), ec,
+      msc: r2(msc), mpfEe: r2(sssEe * mpfShare), mpfEr: r2((er("sss") - ec) * mpfShare),
       phEe: r2(ee("philhealth")), phEr: r2(er("philhealth")),
       pagEe: r2(ee("pagibig")), pagEr: r2(er("pagibig")), pagVoluntary: r2(slips.reduce((n, s) => n + sumKey(s.contributions, "pagibig-voluntary"), 0)),
       hired: e.start_date.startsWith(month) ? e.start_date : null,
@@ -239,6 +243,30 @@ export function sssR3(db: Database, month: string, nowIso: string, include?: (e:
   const ec = r2(rows.reduce((n, r) => n + r.ec, 0));
   lines.push(`99${three(ss, 12)}${three(ec, 10)}${String(rows.length).padStart(6, "0")}`);
   return { filename: `R3_${digits(reg.sss_employer_no) || "employer"}_${month.replace("-", "")}.txt`, contentType: "text/plain; charset=us-ascii", body: `${lines.join("\r\n")}\r\n` };
+}
+
+/**
+ * The month's SSS contributions per member, with regular SS and the Mandatory Provident Fund (MPF) apart, for checking
+ * against the payment reference (PRN) and the member's SSS record. The R-3 itself carries them together.
+ */
+export function sssBreakdownCsv(db: Database, month: string, nowIso: string, include?: (e: Employee) => boolean): FileOut {
+  const reg = registrationOf(db);
+  const rows = remittance(db, month, nowIso, include).filter((r) => r.sssEe + r.sssEr > 0);
+  const line = (r: RemitRow) => {
+    const ssEe = r2(r.sssEe - r.mpfEe), ssEr = r2(r.sssEr - r.mpfEr);
+    return [digits(r.ids.sss_no), r.employee.last_name, r.employee.first_name, r.msc, ssEe, ssEr, r.mpfEe, r.mpfEr, r.ec, r2(r.sssEe + r.sssEr + r.ec)];
+  };
+  const body = rows.map(line);
+  const sum = (i: number) => r2(body.reduce((n, x) => n + Number(x[i]), 0));
+  return {
+    filename: `SSS_breakdown_${digits(reg.sss_employer_no) || "employer"}_${month.replace("-", "")}.csv`,
+    contentType: "text/csv; charset=utf-8",
+    body: csv([
+      ["SSS number", "Last name", "First name", "Salary credit", "Regular SS employee", "Regular SS employer", "MPF employee", "MPF employer", "EC", "Total"],
+      ...body,
+      ["Total", "", "", "", sum(4), sum(5), sum(6), sum(7), sum(8), sum(9)],
+    ]),
+  };
 }
 
 // ---- PhilHealth RF-1 -------------------------------------------------------------------------
@@ -511,7 +539,7 @@ export interface FilingInfo { kind: FilingKind; agency: string; title: string; w
 export function monthlyFilings(db: Database, month: string): FilingInfo[] {
   const reg = registrationOf(db);
   return [
-    { kind: "sss-r3", agency: "SSS", title: "R-3 contribution collection list", what: "Text file for the SSS contribution upload, with SS and EC per member.", due: sssDue(month), per: "month" },
+    { kind: "sss-r3", agency: "SSS", title: "R-3 contribution collection list", what: "Text file for the SSS contribution upload, with SS (MPF included) and EC per member. The SS and MPF file splits them, for checking against the PRN.", due: sssDue(month), per: "month" },
     { kind: "philhealth-rf1", agency: "PhilHealth", title: "RF-1 remittance report", what: "CSV for the PhilHealth EPRS upload, with personal and employer shares.", due: philhealthDue(month, reg.philhealth_employer_no), per: "month" },
     { kind: "pagibig-mcrf", agency: "Pag-IBIG", title: "MCRF contribution remittance", what: "CSV for the Pag-IBIG eSRS upload, with employee, employer and voluntary shares.", due: pagibigDue(month, reg.registered_name), per: "month" },
     { kind: "bir-1601c", agency: "BIR", title: "1601-C worksheet", what: "PDF with the return's items for tax withheld on compensation, to copy into eFPS or eBIRForms.", due: bir1601cDue(month), per: "month" },
