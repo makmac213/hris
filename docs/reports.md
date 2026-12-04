@@ -100,7 +100,7 @@ The charts follow the dataviz method:
 
 ## Not yet
 
-- The official upload formats: the SSS R-3, the PhilHealth RF-1, the Pag-IBIG MCRF, and the BIR alphalist DAT file and eFPS.
+- eFPS and eBIRForms XML. (The SSS R-3, PhilHealth RF-1, Pag-IBIG MCRF and BIR alphalist DAT files are on Government filings: [filings.md](filings.md).)
 - Scheduled reports by email.
 - Saved filters.
 - Reports over imported history from before the app.

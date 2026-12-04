@@ -3,6 +3,7 @@
 // thing between a person and someone else's pay, documents or cases. The rules are the API's (lib/server/services):
 // each table goes through the same access functions the API uses.
 
+import { DEFAULT_EMPLOYER_REGISTRATION } from "./filings";
 import { canApprove } from "./approvals";
 import { feedFor } from "./announcements";
 import { claimAccess } from "./benefits";
@@ -88,6 +89,9 @@ export function visibleTo(db: Database, me: Employee, nowIso: string): Database 
     correction_requests: db.correction_requests.filter((r) => team(r.employee_id)),
     payslips: own(db.payslips),
     employee_payroll_settings: own(db.employee_payroll_settings),
+    // Government numbers and bank accounts: the person, admin and HR. The employer's registrations: admin and HR.
+    employee_statutory: own(db.employee_statutory ?? []),
+    employer_registration: hr ? db.employer_registration : { ...DEFAULT_EMPLOYER_REGISTRATION, registered_name: db.employer_registration?.registered_name ?? "" },
     pay_items: own(db.pay_items),
     // Operations sees approved leave for the schedule, never the reason.
     leave_requests: db.leave_requests.filter((r) => team(r.employee_id) || (scheduler && r.status === "approved")).map((r) => (team(r.employee_id) ? r : { ...r, reason: "" })),

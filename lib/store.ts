@@ -35,7 +35,8 @@ import {
 import { planChange, validateDomain, validatePlanChange, validateSso, type SsoInput } from "./saas";
 import { buildAnnouncement, validateAnnouncement, type AnnouncementInput } from "./announcements";
 import { buildDocument, probationPatch, returnedNotice, reviewed, validateDocument, validateReview, validateType, type NewDocumentInput, type ReviewInput } from "./documents";
-import type { Organization, PlanId, ClaimType, HmoPlan, Competency, Goal, PerformanceReview, ReviewCycle, ReviewKind, DisciplinaryCase, OffenseType, DocumentType, Loan, LoanPayment, LoanSettings, ApprovalSettings, Client, Department, Location, ScheduleSettings, LeaveAdjustment, LeaveRequest, LeaveType, SeparationReason, AppRole, Compensation, CorrectionKind, CorrectionRequest, Database, Employee, EmployeePayrollSettings, OnboardingCase, OnboardingTask, OvertimeRequest, PayItem, PayItemType, PayrollSettings, ShiftCode, TimeRecord } from "./types";
+import { cleanRegistration, cleanStatutory, EMPTY_STATUTORY, type StatutoryInput } from "./filings";
+import type { EmployerRegistration, Organization, PlanId, ClaimType, HmoPlan, Competency, Goal, PerformanceReview, ReviewCycle, ReviewKind, DisciplinaryCase, OffenseType, DocumentType, Loan, LoanPayment, LoanSettings, ApprovalSettings, Client, Department, Location, ScheduleSettings, LeaveAdjustment, LeaveRequest, LeaveType, SeparationReason, AppRole, Compensation, CorrectionKind, CorrectionRequest, Database, Employee, EmployeePayrollSettings, OnboardingCase, OnboardingTask, OvertimeRequest, PayItem, PayItemType, PayrollSettings, ShiftCode, TimeRecord } from "./types";
 import { type AssignmentInput, assignmentId, checkAssignments, leaveNotifications, lockReason, scheduleFor, toAssignments, workDateFor as workDateForDb } from "./schedule";
 import { buildOnboardingTasks, ORG_ID, seed, TEMPLATE_ID, TODAY } from "./mock-data";
 import { probationEndFor } from "./employment";
@@ -514,6 +515,25 @@ export function setEmployeePayrollSettings(employeeId: string, patch: Partial<Om
   const { employee_id: _e, ...body } = next;
   commit({ ...db, employee_payroll_settings: [...db.employee_payroll_settings.filter((s) => s.employee_id !== employeeId), next] },
     () => api("PATCH", `/employees/${encodeURIComponent(employeeId)}/payroll-settings`, body));
+}
+
+/** Government numbers and bank account (lib/filings.ts checks them). Admin and HR. Returns errors by field. */
+export function setStatutory(employeeId: string, input: StatutoryInput): Record<string, string> {
+  const { value, errors } = cleanStatutory(input);
+  if (Object.keys(errors).length) return errors;
+  const existing = db.employee_statutory.find((s) => s.employee_id === employeeId) ?? EMPTY_STATUTORY(employeeId);
+  const next = { ...existing, ...value };
+  commit({ ...db, employee_statutory: [...db.employee_statutory.filter((s) => s.employee_id !== employeeId), next] },
+    () => api("PATCH", `/employees/${encodeURIComponent(employeeId)}/statutory`, value));
+  return {};
+}
+
+/** The company's registrations for the filings. Returns errors by field. */
+export function updateEmployerRegistration(patch: Partial<EmployerRegistration>): Record<string, string> {
+  const { value, errors } = cleanRegistration(patch);
+  if (Object.keys(errors).length) return errors;
+  commit({ ...db, employer_registration: { ...db.employer_registration, ...value } }, () => api("PATCH", "/employer-registration", value));
+  return {};
 }
 
 export function updateCompensation(employeeId: string, patch: Partial<Pick<Compensation, "pay_basis" | "rate" | "is_managerial">>) {

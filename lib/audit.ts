@@ -29,6 +29,8 @@ const PRIVATE: Record<string, string[]> = {
   leave_requests: ["reason", "decision_note"],
   time_records: ["photo_path", "latitude", "longitude", "accuracy_m"],
   employees: ["phone", "birth_date"],
+  employee_statutory: ["tin", "sss_no", "philhealth_no", "pagibig_mid", "bank_account_no", "bank_account_name"],
+  employer_registration: ["payroll_account_no"],
 };
 export const isPrivateField = (entity: string, field: string) => !!PRIVATE[entity]?.includes(field);
 
@@ -45,7 +47,7 @@ const ENTITY: Record<string, string> = {
   pay_items: "Pay item", pay_item_types: "Pay type", leave_types: "Leave type", shift_codes: "Shift code", shift_assignments: "Shift",
   departments: "Department", locations: "Branch", clients: "Client", employment_events: "Employment event", onboarding_cases: "Onboarding",
   onboarding_tasks: "Onboarding task", employee_payroll_settings: "Payroll override", leave_adjustments: "Leave adjustment",
-  loans: "Loan", employee_documents: "Document", document_types: "Document type", offense_types: "Offense", disciplinary_cases: "Discipline case", competencies: "Competency", review_cycles: "Review cycle", goals: "Goal", performance_reviews: "Review", sso_domains: "Sign-in domain", invoices: "Invoice", announcements: "Announcement", announcement_receipts: "Announcement receipt", organization: "Company account", resignations: "Resignation", offboarding_cases: "Offboarding case", clearance_items: "Clearance item", assets: "Asset", coe_requests: "COE request", hmo_plans: "HMO plan", hmo_enrollments: "HMO enrollment", dependents: "Dependent", claim_types: "Claim type", claims: "Claim", job_openings: "Opening", candidates: "Candidate", applications: "Application", interviews: "Interview", loan_payments: "Loan payment", loan_settings: "Loan policy", payroll_settings: "Payroll settings", schedule_settings: "Scheduling rules", approval_settings: "Approval roles", holidays: "Holiday",
+  loans: "Loan", employee_documents: "Document", document_types: "Document type", offense_types: "Offense", disciplinary_cases: "Discipline case", competencies: "Competency", review_cycles: "Review cycle", goals: "Goal", performance_reviews: "Review", sso_domains: "Sign-in domain", invoices: "Invoice", announcements: "Announcement", announcement_receipts: "Announcement receipt", organization: "Company account", resignations: "Resignation", offboarding_cases: "Offboarding case", clearance_items: "Clearance item", assets: "Asset", coe_requests: "COE request", hmo_plans: "HMO plan", hmo_enrollments: "HMO enrollment", dependents: "Dependent", claim_types: "Claim type", claims: "Claim", job_openings: "Opening", candidates: "Candidate", applications: "Application", interviews: "Interview", loan_payments: "Loan payment", loan_settings: "Loan policy", payroll_settings: "Payroll settings", schedule_settings: "Scheduling rules", approval_settings: "Approval roles", holidays: "Holiday", employee_statutory: "Government IDs and bank", employer_registration: "Employer registration",
 };
 export const entityLabel = (t: string) => ENTITY[t] ?? t.replace(/_/g, " ");
 

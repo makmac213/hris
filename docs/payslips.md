@@ -33,6 +33,6 @@ Payroll records, payment slips included, have to be kept for at least three year
 
 ## Not yet
 
-- A generated PDF file from the server, and emailing payslips on pay day.
+- Emailing payslips on pay day. (The PDF is built: [filings.md](filings.md).)
 - Payslips from before this app (imported history).
 - A signed acknowledgment that the employee received the payslip.

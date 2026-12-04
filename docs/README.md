@@ -27,6 +27,7 @@ All planning and documentation for the project lives here. Start with the roadma
 | [SaaS basics](saas.md) | Companies and sign-up, single sign-on, plans and invoices, announcements |
 | [Offboarding](offboarding.md) | Resignations, clearance by area, asset returns, final pay and 2316 deadlines, certificates of employment |
 | [Recruitment](recruitment.md) | Openings, applicants, interviews and feedback, offers, hiring into onboarding, referrals, applicant data retention |
+| [Government filings](filings.md) | SSS, PhilHealth and Pag-IBIG remittance files, BIR 1601-C, alphalist and 2316, the bank file, payslip PDFs, and the government numbers behind them |
 | [Reports and audit trail](reports.md) | HR, executive, payroll and audit reports; who sees which; filters, CSV and PDF export, the API, and the audit log |
 | [Security checkpoint](security-audit.md) | Exploits and vulnerabilities found across the whole HRIS, with severity, fixes, Data Privacy Act duties and the order of work |
 | [Web sign-in](web-sign-in.md) | Signing in, which pages need a session, what each person's browser receives, and the plan for saving through the server |
@@ -51,5 +52,6 @@ Modules:
 | [Benefits and claims](benefits.md) | Built |
 | [Offboarding](offboarding.md) | Built |
 | [SaaS basics](saas.md) | Built |
+| [Government filings](filings.md) | Built |
 
 Write new planning docs here too: one file per topic, linked from this page.

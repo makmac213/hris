@@ -8,6 +8,9 @@ import { payslipsOf } from "@/lib/payslips";
 import { Button, EmptyState } from "@/components/ui";
 import { Payslip } from "./Payslip";
 import { MyLoans } from "@/features/loans/MyLoans";
+import { payslipPdf } from "@/lib/filings";
+import { saveFile } from "@/lib/download";
+import { StatutoryPanel } from "./StatutoryPanel";
 
 const range = (start: string, end: string) => `${formatDate(start).replace(/, \d{4}$/, "")} – ${formatDate(end)}`;
 
@@ -67,7 +70,7 @@ export function MyPayView() {
           <div className="payslip-actions no-print">
             {isEstimate
               ? <span className="muted small">An estimate, not a payslip. You can print it once payroll is finalized.</span>
-              : <Button icon="download" onClick={printSlip}>Print or save as PDF</Button>}
+              : <><Button icon="download" onClick={() => saveFile(payslipPdf(db, slip))}>Download PDF</Button><Button variant="ghost" icon="file" onClick={printSlip}>Print</Button></>}
           </div>
           <div className="print-only payslip-print-head">
             <strong>Halden</strong>
@@ -76,6 +79,7 @@ export function MyPayView() {
           <Payslip slip={slip} showEmployer={false} />
         </section>
       </div>
+      <div className="section no-print"><StatutoryPanel employee={me} canEdit={false} /></div>
       <MyLoans />
     </div>
   );
