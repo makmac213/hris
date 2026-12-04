@@ -123,6 +123,8 @@ NCR is correct: **₱755 under Wage Order No. NCR-28, from September 26, 2026**.
 
 ### M2. DOLE 13th month compliance report
 
+**Status: fixed** (migration 0031). Government filings has the report for each year, due January 15, with a CSV of the figures. See [filings](filings.md#dole-13th-month-pay-compliance-report).
+
 **What the law says.** PD 851; DOLE Labor Advisory No. 21, s. 2026 (signed November 6, 2026) restates that 13th month pay is due by **December 24, 2026** with no deferments, for every rank-and-file employee who worked at least a month, including those who resigned or were terminated. DOLE asks employers to submit a **13th month pay compliance report by January 15** through its online Establishment Report System.
 
 **What the app does.** Computes and pays the 13th month correctly (December 1 to 15 payroll, paid December 20) and pro-rates it in final pay. It doesn't produce the report.
