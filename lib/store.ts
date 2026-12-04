@@ -42,6 +42,7 @@ import { cleanRegistration, cleanStatutory, EMPTY_STATUTORY, type StatutoryInput
 import type { TimekeepingSettings, Holiday, ShiftPattern, MaternityClaim, EmployerRegistration, Organization, PlanId, ClaimType, HmoPlan, Competency, Goal, PerformanceReview, ReviewCycle, ReviewKind, DisciplinaryCase, OffenseType, DocumentType, Loan, LoanPayment, LoanSettings, ApprovalSettings, Client, Department, Location, ScheduleSettings, LeaveAdjustment, LeaveRequest, LeaveType, SeparationReason, AppRole, Compensation, CorrectionKind, CorrectionRequest, Database, Employee, EmployeePayrollSettings, OnboardingCase, OnboardingTask, OvertimeRequest, PayItem, PayItemType, PayrollSettings, ShiftCode, TimeRecord } from "./types";
 import { type AssignmentInput, assignmentId, checkAssignments, leaveNotifications, lockReason, normalizeRestDays, scheduleFor, toAssignments, validateRestDays, workDateFor as workDateForDb } from "./schedule";
 import { type ApplyInput, type PatternInput, newPattern, planPattern, validatePattern } from "./patterns";
+import { applyChangeset, changesetFor, importSummary, planImport, type ImportPlan } from "./import";
 import { type HolidayInput, holidayListBlock, cleanHoliday, removeError as holidayRemoveError, validateHoliday } from "./holidays";
 import { buildOnboardingTasks, ORG_ID, seed, TEMPLATE_ID, TODAY } from "./mock-data";
 import { probationEndFor } from "./employment";
@@ -859,6 +860,20 @@ export function setRestDays(employeeIds: string[], days: number[] | null): strin
   commit({ ...db, employees: db.employees.map((e) => (ids.has(e.id) ? { ...e, rest_days } : e)) },
     () => api("PUT", "/schedule/rest-days", { employee_ids: [...ids], rest_days }));
   return null;
+}
+
+/** Checks a CSV without saving anything (docs/imports.md). */
+export const previewImport = (text: string): ImportPlan => planImport(db, text, TODAY);
+
+/** Saves the good rows of a CSV. Rows with errors are skipped. Returns the counts, or the file's problems. */
+export function importEmployees(text: string): { summary: ReturnType<typeof importSummary> } | { error: string } {
+  const plan = planImport(db, text, TODAY);
+  if (plan.fileErrors.length) return { error: plan.fileErrors.join(" ") };
+  const summary = importSummary(plan);
+  if (!summary.create && !summary.update) return { summary };
+  const cs = changesetFor(db, plan, { orgId: ORG_ID, newId: uid, today: TODAY });
+  commit(applyChangeset(db, cs), () => api("POST", "/imports/employees", { csv: text, dry_run: false }));
+  return { summary };
 }
 
 export function addHoliday(x: HolidayInput): Record<string, string> {

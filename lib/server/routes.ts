@@ -25,6 +25,7 @@ import * as saas from "./services/saas";
 import * as fil from "./services/filings";
 import * as mat from "./services/maternity";
 import * as rot from "./services/rotations";
+import * as imp from "./services/imports";
 
 type Params = Record<string, string>;
 export interface Route {
@@ -55,6 +56,7 @@ export const ROUTES: Route[] = [
   { method: "GET", path: "/me", tag: "People", summary: "The caller: employee and role, or API key and scopes", who: "Anyone", run: (c) => emp.me(c) },
   { method: "GET", path: "/employees", tag: "People", summary: "List employees", who: "Anyone (directory fields); admin and HR see everything", query: emp.ListEmployees, run: (c, _p, q) => emp.listEmployees(c, q) },
   { method: "POST", path: "/employees", tag: "People", summary: "Hire: create an employee, onboarding and probation terms", who: "Admin, HR", body: emp.CreateEmployee, created: true, run: (c, _p, _q, b) => emp.createEmployee(c, b) },
+  { method: "POST", path: "/imports/employees", tag: "People", summary: "Import people and pay from a CSV. Checks every row; dry_run (the default) only previews", who: "Admin, HR", body: imp.ImportBody, run: (c, _p, _q, b) => imp.importEmployees(c, b) },
   { method: "GET", path: "/employees/{id}", tag: "People", summary: "One employee, with legal status and alerts for admin and HR", who: "Anyone; private fields for self, admin and HR", run: (c, p) => emp.getEmployee(c, p.id) },
   { method: "PATCH", path: "/employees/{id}", tag: "People", summary: "Update job, manager, shift and employment terms", who: "Admin, HR", body: emp.UpdateEmployee, run: (c, p, _q, b) => emp.updateEmployee(c, p.id, b) },
   { method: "POST", path: "/employees/{id}/regularize", tag: "People", summary: "Make a probationary or contract employee regular", who: "Admin, HR", run: (c, p) => emp.regularize(c, p.id) },
