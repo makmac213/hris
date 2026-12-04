@@ -86,6 +86,7 @@ export interface Employee {
   /** Face matching: when the person agreed to it, and the punch photo their later photos are compared with. */
   face_consent_at?: string | null;
   face_reference_path?: string | null;
+  privacy_ack_at?: string | null; // when they acknowledged the company's privacy notice (RA 10173 Sec. 16)
   /** Default rest days when operations hasn't scheduled the day: 0 Sunday to 6 Saturday. null or missing: Saturday and Sunday. */
   rest_days?: number[] | null;
   // Philippine employment terms (null for people outside the Philippines)
@@ -133,6 +134,8 @@ export interface TimeRecord {
   device: string | null;
   /** Where the punch was against the office (lib/geofence.ts). Missing on older records. */
   geofence?: GeofenceStatus | null;
+  /** When the photo was deleted at the end of its retention period (lib/privacy.ts). The record and position stay. */
+  photo_purged_at?: string | null;
   distance_m?: number | null;
   /** The face check on the photo (lib/face.ts), and the similarity when a matcher compared it (0 to 100). */
   face?: FaceStatus | null;
@@ -158,6 +161,8 @@ export interface TimekeepingSettings {
   face_match: "off" | "on";
   /** Similarity (0 to 100) at or above which the matcher counts it as the same person. */
   face_threshold: number;
+  /** Days a time photo is kept before it's deleted (lib/privacy.ts). */
+  photo_retention_days?: number;
 }
 
 export interface Compensation {
@@ -1045,6 +1050,10 @@ export interface Organization {
   sso_idp_id: string | null; // Microsoft: the Entra tenant id. SAML: the provider id PinoyHRIS set up. Ties sign-in to the company's own provider.
   sso_required: boolean;
   created_at: string;
+  // The privacy notice (lib/privacy.ts): the Data Protection Officer, and anything the company adds.
+  dpo_name?: string | null;
+  dpo_email?: string | null;
+  privacy_notes?: string | null;
 }
 
 export interface SsoDomain {
