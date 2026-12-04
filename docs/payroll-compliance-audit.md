@@ -151,7 +151,7 @@ Leave, year-end tax, final pay and regional minimum wages are now built. See [le
    - Unworked regular holiday that falls on a rest day for daily-paid staff (**verify**).
    - Rest-day classification for night shifts that cross into a rest day. Only holidays are split at midnight.
 2. **Other pay.** Hazard pay, service charges (RA 11360), COLA, and compressed workweek arrangements.
-3. **Remittance.** SSS, PhilHealth and Pag-IBIG reports and due dates. Loan billing reconciliation.
+3. **Remittance.** Loan billing reconciliation. (The remittance files and due dates are built: [filings.md](filings.md).)
 4. **History.** Year-to-date figures (de minimis ceilings, the ₱90,000 pool, the 13th month base) only cover what's recorded in the app. Year-to-date figures from before go-live are imported as payroll openings (seeded for Manila staff through Oct 31, 2026); a screen to import them is still to build.
 
 ## Verify with a payroll accountant

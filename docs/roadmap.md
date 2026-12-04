@@ -19,30 +19,27 @@
 | 11 | Benefits and claims: HMO plans with eligibility, enrollment and dependents (spouse, children, and parents or siblings for single employees, with age limits); extra dependents as a consented payroll deduction; expense claims with limits and receipts, decided by the usual approvers and paid untaxed with the next payroll; allowances shown with the rest | [benefits.md](benefits.md) |
 | 12 | Offboarding: resignations with 30 days' notice or an agreed waiver; a case per separation with clearance by area (team, IT, finance, admin, HR) and a return item per company asset; the final pay deadline (30 days) and the 2316, never held by clearance; the asset register; certificates of employment within 3 days, without the reason for leaving | [offboarding.md](offboarding.md) |
 | 13 | SaaS basics: companies as tenants with sign-up and the Philippine defaults; single sign-on with Google, Microsoft or SAML on verified domains, optionally required; per-employee plans with monthly invoices, 12% VAT and a read-only state when unpaid; announcements by branch, department or client, with read and acknowledgement tracking | [saas.md](saas.md) |
+| 14 | Payroll completeness: SSS R-3, PhilHealth RF-1 and Pag-IBIG MCRF files; BIR 1601-C worksheet, 1604-C alphalist DAT and 2316 PDFs; bank credit file; payslip PDF; government numbers and bank accounts per person, and the employer registration | [filings.md](filings.md) |
 
 ## Next
 
-The remaining gaps, built in this order, one pull request each:
+Checked against `main` on December 4, 2026. Built in this order, one pull request each:
 
-1. Loans and deductions (done, phase 6)
-2. Employee documents (201 file) with expiry alerts (done, phase 7)
-3. Discipline and incidents: notices to explain, hearings and sanctions under due process (done, phase 8)
-4. Performance: goals, reviews and probationary evaluations before regularization (done, phase 9)
-5. Recruitment: openings, applicants and offers into onboarding (done, phase 10)
-6. Benefits and claims: HMO and dependents, reimbursements, allowances (done, phase 11)
-7. Offboarding: clearance, asset return and the certificate of employment (done, phase 12)
-8. SaaS basics: multi-company tenants, single sign-on, subscription billing and announcements (done, phase 13)
+1. **Payroll completeness** (phase 14, [filings.md](filings.md)): remittance files for SSS, PhilHealth and Pag-IBIG; BIR 1601-C, 1604-C alphalist DAT and 2316 PDF; bank file export; payslip PDF.
+2. **Leave:** a team leave calendar; half-day leave as morning or afternoon (half days exist, without the choice); maternity leave SSS reimbursement tracking.
+3. **Scheduling:** shift rotations (a pattern painted over weeks in one go) and default rest days other than the weekend (today a person's default is Monday to Friday, and only days operations schedules can differ); holiday calendars by branch (local special days).
+4. **Timekeeping:** geofencing against office locations (GPS is recorded but not checked against a place); face match on the time photo.
+5. **Imports:** employees and compensation from CSV.
 
-- **REST API** (`/api/v1`): built against the in-memory store. Next, connect Supabase, then move the web screens onto the same services. See [api.md](api.md).
+Still open after these, not scheduled yet:
 
-- **Supabase:** auth, persistence, RLS, storage for photos, server-side payroll. See [architecture](architecture.md#moving-to-supabase).
-- **Payroll completeness:** official remittance file formats for SSS, PhilHealth and Pag-IBIG; BIR file formats (1601-C, alphalist DAT files, 2316 PDF); double holidays; hazard pay and service charges; a go-live import screen for year-to-date figures; bank file export; payslip PDF. Full list in the [compliance audit](payroll-compliance-audit.md#not-covered-yet).
-- **Leave:** maternity leave SSS reimbursement tracking; leave calendars for teams; half-day morning or afternoon choice.
-- **Scheduling:** shift templates and swaps, headcount targets per client and hour, email or push notifications ([scheduling](scheduling.md#not-yet)); per-employee holiday calendars by location (local special days); wage order tiers below the regional maximum (by sector and establishment size).
-- **Timekeeping:** geofencing against office locations, liveness or face match on the photo.
-- **Reports:** official SSS R-3, PhilHealth RF-1 and Pag-IBIG MCRF files, BIR alphalist DAT files, scheduled email delivery, saved filters ([reports](reports.md#not-yet)).
-- **Imports:** employees and compensation from CSV.
+- **Payroll:** double holidays, hazard pay and service charges, a go-live import screen for year-to-date figures, eFPS and eBIRForms XML, per-bank fixed-width bank layouts ([compliance audit](payroll-compliance-audit.md#not-covered-yet)).
+- **Scheduling:** shift swaps, headcount targets per client and hour, email or push notifications ([scheduling](scheduling.md#not-yet)); wage order tiers below the regional maximum.
+- **Reports:** scheduled email delivery and saved filters ([reports](reports.md#not-yet)).
+- **Sign-off:** the payroll rules and the filing layouts need a Philippine payroll accountant's review before real use.
+
+Done since the last update: the REST API runs on Supabase, the web screens save through it ([web sign-in](web-sign-in.md)), and phases 6 to 13.
 
 ## Known gaps in the prototype
 
-No persistence (a reload resets the data), no real sign-in (roles come from the switcher), and the payroll rules need sign-off from a Philippine payroll accountant before real use (see [payroll rules](payroll-rules.md)).
+The prototype (`HALDEN_DATA=memory`) has no persistence and uses the view-as switcher; the signed-in app uses Supabase. The payroll rules and filing layouts need sign-off from a Philippine payroll accountant before real use (see [payroll rules](payroll-rules.md)).

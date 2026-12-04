@@ -907,6 +907,42 @@ export type PlanId = "standard" | "plus";
 export type AccountStatus = "trial" | "active" | "cancelled"; // past due and read-only are worked out from invoices
 export type SsoProvider = "password" | "google" | "microsoft" | "saml";
 
+export type Sex = "M" | "F";
+
+/**
+ * Government numbers and the payroll bank account, needed for the remittance files, BIR returns and the bank file.
+ * Private: the person, admin and HR. Numbers are stored as digits only.
+ */
+export interface EmployeeStatutory {
+  employee_id: string;
+  middle_name: string | null; // the agencies' files ask for it
+  sex: Sex | null; // PhilHealth asks for it
+  tin: string | null; // 9 digits
+  sss_no: string | null; // 10 digits
+  philhealth_no: string | null; // PIN, 12 digits
+  pagibig_mid: string | null; // MID, 12 digits
+  bank_code: string | null; // one of BANKS in lib/filings.ts
+  bank_account_no: string | null; // digits
+  bank_account_name: string | null; // as the bank has it, if different from the person's name
+}
+
+/** The employer's registrations, for the remittance files and BIR forms. One per organization; admin and HR. */
+export interface EmployerRegistration {
+  registered_name: string; // as registered with the BIR; falls back to the company's legal name
+  tin: string; // 9 digits
+  branch_code: string; // 4 digits, "0000" for the head office
+  rdo_code: string; // 3 digits
+  address: string;
+  zip_code: string;
+  sss_employer_no: string; // 10 digits
+  philhealth_employer_no: string; // PEN, 12 digits
+  pagibig_employer_no: string; // 12 digits
+  payroll_bank: string; // bank code, for the bank file
+  payroll_account_no: string; // the company's funding account
+  signatory_name: string; // signs the 2316 and the 1601-C
+  signatory_title: string;
+}
+
 export interface Organization {
   id: string;
   name: string;
@@ -1016,6 +1052,8 @@ export interface Database {
   loans: Loan[];
   loan_payments: LoanPayment[];
   loan_settings: LoanSettings;
+  employee_statutory: EmployeeStatutory[];
+  employer_registration: EmployerRegistration;
   offense_types: OffenseType[];
   disciplinary_cases: DisciplinaryCase[];
   competencies: Competency[];

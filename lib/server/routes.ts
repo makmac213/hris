@@ -22,6 +22,7 @@ import * as rec from "./services/recruitment";
 import * as ben from "./services/benefits";
 import * as off from "./services/offboarding";
 import * as saas from "./services/saas";
+import * as fil from "./services/filings";
 
 type Params = Record<string, string>;
 export interface Route {
@@ -241,6 +242,14 @@ export const ROUTES: Route[] = [
   { method: "POST", path: "/loan-requests", tag: "Loans", summary: "Ask for a cash advance or company loan, within company policy", who: "The person", body: loans.LoanRequestBody, created: true, run: (c, _p, _q, b) => loans.requestLoan(c, b) },
   { method: "GET", path: "/loan-settings", tag: "Loans", summary: "Company policy for loan and advance requests", who: "Anyone", run: (c) => loans.getSettings(c) },
   { method: "PATCH", path: "/loan-settings", tag: "Loans", summary: "Change the policy for loan and advance requests", who: "Admin, HR", body: loans.LoanSettingsBody, run: (c, _p, _q, b) => loans.putSettings(c, b) },
+  { method: "GET", path: "/payslips/{id}/pdf", tag: "Payroll", summary: "One payslip as a PDF (id is period_id:employee_id)", who: "Self, admin, HR", run: (c, p) => fil.payslipFile(c, p.id) },
+  { method: "GET", path: "/employer-registration", tag: "Filings", summary: "The company's TIN, RDO, SSS, PhilHealth and Pag-IBIG numbers, payroll bank and signatory", who: "Admin, HR", run: (c) => fil.getRegistration(c) },
+  { method: "PATCH", path: "/employer-registration", tag: "Filings", summary: "Change the company's registrations", who: "Admin, HR", body: fil.RegistrationBody, run: (c, _p, _q, b) => fil.putRegistration(c, b) },
+  { method: "GET", path: "/employees/{id}/statutory", tag: "Filings", summary: "One person's TIN, SSS, PhilHealth and Pag-IBIG numbers and payroll bank account", who: "Self, admin, HR", run: (c, p) => fil.getStatutory(c, p.id) },
+  { method: "PATCH", path: "/employees/{id}/statutory", tag: "Filings", summary: "Change one person's government numbers or bank account. Numbers are checked for length and kept as digits", who: "Admin, HR; never their own", body: fil.StatutoryBody, run: (c, p, _q, b) => fil.putStatutory(c, p.id, b) },
+  { method: "GET", path: "/filings", tag: "Filings", summary: "What's due for a month and a year, with what each file is still missing", who: "Admin, HR", query: fil.FilingsQuery, run: (c, _p, q) => fil.listFilings(c, q) },
+  { method: "GET", path: "/filings/{kind}", tag: "Filings", summary: "Download a file: sss-r3, philhealth-rf1, pagibig-mcrf, bir-1601c (month); bir-alphalist (year, schedule 1 or 2), bir-2316 (year, optional employee_id); bank-file (period_id)", who: "Admin, HR", query: fil.FileQuery, run: (c, p, q) => fil.getFiling(c, p.kind, q) },
+  { method: "GET", path: "/payroll-periods/{id}/bank-summary", tag: "Filings", summary: "Net pay per account for a period, and who has no account yet", who: "Admin, HR", run: (c, p) => fil.bankSummary(c, p.id) },
   { method: "GET", path: "/year-end/{year}", tag: "Payroll", summary: "Annualization and BIR 2316 figures", who: "Admin, HR", run: (c, p) => pay.yearEnd(c, p.year) },
 ];
 

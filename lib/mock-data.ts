@@ -1,4 +1,5 @@
 import type {
+  EmployeeStatutory, EmployerRegistration,
   Announcement,
   Asset,
   Loan,
@@ -706,6 +707,28 @@ for (const e of employees.filter((x) => x.department_id === "dep-ops" && x.clien
   }
 }
 
+// Government numbers and bank accounts for the sample people (fictional). Two are left without them, so the
+// filings page shows what's missing.
+const MIDDLE = ["Santos", "Reyes", "Cruz", "Bautista", "Garcia", "Mendoza", "Torres", "Villanueva", "Ramos", "Aquino"];
+const BANK_CYCLE = ["BDO", "BDO", "BPI", "MBTC", "BDO", "UBP"];
+const employee_statutory: EmployeeStatutory[] = employees.filter((e) => !["e47", "e48"].includes(e.id)).map((e, i) => {
+  const n = Number(e.id.slice(1));
+  const d = (len: number, seed: number) => String((seed * 7919 + n * 104729) % 10 ** len).padStart(len, "0");
+  return {
+    employee_id: e.id, middle_name: MIDDLE[n % MIDDLE.length],
+    sex: e.pronouns?.startsWith("she") ? "F" : e.pronouns?.startsWith("he") ? "M" : null,
+    tin: `4${d(8, 11)}`, sss_no: `34${d(8, 13)}`, philhealth_no: `12${d(10, 17)}`, pagibig_mid: `1211${d(8, 19)}`,
+    bank_code: BANK_CYCLE[i % BANK_CYCLE.length], bank_account_no: `00${d(10, 23)}`, bank_account_name: null,
+  };
+});
+
+const employer_registration: EmployerRegistration = {
+  registered_name: "Halden Technologies, Inc.", tin: "009321457", branch_code: "0000", rdo_code: "050",
+  address: "28F One Ayala East Tower, Ayala Avenue, Makati City", zip_code: "1226",
+  sss_employer_no: "0398765432", philhealth_employer_no: "200012345678", pagibig_employer_no: "201234567890",
+  payroll_bank: "BDO", payroll_account_no: "0012345678901", signatory_name: "Marisol Dela Cruz", signatory_title: "VP of People",
+};
+
 export const seed: Database = {
   organization: {
     id: ORG_ID, name: "Halden", legal_name: "Halden Technologies, Inc.", tin: "009-321-457-000", billing_email: "finance@halden.co", plan: "plus", next_plan: null,
@@ -748,6 +771,8 @@ export const seed: Database = {
   loans,
   loan_payments,
   loan_settings: { ...DEFAULT_LOAN_SETTINGS },
+  employee_statutory,
+  employer_registration,
   offense_types: DEFAULT_OFFENSE_TYPES.map((t) => ({ ...t, organization_id: ORG_ID })),
   disciplinary_cases: [],
   competencies: DEFAULT_COMPETENCIES.map((c) => ({ ...c, organization_id: ORG_ID })),

@@ -93,6 +93,10 @@ export async function handle(req: Request, now: () => string = () => new Date().
     // A repeat of something already saved (e.g. the same punch from a second device) answers 200 with the original.
     const status = m.route.created && !(result as { duplicate?: boolean } | null)?.duplicate ? 201 : 200;
     if (idemKey) await auth.repo.putIdempotent(scope, idemKey, { status, body: result, created_at: at });
+    if (result && typeof result === "object" && "__file" in result) {
+      const { __file, filename, contentType } = result as { __file: string | Uint8Array; filename: string; contentType: string };
+      return new Response(__file as BodyInit, { status: 200, headers: { "content-type": contentType, "content-disposition": `attachment; filename="${filename}"`, "x-request-id": requestId, "cache-control": "no-store" } });
+    }
     if (result && typeof result === "object" && "__csv" in result) {
       const { __csv, filename } = result as { __csv: string; filename: string };
       return new Response(__csv, { status: 200, headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="${filename}"`, "x-request-id": requestId, "cache-control": "no-store" } });

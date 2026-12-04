@@ -11,6 +11,7 @@ import { Button, Dialog, EmptyState, Field, Blank } from "@/components/ui";
 import { Choice, Toggle } from "@/features/payroll/SettingsDialog";
 import { LoanDialog, LoanStatus } from "@/features/loans/LoansView";
 import { loanSummary } from "@/lib/loans";
+import { StatutoryPanel } from "@/features/payroll/StatutoryPanel";
 
 
 export function PayTab({ employee }: { employee: Employee }) {
@@ -56,6 +57,8 @@ export function PayTab({ employee }: { employee: Employee }) {
           <div><dt>Voluntary Pag-IBIG</dt><dd className="num">{o?.pagibig_voluntary ? `${peso(o.pagibig_voluntary)} a month, on top of the mandatory share` : "None"}</dd></div>
         </dl>
       </section>
+
+      <StatutoryPanel employee={employee} canEdit={me.id !== employee.id} />
 
       <section className="panel">
         <div className="panel-head"><h2>Allowances, benefits and deductions</h2><Button size="sm" variant="primary" onClick={() => setAdding({})}>Add item</Button></div>

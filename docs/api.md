@@ -125,6 +125,7 @@ These are the same rules as the web app. Admin and HR don't change their own loa
 | `GET /payslips/{id}` | One payslip with its day-by-day time. The id is `period_id:employee_id`. | Self, admin, HR |
 | `GET /year-end/{year}` | Annualization and 2316 figures for everyone | Admin, HR |
 | `GET`, `POST /loans`, `GET`, `PATCH /loans/{id}`, `POST /loans/{id}/payments` | Loans and advances with balance and ledger; entering, pausing, stopping, payments outside payroll. See [loans.md](loans.md#api). | Read: self, admin, HR. Write: admin, HR |
+| `GET /filings`, `GET /filings/{kind}`, `GET`, `PATCH /employer-registration`, `GET`, `PATCH /employees/{id}/statutory`, `GET /payslips/{id}/pdf` | Remittance files, BIR files, the bank file, payslip PDFs, and the numbers behind them. See [filings.md](filings.md#api). | Admin, HR; the person reads their own numbers and payslip PDF |
 | `POST /loan-requests`, `POST /loans/{id}/decision`, `…/{id}/cancel` | Ask for a cash advance or company loan; admin or HR decides; withdraw while waiting | The person; admin and HR decide, never their own |
 | `GET`, `PATCH /loan-settings` | Company policy for requests | Read: anyone. Write: admin, HR |
 | `GET`, `POST /employees/{id}/documents` | The 201 file: each requirement and its state, and the documents. See [documents.md](documents.md#api). | The person, admin, HR. Never managers |
