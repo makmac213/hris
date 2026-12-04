@@ -6,6 +6,7 @@
 
 import { checkPunch, missingOutNotice } from "./punch";
 import { checkLocation, settingsOf } from "./geofence";
+import { photosToPurge } from "./privacy";
 import { canReview as canReviewPunch, initialFace } from "./face";
 import { actorFor, diffDatabases } from "./audit";
 import { issuePayslips } from "./payslips";
@@ -1620,6 +1621,41 @@ export function updateCompany(actorId: string, patch: Partial<Pick<Organization,
   commit({ ...db, organization: { ...db.organization, ...patch, legal_name: patch.legal_name?.trim() || db.organization.legal_name, tin: patch.tin?.trim() || null, billing_email: patch.billing_email?.trim() || null } },
     () => api("PATCH", "/organization", body));
   return {};
+}
+
+// ---- Privacy notice and time photo retention (docs/privacy.md) -----------------------------------
+
+/** The person says they've read the privacy notice. Recorded once. */
+export function acknowledgePrivacy(employeeId: string) {
+  const e = db.employees.find((x) => x.id === employeeId);
+  if (!e || e.privacy_ack_at) return;
+  const at = new Date().toISOString();
+  commit({ ...db, employees: db.employees.map((x) => (x.id === employeeId ? { ...x, privacy_ack_at: at } : x)) }, () => api("PUT", "/me/privacy-ack"));
+}
+
+/** The Data Protection Officer on the notice, and the company's own notes. Admin only. */
+export function updatePrivacyContact(actorId: string, patch: { dpo_name: string; dpo_email: string; privacy_notes: string }): Record<string, string> {
+  if (actorById(actorId).role !== "admin") return { body: "Only admin changes the privacy notice." };
+  const e: Record<string, string> = {};
+  const name = patch.dpo_name.trim(), email = patch.dpo_email.trim(), notes = patch.privacy_notes.trim();
+  if (name && name.length < 2) e.dpo_name = "The officer's full name.";
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) e.dpo_email = "An email address.";
+  if (notes.length > 4000) e.privacy_notes = "At most 4,000 characters.";
+  if (failed(e)) return e;
+  const body = { dpo_name: name || null, dpo_email: email || null, privacy_notes: notes || null };
+  commit({ ...db, organization: { ...db.organization, ...body } }, () => api("PATCH", "/organization", body));
+  return {};
+}
+
+/** Deletes time photos past the retention period. Returns how many went. */
+export function purgeTimePhotos(actorId: string): number {
+  const role = actorById(actorId).role;
+  if (role !== "admin" && role !== "hr") return 0;
+  const due = new Set(photosToPurge(db, today()).map((r) => r.id));
+  if (!due.size) return 0;
+  const at = new Date().toISOString();
+  commit({ ...db, time_records: db.time_records.map((r) => (due.has(r.id) ? { ...r, photo_path: null, photo_purged_at: at } : r)) }, () => api("POST", "/time-records/purge-photos"));
+  return due.size;
 }
 
 export function addSsoDomain(actorId: string, domain: string): Record<string, string> {

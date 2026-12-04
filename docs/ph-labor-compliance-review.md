@@ -108,6 +108,8 @@ NCR is correct: **₱755 under Wage Order No. NCR-28, from September 26, 2026**.
 
 ### H3. No privacy notice where personal data is collected
 
+**Status: fixed** (migration 0029), except "download my data", which is still open. The record-time dialog says what is captured and for how long, and links to the company's privacy notice; everyone is asked to read and acknowledge it; time photos are deleted after a period the company sets (180 days by default). See [privacy](privacy.md).
+
 **What the law says.** The Data Privacy Act (RA 10173) Sec. 16 and its IRR give every data subject the right to be informed of the purpose, scope, retention and recipients **before or at the time** their data is collected. Photos and location are personal information; government ids, health and discipline records are sensitive personal information (Sec. 3(l)), which needs a lawful basis under Sec. 13.
 
 **What the app does.** Time in and time out captures a live photo and GPS position (`features/time/RecordTimeDialog.tsx`) without telling the person why, who sees it or how long it's kept. There is no privacy notice page in the app. The security checkpoint already lists the duties, but they aren't built.

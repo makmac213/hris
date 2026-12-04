@@ -32,6 +32,7 @@ All planning and documentation for the project lives here. Start with the roadma
 | [Maternity benefits](maternity.md) | The SSS maternity benefit: notification, advance, reimbursement and the salary differential |
 | [Rotations, rest days and branch holidays](scheduling-rotations.md) | Default rest days per person, shift rotations applied to a team, and local holidays by branch |
 | [Office geofence and face matching](geofence-and-face.md) | Checking where and by whom time is recorded, and reviewing what's flagged |
+| [Privacy notice](privacy.md) | The notice each company shows its people, the acknowledgement, the Data Protection Officer, and how long time photos are kept |
 | [Importing employees](imports.md) | Adding or updating people and their pay from a CSV, with a checked preview |
 | [Government filings](filings.md) | SSS, PhilHealth and Pag-IBIG remittance files, BIR 1601-C, alphalist and 2316, the bank file, payslip PDFs, and the government numbers behind them |
 | [Reports and audit trail](reports.md) | HR, executive, payroll and audit reports; who sees which; filters, CSV and PDF export, the API, and the audit log |
@@ -63,6 +64,7 @@ Modules:
 | [Leave calendar](leave-calendar.md) and [maternity benefits](maternity.md) | Built |
 | [Rotations, rest days and branch holidays](scheduling-rotations.md) | Built |
 | [Office geofence and face matching](geofence-and-face.md) | Built |
+| [Privacy notice](privacy.md) | Built |
 | [Importing employees](imports.md) | Built |
 
 Write new planning docs here too: one file per topic, linked from this page.
