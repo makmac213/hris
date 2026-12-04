@@ -26,7 +26,7 @@ const sqlName = (t: Table) => SQL_NAME[t] ?? t;
 const ORG_TABLES: Table[] = ["sso_domains", "invoices", "announcements", "announcement_receipts", "resignations", "offboarding_cases", "clearance_items", "assets", "coe_requests", "hmo_plans", "hmo_enrollments", "dependents", "claim_types", "claims", "job_openings", "candidates", "applications", "interviews", "loans", "document_types", "offense_types", "disciplinary_cases", "competencies", "review_cycles", "goals", "performance_reviews", "departments", "locations", "clients", "employees", "shift_codes", "time_records", "holidays", "payroll_periods", "payslips", "pay_item_types", "audit_log", "leave_types", "shift_assignments", "notifications", "shift_patterns"];
 const EMPLOYEE_TABLES: Table[] = [
   "employment_events", "employee_documents", "onboarding_cases", "compensation", "overtime_requests", "correction_requests",
-  "employee_payroll_settings", "pay_items", "leave_requests", "leave_adjustments", "payroll_openings", "loan_payments", "employee_statutory", "maternity_claims",
+  "employee_payroll_settings", "pay_items", "leave_requests", "leave_adjustments", "payroll_openings", "loan_payments", "employee_statutory", "maternity_claims", "extra_time_reviews",
 ];
 const OTHER_TABLES: Table[] = ["onboarding_template_tasks", "onboarding_tasks"];
 

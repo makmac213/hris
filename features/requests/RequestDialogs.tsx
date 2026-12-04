@@ -8,6 +8,7 @@ import type { CorrectionKind, Employee, ShiftCode } from "@/lib/types";
 import { holidayFor, isDayOff } from "@/lib/holidays";
 import { scheduleFor } from "@/lib/schedule";
 import { Button, Dialog, Field } from "@/components/ui";
+import { OVERTIME_POLICY } from "@/lib/extratime";
 
 
 /** Turns a local date + "HH:MM" into an instant; an end time at or before the start rolls to the next day. */
@@ -82,6 +83,10 @@ export function OvertimeDialog({ employee, shift, managerial, initialDate, onClo
             {(id, d) => <textarea id={id} rows={3} aria-describedby={d} aria-invalid={!!errors.reason} value={f.reason} onChange={(e) => set("reason", e.target.value)} />}
           </Field>
         </div>
+        <details className="span-2">
+          <summary>Overtime policy</summary>
+          <ul className="policy-list small muted">{OVERTIME_POLICY.map((x) => <li key={x}>{x}</li>)}</ul>
+        </details>
         {w.minutes > 0 && !errors.window && (
           <p className="span-2 muted">
             {formatDuration(w.minutes)}, {formatInstant(w.start, shift.timezone)} to {formatInstant(w.end, shift.timezone)}{f.end <= f.start ? " the next day" : ""}.

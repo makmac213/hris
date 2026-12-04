@@ -86,6 +86,7 @@ export interface Employee {
   /** Face matching: when the person agreed to it, and the punch photo their later photos are compared with. */
   face_consent_at?: string | null;
   face_reference_path?: string | null;
+  privacy_ack_at?: string | null; // when they acknowledged the company's privacy notice (RA 10173 Sec. 16)
   /** Default rest days when operations hasn't scheduled the day: 0 Sunday to 6 Saturday. null or missing: Saturday and Sunday. */
   rest_days?: number[] | null;
   // Philippine employment terms (null for people outside the Philippines)
@@ -133,6 +134,8 @@ export interface TimeRecord {
   device: string | null;
   /** Where the punch was against the office (lib/geofence.ts). Missing on older records. */
   geofence?: GeofenceStatus | null;
+  /** When the photo was deleted at the end of its retention period (lib/privacy.ts). The record and position stay. */
+  photo_purged_at?: string | null;
   distance_m?: number | null;
   /** The face check on the photo (lib/face.ts), and the similarity when a matcher compared it (0 to 100). */
   face?: FaceStatus | null;
@@ -158,6 +161,8 @@ export interface TimekeepingSettings {
   face_match: "off" | "on";
   /** Similarity (0 to 100) at or above which the matcher counts it as the same person. */
   face_threshold: number;
+  /** Days a time photo is kept before it's deleted (lib/privacy.ts). */
+  photo_retention_days?: number;
 }
 
 export interface Compensation {
@@ -193,6 +198,20 @@ export interface OvertimeRequest {
   decided_by: string | null;
   decided_at: string | null;
   decision_note: string | null;
+}
+
+/**
+ * A decision that time recorded outside the schedule wasn't work (docs/extra-time.md). The other answer, paying it,
+ * is an approved overtime request, so it needs no row here.
+ */
+export interface ExtraTimeReview {
+  id: string;
+  employee_id: string;
+  work_date: string;
+  minutes: number; // the unapproved minutes this decision covers; more time recorded later needs a new decision
+  reason: string;
+  decided_by: string;
+  decided_at: string;
 }
 
 export interface CorrectionRequest {
@@ -444,6 +463,10 @@ export interface LeaveRequest {
   end_date: string;
   half_day: boolean; // single-day requests only
   half_day_part?: HalfDayPart | null; // which half; null on requests from before the choice existed
+  // Maternity leave only (RA 11210): the case, which sets the days, and up to 7 days given to the father or an alternate caregiver.
+  maternity_kind?: MaternityKind | null;
+  allocated_days?: number | null;
+  allocated_to?: string | null; // the employee who receives them; null when the caregiver doesn't work here
   reason: string;
   status: RequestStatus;
   filed_at: string;
@@ -1027,6 +1050,8 @@ export interface EmployerRegistration {
   payroll_account_no: string; // the company's funding account
   signatory_name: string; // signs the 2316 and the 1601-C
   signatory_title: string;
+  line_of_business: string; // main product or line of business, for the DOLE 13th month report
+  contact_phone: string; // the person who answers for the DOLE reports
 }
 
 export interface Organization {
@@ -1045,6 +1070,10 @@ export interface Organization {
   sso_idp_id: string | null; // Microsoft: the Entra tenant id. SAML: the provider id PinoyHRIS set up. Ties sign-in to the company's own provider.
   sso_required: boolean;
   created_at: string;
+  // The privacy notice (lib/privacy.ts): the Data Protection Officer, and anything the company adds.
+  dpo_name?: string | null;
+  dpo_email?: string | null;
+  privacy_notes?: string | null;
 }
 
 export interface SsoDomain {
@@ -1120,6 +1149,7 @@ export interface Database {
   holidays: Holiday[];
   overtime_requests: OvertimeRequest[];
   correction_requests: CorrectionRequest[];
+  extra_time_reviews: ExtraTimeReview[];
   payroll_periods: PayrollPeriod[];
   payslips: IssuedPayslip[];
   payroll_settings: PayrollSettings;

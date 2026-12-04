@@ -8,7 +8,7 @@ import { zoned } from "@/lib/time";
 import { peso } from "@/lib/payroll";
 import {
   alphalistDat, annualFilings, BANKS, bankFile, bankLines, bankName, bir1601cPdf, bir2316Pdf, figures1601C, formatTin, monthlyFilings,
-  pagibigMcrf, philhealthRf1, readiness, registrationOf, sssBreakdownCsv, sssR3, type FileOut, type FilingInfo, type FilingKind,
+  pagibigMcrf, philhealthRf1, readiness, registrationOf, sssBreakdownCsv, sssR3, thirteenthCsv, thirteenthReport, type FileOut, type FilingInfo, type FilingKind,
 } from "@/lib/filings";
 import { saveFile } from "@/lib/download";
 import type { Database, EmployerRegistration } from "@/lib/types";
@@ -47,6 +47,7 @@ export function FilingsView() {
       case "bir-alphalist": return alphalistDat(db, year, schedule ?? 1, nowIso);
       case "bir-2316": return bir2316Pdf(db, year, nowIso);
       case "bank-file": return period ? bankFile(db, period, nowIso) : null;
+      case "dole-13th": return thirteenthCsv(db, year, nowIso);
     }
   };
   // Schedule 2 of the R-3 row is the SSS breakdown: regular SS and MPF apart, for checking against the PRN.
@@ -90,6 +91,7 @@ export function FilingsView() {
           </label>
         </div>
         <FilingTable db={db} rows={annualFilings(year)} people={people} today={today} onDownload={download} showMissing={showMissing} setShowMissing={setShowMissing} />
+        <ThirteenthSummary db={db} year={year} nowIso={nowIso} />
       </section>
 
       <section className="section">
@@ -123,6 +125,19 @@ export function FilingsView() {
       </section>
 
       {editing && <RegistrationDialog value={reg} onClose={() => setEditing(false)} />}
+    </div>
+  );
+}
+
+/** The 13th month report's figures, and anyone rank-and-file who hasn't been paid. */
+function ThirteenthSummary({ db, year, nowIso }: { db: Database; year: number; nowIso: string }) {
+  const r = thirteenthReport(db, year, nowIso);
+  return (
+    <div className="detail-note">
+      <p className="muted small">13th month pay for {year}: {peso(r.total)} to {r.recipients} of {r.totalEmployment} people ({r.rankAndFile} rank-and-file). Pay it by December 24; report it to DOLE by {formatDate(r.due)}.</p>
+      {r.missing.length > 0 && (
+        <p className="small text-warn">Not paid yet: {r.missing.map((x, i) => <span key={x.employee.id}>{i ? ", " : ""}<Link href={`/employees/${x.employee.id}?tab=pay`}>{displayName(x.employee)}</Link></span>)}. Every rank-and-file employee who worked at least a month in the year is owed it, including those who left (PD 851).</p>
+      )}
     </div>
   );
 }
@@ -182,7 +197,8 @@ const REG_FIELDS: { key: keyof EmployerRegistration; label: string; hint?: strin
   { key: "address", label: "Registered address", span: true },
   { key: "sss_employer_no", label: "SSS employer number", hint: "10 digits" }, { key: "philhealth_employer_no", label: "PhilHealth employer number (PEN)", hint: "12 digits" },
   { key: "pagibig_employer_no", label: "Pag-IBIG employer ID", hint: "12 digits" }, { key: "payroll_account_no", label: "Company payroll account", hint: "The account the bank debits" },
-  { key: "signatory_name", label: "Authorized signatory", hint: "Signs the 2316 and the 1601-C" }, { key: "signatory_title", label: "Signatory's title" },
+  { key: "signatory_name", label: "Authorized signatory", hint: "Signs the 2316 and the 1601-C, and answers for the DOLE reports" }, { key: "signatory_title", label: "Signatory's title" },
+  { key: "line_of_business", label: "Main product or line of business", hint: "For the DOLE 13th month report" }, { key: "contact_phone", label: "Contact phone", hint: "For the DOLE reports" },
 ];
 
 function RegistrationDialog({ value, onClose }: { value: EmployerRegistration; onClose: () => void }) {

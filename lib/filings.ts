@@ -4,7 +4,8 @@
 
 import type { Database, Employee, EmployeeStatutory, EmployerRegistration, PayrollPeriod } from "./types";
 import { displayName, formatDate } from "./format";
-import { RULES, sssSplit, type Payslip } from "./payroll";
+import { RULES, periodFor, sssSplit, type Payslip } from "./payroll";
+import { finalPay } from "./finalpay";
 import { slipFor } from "./payslips";
 import { annualSummary, type AnnualSummary } from "./yearend";
 import { PdfDoc, amt } from "./pdf";
@@ -22,7 +23,7 @@ export const bankName = (code: string | null | undefined) => BANKS.find((b) => b
 export const DEFAULT_EMPLOYER_REGISTRATION: EmployerRegistration = {
   registered_name: "", tin: "", branch_code: "0000", rdo_code: "", address: "", zip_code: "",
   sss_employer_no: "", philhealth_employer_no: "", pagibig_employer_no: "", payroll_bank: "", payroll_account_no: "",
-  signatory_name: "", signatory_title: "",
+  signatory_name: "", signatory_title: "", line_of_business: "", contact_phone: "",
 };
 
 export const EMPTY_STATUTORY = (employee_id: string): EmployeeStatutory => ({
@@ -167,7 +168,7 @@ export const bir1601cDue = (month: string) => (month.endsWith("-12") ? `${nextMo
 
 // ---- Readiness -----------------------------------------------------------------------------
 
-export type FilingKind = "sss-r3" | "philhealth-rf1" | "pagibig-mcrf" | "bir-1601c" | "bir-alphalist" | "bir-2316" | "bank-file";
+export type FilingKind = "sss-r3" | "philhealth-rf1" | "pagibig-mcrf" | "bir-1601c" | "bir-alphalist" | "bir-2316" | "bank-file" | "dole-13th";
 
 const EMPLOYER_NEEDS: Record<FilingKind, (keyof EmployerRegistration)[]> = {
   "sss-r3": ["registered_name", "sss_employer_no"],
@@ -177,15 +178,17 @@ const EMPLOYER_NEEDS: Record<FilingKind, (keyof EmployerRegistration)[]> = {
   "bir-alphalist": ["registered_name", "tin", "branch_code", "rdo_code"],
   "bir-2316": ["registered_name", "tin", "address", "zip_code", "signatory_name"],
   "bank-file": ["registered_name", "payroll_bank", "payroll_account_no"],
+  "dole-13th": ["registered_name", "address", "line_of_business", "signatory_name", "signatory_title", "contact_phone"],
 };
 const EMPLOYEE_NEEDS: Record<FilingKind, (keyof EmployeeStatutory)[]> = {
   "sss-r3": ["sss_no"], "philhealth-rf1": ["philhealth_no"], "pagibig-mcrf": ["pagibig_mid"], "bir-1601c": [],
-  "bir-alphalist": ["tin"], "bir-2316": ["tin"], "bank-file": ["bank_code", "bank_account_no"],
+  "bir-alphalist": ["tin"], "bir-2316": ["tin"], "bank-file": ["bank_code", "bank_account_no"], "dole-13th": [],
 };
 export const FIELD_LABEL: Record<string, string> = {
   registered_name: "registered name", tin: "TIN", branch_code: "branch code", rdo_code: "RDO code", address: "registered address", zip_code: "ZIP code",
   sss_employer_no: "SSS employer number", philhealth_employer_no: "PhilHealth employer number (PEN)", pagibig_employer_no: "Pag-IBIG employer ID",
   payroll_bank: "payroll bank", payroll_account_no: "company account number", signatory_name: "authorized signatory",
+  signatory_title: "signatory's title", line_of_business: "line of business", contact_phone: "contact phone",
   sss_no: "SSS number", philhealth_no: "PhilHealth number", pagibig_mid: "Pag-IBIG MID", bank_code: "bank", bank_account_no: "account number",
 };
 
@@ -546,8 +549,84 @@ export function monthlyFilings(db: Database, month: string): FilingInfo[] {
 export function annualFilings(year: number): FilingInfo[] {
   return [
     { kind: "bir-alphalist", agency: "BIR", title: "1604-C alphalist (DAT)", what: "Schedule 1 (employees) and Schedule 2 (minimum wage earners), for the BIR's validation module and eSubmission.", due: `${year + 1}-01-31`, per: "year" },
+    { kind: "dole-13th", agency: "DOLE", title: "13th month pay compliance report", what: "Establishment details, employment, who received 13th month pay and how much, for the DOLE online report (reports.dole.gov.ph).", due: `${year + 1}-01-15`, per: "year" },
     { kind: "bir-2316", agency: "BIR", title: "2316 certificates (PDF)", what: "One page per employee, for signing. Give employees theirs by January 31, file duplicates by February 28.", due: `${year + 1}-01-31`, per: "year" },
   ];
 }
 
 export const nextDue = (dates: string[], today: string) => dates.filter((d) => d >= today).sort()[0] ?? null;
+
+// ---- DOLE 13th month pay compliance report ---------------------------------------------------
+
+export interface ThirteenthRow {
+  employee: Employee;
+  rankAndFile: boolean; // PD 851 covers rank-and-file; managers are paid only by company policy
+  amount: number;
+  paidIn: "December payroll" | "Final pay" | "Not paid";
+}
+export interface ThirteenthReport {
+  year: number;
+  due: string;
+  establishment: { name: string; address: string; line_of_business: string; contact: string; position: string; phone: string };
+  totalEmployment: number; // everyone on the Philippine payroll at any time in the year
+  rankAndFile: number;
+  recipients: number;
+  total: number;
+  rows: ThirteenthRow[];
+  /** Rank-and-file who worked at least a month and got nothing: the report shouldn't be filed with these. */
+  missing: ThirteenthRow[];
+}
+
+/**
+ * The 13th month pay compliance report (PD 851 IRR Sec. 7; DOLE Labor Advisory No. 21, s. 2026): establishment,
+ * total employment, the workers who received it, the amount each received and the total, and who answers for it.
+ * Amounts come from the payslips (the December payroll) and, for people who left during the year, final pay.
+ */
+export function thirteenthReport(db: Database, year: number, nowIso: string): ThirteenthReport {
+  const reg = registrationOf(db);
+  const from = `${year}-01-01`, to = `${year}-12-31`;
+  const periods = db.payroll_periods.filter((p) => p.start_date >= from && p.start_date <= to);
+  const dec = `${year}-12-01`;
+  if (!periods.some((p) => p.start_date === dec)) periods.push({ ...periodFor(dec), status: "open", finalized_at: null, finalized_by: null });
+  const rows: ThirteenthRow[] = db.employees.flatMap((e) => {
+    const comp = db.compensation.find((c) => c.employee_id === e.id && c.on_ph_payroll);
+    if (!comp || e.start_date > to || (e.end_date && e.end_date < from)) return [];
+    const viaPayroll = periods.reduce((n, p) => n + (slipFor(db, e, p, nowIso)?.additions.filter((l) => l.key === "13th").reduce((m, l) => m + l.amount, 0) ?? 0), 0);
+    const left = e.end_date && e.end_date <= to && e.end_date < dec;
+    const viaFinal = left && e.separation_reason ? finalPay(db, e, e.end_date!, e.separation_reason, nowIso).lines.filter((l) => l.key === "13th").reduce((n, l) => n + l.amount, 0) : 0;
+    const amount = r2(viaPayroll + viaFinal);
+    return [{ employee: e, rankAndFile: !comp.is_managerial, amount, paidIn: viaPayroll > 0 ? "December payroll" as const : viaFinal > 0 ? "Final pay" as const : "Not paid" as const }];
+  }).sort((a, b) => a.employee.last_name.localeCompare(b.employee.last_name) || a.employee.first_name.localeCompare(b.employee.first_name));
+  const workedAMonth = (e: Employee) => {
+    const a = e.start_date > from ? e.start_date : from, b = e.end_date && e.end_date < to ? e.end_date : to;
+    return (Date.parse(b) - Date.parse(a)) / 86400000 + 1 >= 30;
+  };
+  const paid = rows.filter((r) => r.amount > 0);
+  return {
+    year, due: `${year + 1}-01-15`,
+    establishment: { name: reg.registered_name, address: reg.address, line_of_business: reg.line_of_business, contact: reg.signatory_name, position: reg.signatory_title, phone: reg.contact_phone },
+    totalEmployment: rows.length,
+    rankAndFile: rows.filter((r) => r.rankAndFile).length,
+    recipients: paid.length,
+    total: r2(paid.reduce((n, r) => n + r.amount, 0)),
+    rows,
+    missing: rows.filter((r) => r.rankAndFile && r.amount === 0 && workedAMonth(r.employee)),
+  };
+}
+
+/** The report as a CSV: the establishment block, the totals, then one row per employee. */
+export function thirteenthCsv(db: Database, year: number, nowIso: string): FileOut {
+  const r = thirteenthReport(db, year, nowIso);
+  const e = r.establishment;
+  const rows: (string | number)[][] = [
+    ["13th Month Pay Compliance Report", String(year)],
+    ["Name of establishment", e.name], ["Address", e.address], ["Main product or line of business", e.line_of_business],
+    ["Total employment", String(r.totalEmployment)], ["Rank-and-file employees", String(r.rankAndFile)],
+    ["Number of workers who received 13th month pay", String(r.recipients)], ["Total amount of 13th month pay granted", r.total],
+    ["Person providing the information", e.contact], ["Position", e.position], ["Telephone", e.phone],
+    [],
+    ["Employee number", "Last name", "First name", "Rank and file", "13th month pay", "Paid in"],
+    ...r.rows.map((x) => [x.employee.employee_number, x.employee.last_name, x.employee.first_name, x.rankAndFile ? "Yes" : "No", x.amount, x.paidIn]),
+  ];
+  return { filename: `DOLE_13th_month_${year}.csv`, contentType: "text/csv; charset=utf-8", body: csv(rows) };
+}

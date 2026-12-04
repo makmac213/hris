@@ -88,7 +88,7 @@ export function Payslip({ slip, showEmployer }: { slip: PayslipData; showEmploye
                     d.undertimeMin > 0 && !d.incomplete && `Undertime ${formatDuration(d.undertimeMin)}`,
                     d.otMin > 0 && `Approved OT ${formatDuration(d.otMin)}`,
                     d.pendingOtMin > 0 && `OT pending ${formatDuration(d.pendingOtMin)}`,
-                    d.unapprovedExtraMin > 0 && `${formatDuration(d.unapprovedExtraMin)} outside schedule, not filed`,
+                    d.unapprovedExtraMin > 0 && (d.extraNotWork ? `${formatDuration(d.unapprovedExtraMin)} outside schedule, not work: ${d.extraNotWork}` : `${formatDuration(d.unapprovedExtraMin)} outside schedule, not decided`),
                     d.nsdMin > 0 && `Night ${formatDuration(d.nsdMin)}`,
                     d.holidayPaidUnworked && "Paid holiday",
                     d.specialUnworked && (slip.settings.pay_unworked_special_days ? "Special day off, paid by policy" : "Special day off, unpaid"),
