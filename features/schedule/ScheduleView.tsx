@@ -245,7 +245,7 @@ function Cell({ db, e, c, interactive, selected, onToggle, onLocked, onCover }: 
     : tone === "covered" ? `Cover: ${c.coveredBy ? displayName(c.coveredBy).split(" ")[0] : ""}`
     : tone === "leave" ? "On leave"
     : lv?.status === "pending" ? `${leaveAbbr(lv.type?.name)} pending`
-    : lv?.request.half_day ? `½ ${leaveAbbr(lv.type?.name)}`
+    : lv?.request.half_day ? `½ ${leaveAbbr(lv.type?.name)}${lv.request.half_day_part ? ` ${lv.request.half_day_part.toUpperCase()}` : ""}`
     : s.working && s.shift ? s.shift.code : "";
   const label = [
     displayName(e), formatDate(c.date),

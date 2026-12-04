@@ -67,7 +67,7 @@ export function newTenantDatabase(input: SignupInput, orgId: string, adminId: st
     shift_codes: codes, time_records: [], compensation: [], holidays: seed.holidays, overtime_requests: [], correction_requests: [],
     payroll_periods: seed.payroll_periods.filter((p) => p.status === "open"), payslips: [], payroll_settings: { ...DEFAULT_SETTINGS }, employee_payroll_settings: [], pay_items: [], pay_item_types: [],
     leave_types: STATUTORY_LEAVES, leave_requests: [], leave_adjustments: [], payroll_openings: [], clients: [], shift_assignments: [], schedule_settings: { ...DEFAULT_SCHEDULE_SETTINGS },
-    approval_settings: { ...DEFAULT_APPROVAL_SETTINGS }, notifications: [], loans: [], loan_payments: [], loan_settings: { ...DEFAULT_LOAN_SETTINGS }, employee_statutory: [], employer_registration: { ...DEFAULT_EMPLOYER_REGISTRATION, registered_name: org.legal_name ?? org.name, tin: (org.tin ?? "").replace(/\D/g, "").slice(0, 9) },
+    approval_settings: { ...DEFAULT_APPROVAL_SETTINGS }, notifications: [], loans: [], loan_payments: [], loan_settings: { ...DEFAULT_LOAN_SETTINGS }, employee_statutory: [], maternity_claims: [], employer_registration: { ...DEFAULT_EMPLOYER_REGISTRATION, registered_name: org.legal_name ?? org.name, tin: (org.tin ?? "").replace(/\D/g, "").slice(0, 9) },
     offense_types: own(DEFAULT_OFFENSE_TYPES), disciplinary_cases: [], competencies: own(DEFAULT_COMPETENCIES), review_cycles: [], goals: [], performance_reviews: [],
     job_openings: [], candidates: [], applications: [], interviews: [], hmo_plans: [], hmo_enrollments: [], dependents: [], claim_types: [], claims: [],
     resignations: [], offboarding_cases: [], clearance_items: [], assets: [], coe_requests: [], audit_log: [],

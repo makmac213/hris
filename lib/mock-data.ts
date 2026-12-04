@@ -1,5 +1,5 @@
 import type {
-  EmployeeStatutory, EmployerRegistration,
+  EmployeeStatutory, EmployerRegistration, MaternityClaim,
   Announcement,
   Asset,
   Loan,
@@ -647,7 +647,7 @@ const LR = (id: string, employee_id: string, leave_type_id: string, start_date: 
 });
 const leave_requests: LeaveRequest[] = [
   LR("lv-1", "e08", "lt-vl", W(4), W(3), "approved", "Family trip to Bohol"),
-  LR("lv-2", "e22", "lt-sl", W(2), W(2), "approved", "Dental procedure in the afternoon", { half_day: true }),
+  LR("lv-2", "e22", "lt-sl", W(2), W(2), "approved", "Dental procedure in the afternoon", { half_day: true, half_day_part: "pm" }),
   LR("lv-3", "e29", "lt-lwop", W(7), W(7), "approved", "Moving house; I’ve used my vacation leave"),
   LR("lv-4", "e04", "lt-vl", "2026-08-10", "2026-08-14", "approved", "Vacation"),
   LR("lv-5", "e10", "lt-vl", "2026-04-27", "2026-04-30", "approved", "Holy Week extension"),
@@ -660,7 +660,15 @@ const leave_requests: LeaveRequest[] = [
   LR("lv-11", "e44", "lt-vl", addDays(TODAY_LOCAL, 6), addDays(TODAY_LOCAL, 7), "pending", "Sister’s wedding in Dumaguete", { filed_at: at(addDays(TODAY_LOCAL, -1), "14:00") }),
   LR("lv-12", "e46", "lt-vl", addDays(TODAY_LOCAL, 11), addDays(TODAY_LOCAL, 12), "approved", "Renewing my passport in Manila", { filed_at: at(addDays(TODAY_LOCAL, -14), "10:00"), decided_by: "e45", decided_at: at(addDays(TODAY_LOCAL, -13), "09:00") }),
   LR("lv-13", "e42", "lt-emergency", TODAY_LOCAL, TODAY_LOCAL, "pending", "My son was admitted to the hospital", { filed_at: at(TODAY_LOCAL, "11:30") }),
+  // Maternity leave from mid-December, with the SSS benefit being tracked (maternity_claims below)
+  LR("lv-14", "e32", "lt-maternity", addDays(TODAY_LOCAL, 14), addDays(TODAY_LOCAL, 14 + 104), "approved", "Due date in mid-December", { filed_at: at(addDays(TODAY_LOCAL, -20), "10:00"), decided_by: "e31", decided_at: at(addDays(TODAY_LOCAL, -19), "09:00") }),
 ];
+
+const maternity_claims: MaternityClaim[] = [{
+  id: "mat-1", employee_id: "e32", leave_request_id: "lv-14", kind: "live_birth", expected_delivery: addDays(TODAY_LOCAL, 20), actual_delivery: null,
+  msc_basis: 20000, notified_sss_on: addDays(TODAY_LOCAL, -17), advanced_on: null, advance_amount: null, claim_filed_on: null, reimbursed_on: null, reimbursed_amount: null,
+  differential_exempt: false, note: null, created_at: at(addDays(TODAY_LOCAL, -19), "11:00"),
+}];
 
 const leave_adjustments: LeaveAdjustment[] = [
   { id: "la-1", employee_id: "e10", leave_type_id: "lt-vl", year: 2026, days: 2, note: "Five-year service award" },
@@ -773,6 +781,7 @@ export const seed: Database = {
   loan_settings: { ...DEFAULT_LOAN_SETTINGS },
   employee_statutory,
   employer_registration,
+  maternity_claims,
   offense_types: DEFAULT_OFFENSE_TYPES.map((t) => ({ ...t, organization_id: ORG_ID })),
   disciplinary_cases: [],
   competencies: DEFAULT_COMPETENCIES.map((c) => ({ ...c, organization_id: ORG_ID })),

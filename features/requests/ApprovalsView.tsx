@@ -169,7 +169,7 @@ function LeaveDetail({ r, e }: { r: LeaveRequest; e: Employee }) {
     <div className="approval-body">
       <p className="approval-what">
         <strong>{t.name}</strong>: <strong className="num">{r.start_date === r.end_date ? formatDate(r.start_date) : `${formatDate(r.start_date)} to ${formatDate(r.end_date)}`}</strong>
-        {" "}· {r.half_day ? "half day" : `${days} ${t.calendar_days ? "calendar " : ""}day${days === 1 ? "" : "s"}`}{t.paid ? "" : ", unpaid"}
+        {" "}· {r.half_day ? (r.half_day_part === "am" ? "morning only" : r.half_day_part === "pm" ? "afternoon only" : "half day") : `${days} ${t.calendar_days ? "calendar " : ""}day${days === 1 ? "" : "s"}`}{t.paid ? "" : ", unpaid"}
       </p>
       <ul className="leave-facts">
         {t.accrual === "per_event"

@@ -17,6 +17,8 @@ import { MyPayView } from "@/features/payroll/MyPayView";
 import { PayTypesView } from "@/features/payroll/PayTypesView";
 import { YearEndView } from "@/features/payroll/YearEndView";
 import { FilingsView } from "@/features/payroll/FilingsView";
+import { MaternityView } from "@/features/leave/MaternityView";
+import { LeaveCalendarView } from "@/features/leave/LeaveCalendarView";
 import { MyLeaveView } from "@/features/leave/MyLeaveView";
 import { LeavePoliciesView } from "@/features/leave/LeavePoliciesView";
 import { OrganizationView } from "@/features/org/OrganizationView";
@@ -63,6 +65,8 @@ function Routes() {
   else if (parts[0] === "payroll" && parts[1] === "year-end") view = <YearEndView />;
   else if (parts[0] === "payroll" && parts[1] === "filings") view = <FilingsView />;
   else if (parts[0] === "my-leave") view = <MyLeaveView />;
+  else if (parts[0] === "leave" && parts[1] === "maternity") view = <MaternityView />;
+  else if (parts[0] === "leave-calendar") view = <LeaveCalendarView />;
   else if (parts[0] === "leave") view = <LeavePoliciesView />;
   else if (parts[0] === "payroll") view = <PayrollView />;
   else if (parts[0] === "my-pay") view = <MyPayView />;

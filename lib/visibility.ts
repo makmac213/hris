@@ -32,6 +32,7 @@ export function visibleTo(db: Database, me: Employee, nowIso: string): Database 
   const scheduler = hr || me.role === "operations";
   const reports = new Set(db.employees.filter((e) => e.manager_id === me.id).map((e) => e.id));
   const self = (id: string) => id === me.id;
+  const peers = new Set(me.manager_id ? db.employees.filter((e) => e.manager_id === me.manager_id && e.id !== me.id).map((e) => e.id) : []);
   const own = <T extends { employee_id: string }>(rows: T[]) => (hr ? rows : rows.filter((r) => self(r.employee_id)));
   /** Self, direct reports, anyone the person approves for, admin and HR: time and requests. */
   const team = (id: string) => hr || self(id) || reports.has(id) || canApprove(db, me, id);
@@ -94,7 +95,10 @@ export function visibleTo(db: Database, me: Employee, nowIso: string): Database 
     employer_registration: hr ? db.employer_registration : { ...DEFAULT_EMPLOYER_REGISTRATION, registered_name: db.employer_registration?.registered_name ?? "" },
     pay_items: own(db.pay_items),
     // Operations sees approved leave for the schedule, never the reason.
-    leave_requests: db.leave_requests.filter((r) => team(r.employee_id) || (scheduler && r.status === "approved")).map((r) => (team(r.employee_id) ? r : { ...r, reason: "" })),
+    // Teammates (same manager) see each other's approved leave on the team calendar: the dates only, without type or reason.
+    leave_requests: db.leave_requests.filter((r) => team(r.employee_id) || (r.status === "approved" && (scheduler || peers.has(r.employee_id))))
+      .map((r) => (team(r.employee_id) ? r : scheduler ? { ...r, reason: "" } : { ...r, reason: "", leave_type_id: "", decision_note: null, decided_by: null })),
+    maternity_claims: own(db.maternity_claims ?? []),
     leave_adjustments: db.leave_adjustments.filter((r) => team(r.employee_id)),
     payroll_openings: own(db.payroll_openings),
     shift_assignments: db.shift_assignments.filter((a) => scheduler || self(a.employee_id) || reports.has(a.employee_id)),

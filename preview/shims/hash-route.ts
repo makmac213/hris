@@ -17,6 +17,7 @@ export function toHash(href: string): string {
   if (parts[0] === "payroll" && parts[1] === "pay-types") return "#pay-types";
   if (parts[0] === "payroll" && parts[1] === "year-end") return "#year-end";
   if (parts[0] === "payroll" && parts[1] === "filings") return "#filings";
+  if (parts[0] === "leave" && parts[1] === "maternity") return "#maternity";
   const report = new URLSearchParams(query).get("r");
   if (parts[0] === "reports" && report) return `#reports-${report}`;
   const date = new URLSearchParams(query).get("date");
@@ -41,6 +42,7 @@ export function fromHash(hash: string): { path: string; query: string } {
   if (h === "pay-types") return { path: "/payroll/pay-types", query: "" };
   if (h === "year-end") return { path: "/payroll/year-end", query: "" };
   if (h === "filings") return { path: "/payroll/filings", query: "" };
+  if (h === "maternity") return { path: "/leave/maternity", query: "" };
   if ((m = h.match(/^reports-([a-z0-9-]+)$/))) return { path: "/reports", query: `r=${m[1]}` };
   if ((m = h.match(/^schedule-(\d{4}-\d{2}-\d{2})$/))) return { path: "/schedule", query: `date=${m[1]}` };
   if ((m = h.match(/^my-time-fix-(\d{4}-\d{2}-\d{2})$/))) return { path: "/my-time", query: `fix=${m[1]}` };

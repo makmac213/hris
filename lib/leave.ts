@@ -1,6 +1,6 @@
 // Leave: Philippine statutory leave as the floor, company policies on top. Sources in docs/leave-rules.md.
 
-import type { Database, Employee, LeaveRequest, LeaveType } from "./types";
+import type { Database, Employee, HalfDayPart, LeaveRequest, LeaveType } from "./types";
 import { addDays } from "./format";
 import { isWeekend } from "./time";
 import { monthsOfService } from "./employment";
@@ -144,21 +144,29 @@ export function convertibleDays(db: Database, e: Employee, year: number, asOf: s
 }
 
 /** Approved leave by date for one person: which days are on leave, paid or not, and half or whole. */
-export function leaveByDate(db: Database, employeeId: string): Map<string, { type: LeaveType; paid: boolean; half: boolean }> {
-  const out = new Map<string, { type: LeaveType; paid: boolean; half: boolean }>();
+export interface LeaveDay { type: LeaveType; paid: boolean; half: boolean; part: HalfDayPart | null }
+
+export function leaveByDate(db: Database, employeeId: string): Map<string, LeaveDay> {
+  const out = new Map<string, LeaveDay>();
   for (const r of db.leave_requests) {
     if (r.employee_id !== employeeId || r.status !== "approved") continue;
     const t = db.leave_types.find((x) => x.id === r.leave_type_id);
     if (!t) continue;
-    for (const d of workdaysBetween(db, r.start_date, r.end_date, personOf(db, employeeId))) out.set(d, { type: t, paid: t.paid, half: r.half_day });
+    for (const d of workdaysBetween(db, r.start_date, r.end_date, personOf(db, employeeId))) {
+      const prev = out.get(d);
+      // A morning and an afternoon half on the same day make a whole day.
+      if (prev && prev.half && r.half_day && prev.part !== (r.half_day_part ?? null)) out.set(d, { ...prev, paid: prev.paid && t.paid, half: false, part: null });
+      else out.set(d, { type: t, paid: t.paid, half: r.half_day, part: r.half_day ? r.half_day_part ?? null : null });
+    }
   }
   return out;
 }
 
-export function validateLeave(db: Database, e: Employee, t: LeaveType, start: string, end: string, halfDay: boolean, today: string): Record<string, string> {
+export function validateLeave(db: Database, e: Employee, t: LeaveType, start: string, end: string, halfDay: boolean, today: string, part: HalfDayPart | null = null): Record<string, string> {
   const errors: Record<string, string> = {};
   if (!start || !end || end < start) { errors.end = "The last day can’t be before the first."; return errors; }
   if (halfDay && start !== end) errors.end = "A half day is a single date.";
+  if (halfDay && part !== "am" && part !== "pm") errors.half = "Choose the morning or the afternoon.";
   const days = halfDay ? 0.5 : t.calendar_days ? calendarDays(start, end) : workdaysBetween(db, start, end, e).length;
   if (days === 0) errors.end = "Those dates are all rest days or holidays.";
   const eligible = addMonths(e.start_date, t.min_service_months);
@@ -170,7 +178,9 @@ export function validateLeave(db: Database, e: Employee, t: LeaveType, start: st
   if (!errors.type && (t.accrual === "per_event" ? days > t.days : days > b.available - b.pending)) {
     errors.type = t.accrual === "per_event" ? `${t.name} is up to ${t.days} days each time.` : `Only ${Math.max(0, b.available - b.pending)} days left${b.pending ? `, counting ${b.pending} pending` : ""}.`;
   }
-  const overlap = db.leave_requests.some((r) => r.employee_id === e.id && (r.status === "pending" || r.status === "approved") && r.start_date <= end && r.end_date >= start);
+  // The other half of a half day is still free.
+  const overlap = db.leave_requests.some((r) => r.employee_id === e.id && (r.status === "pending" || r.status === "approved") && r.start_date <= end && r.end_date >= start
+    && !(halfDay && r.half_day && r.half_day_part && part && r.half_day_part !== part));
   if (overlap) errors.start = "You already have leave on some of these dates.";
   return errors;
 }

@@ -23,6 +23,7 @@ import * as ben from "./services/benefits";
 import * as off from "./services/offboarding";
 import * as saas from "./services/saas";
 import * as fil from "./services/filings";
+import * as mat from "./services/maternity";
 
 type Params = Record<string, string>;
 export interface Route {
@@ -250,6 +251,10 @@ export const ROUTES: Route[] = [
   { method: "GET", path: "/filings", tag: "Filings", summary: "What's due for a month and a year, with what each file is still missing", who: "Admin, HR", query: fil.FilingsQuery, run: (c, _p, q) => fil.listFilings(c, q) },
   { method: "GET", path: "/filings/{kind}", tag: "Filings", summary: "Download a file: sss-r3, philhealth-rf1, pagibig-mcrf, bir-1601c (month); bir-alphalist (year, schedule 1 or 2), bir-2316 (year, optional employee_id); bank-file (period_id)", who: "Admin, HR", query: fil.FileQuery, run: (c, p, q) => fil.getFiling(c, p.kind, q) },
   { method: "GET", path: "/payroll-periods/{id}/bank-summary", tag: "Filings", summary: "Net pay per account for a period, and who has no account yet", who: "Admin, HR", run: (c, p) => fil.bankSummary(c, p.id) },
+  { method: "GET", path: "/leave-calendar", tag: "Leave", summary: "Who is away each day of a month: team (same manager, dates only), reports, or everyone (admin, HR, operations)", who: "Anyone signed in", query: mat.CalendarQuery, run: (c, _p, q) => mat.calendar(c, q) },
+  { method: "GET", path: "/maternity-claims", tag: "Leave", summary: "SSS maternity benefits being tracked: the benefit, salary differential, current step and its due date", who: "Admin, HR; the person their own", run: (c) => mat.listClaims(c) },
+  { method: "POST", path: "/maternity-claims", tag: "Leave", summary: "Start tracking the SSS maternity benefit for an approved maternity leave", who: "Admin, HR", body: mat.StartClaim, created: true, run: (c, _p, _q, b) => mat.startClaim(c, b) },
+  { method: "PATCH", path: "/maternity-claims/{id}", tag: "Leave", summary: "Record a step: SSS notified, benefit advanced, reimbursement filed, SSS paid", who: "Admin, HR; never their own", body: mat.ClaimPatch, run: (c, p, _q, b) => mat.patchClaim(c, p.id, b) },
   { method: "GET", path: "/year-end/{year}", tag: "Payroll", summary: "Annualization and BIR 2316 figures", who: "Admin, HR", run: (c, p) => pay.yearEnd(c, p.year) },
 ];
 

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { saveLeaveType, useCurrentUser, useDb } from "@/lib/store";
 import { SIL_ID, leaveTypesFor } from "@/lib/leave";
@@ -63,7 +64,11 @@ export function LeavePoliciesView() {
           <h1>Leave policies</h1>
           <p className="muted">Leave required by Philippine law is the floor: you can give more days or better terms, never less. Add Halden’s own leave on top.</p>
         </div>
-        <Button variant="primary" icon="plus" onClick={() => setEditing("new")}>Add leave type</Button>
+        <div className="head-actions">
+          <Link href="/leave-calendar" className="btn btn-secondary btn-md">Leave calendar</Link>
+          <Link href="/leave/maternity" className="btn btn-secondary btn-md">Maternity benefits</Link>
+          <Button variant="primary" icon="plus" onClick={() => setEditing("new")}>Add leave type</Button>
+        </div>
       </header>
 
       <section className="section">

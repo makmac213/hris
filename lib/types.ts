@@ -398,12 +398,41 @@ export interface LeaveRequest {
   start_date: string;
   end_date: string;
   half_day: boolean; // single-day requests only
+  half_day_part?: HalfDayPart | null; // which half; null on requests from before the choice existed
   reason: string;
   status: RequestStatus;
   filed_at: string;
   decided_by: string | null;
   decided_at: string | null;
   decision_note: string | null;
+}
+
+export type HalfDayPart = "am" | "pm";
+
+/** What kind of delivery or loss, which sets the days (RA 11210). */
+export type MaternityKind = "live_birth" | "solo_parent" | "miscarriage";
+
+/**
+ * The SSS maternity benefit for one maternity leave (RA 11210, SSS Circular 2019-009): the company notifies SSS,
+ * advances the benefit to the employee, then files for reimbursement. The company pays the salary differential.
+ */
+export interface MaternityClaim {
+  id: string;
+  employee_id: string;
+  leave_request_id: string | null;
+  kind: MaternityKind;
+  expected_delivery: string; // date
+  actual_delivery: string | null;
+  msc_basis: number; // average monthly salary credit used: six highest of the 12 months before the semester of contingency
+  notified_sss_on: string | null; // MAT-1 submitted
+  advanced_on: string | null; // benefit paid to the employee
+  advance_amount: number | null;
+  claim_filed_on: string | null; // MAT-2 reimbursement claim
+  reimbursed_on: string | null;
+  reimbursed_amount: number | null;
+  differential_exempt: boolean; // company qualifies for an exemption from the salary differential
+  note: string | null;
+  created_at: string;
 }
 
 /** Balances brought in at go-live, or adjusted by HR. */
@@ -1053,6 +1082,7 @@ export interface Database {
   loan_payments: LoanPayment[];
   loan_settings: LoanSettings;
   employee_statutory: EmployeeStatutory[];
+  maternity_claims: MaternityClaim[];
   employer_registration: EmployerRegistration;
   offense_types: OffenseType[];
   disciplinary_cases: DisciplinaryCase[];

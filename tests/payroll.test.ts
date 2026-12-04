@@ -59,7 +59,7 @@ function db(o: { employee?: Partial<Employee>; comp?: Partial<Compensation>; rec
   return {
     departments: [], locations: [], employees: [emp(o.employee)], employment_events: [], employee_documents: [], document_types: [], offense_types: [], disciplinary_cases: [], competencies: [], review_cycles: [], goals: [], performance_reviews: [], job_openings: [], candidates: [], applications: [], interviews: [], hmo_plans: [], hmo_enrollments: [], dependents: [], claim_types: [], claims: [], resignations: [], offboarding_cases: [], clearance_items: [], assets: [], coe_requests: [], organization: seed.organization, sso_domains: [], invoices: [], announcements: [], announcement_receipts: [], onboarding_template_tasks: [], onboarding_cases: [], onboarding_tasks: [],
     shift_codes: o.shifts ?? [DAY, NIGHT], time_records: o.records ?? [], compensation: [comp(o.comp)], holidays: o.holidays ?? [], overtime_requests: o.ot ?? [], correction_requests: [], payroll_periods: [], payslips: [],
-    payroll_settings: { ...DEFAULT_SETTINGS, sss_basis: "monthly_rate", ...o.settings }, employee_statutory: [], employer_registration: seed.employer_registration, employee_payroll_settings: o.overrides ?? [], pay_items: o.items ?? [], pay_item_types: o.types ?? [],
+    payroll_settings: { ...DEFAULT_SETTINGS, sss_basis: "monthly_rate", ...o.settings }, employee_statutory: [], maternity_claims: [], employer_registration: seed.employer_registration, employee_payroll_settings: o.overrides ?? [], pay_items: o.items ?? [], pay_item_types: o.types ?? [],
     leave_types: o.leaveTypes ?? [], leave_requests: o.leave ?? [], leave_adjustments: [], payroll_openings: o.openings ?? [],
     clients: [], shift_assignments: o.assignments ?? [], schedule_settings: { horizon_days: 60, short_notice_hours: 48 }, approval_settings: { approver_roles: ["hr"] }, notifications: [], loans: [], loan_payments: [], loan_settings: { allow_requests: true, cash_advance_max_share: 0.5, company_loan_max_months: 2, max_installments: 12, one_open_at_a_time: true }, audit_log: [],
   };
@@ -483,6 +483,24 @@ test("leave without pay is deducted like an absence and labeled", () => {
 test("a paid half-day leave covers the afternoon: leaving at 1 PM costs nothing", () => {
   const recs = [...present(B0, B1, ["2026-11-18"]), ...rec("2026-11-18", "08:58", "13:00")];
   const s = slip(db({ records: recs, leave: [lv("lt-vl", "2026-11-18", "2026-11-18", { half_day: true })], leaveTypes }), B0);
+  near(line(s.deductions, "undertime"), 0);
+});
+
+test("a paid morning half-day: arriving for the afternoon costs nothing", () => {
+  const recs = [...present(B0, B1, ["2026-11-18"]), ...rec("2026-11-18", "13:00", "18:00")];
+  const s = slip(db({ records: recs, leave: [lv("lt-vl", "2026-11-18", "2026-11-18", { half_day: true, half_day_part: "am" })], leaveTypes }), B0);
+  near(line(s.deductions, "late"), 0);
+  near(line(s.deductions, "undertime"), 0);
+  // An afternoon half doesn't excuse arriving at 1 PM.
+  const pm = slip(db({ records: recs, leave: [lv("lt-vl", "2026-11-18", "2026-11-18", { half_day: true, half_day_part: "pm" })], leaveTypes }), B0);
+  assert.ok(line(pm.deductions, "late") + line(pm.deductions, "undertime") > 0);
+});
+
+test("a morning and an afternoon half on the same day make a whole paid day", () => {
+  const s = slip(db({ records: present(B0, B1, ["2026-11-18"]), leave: [
+    lv("lt-vl", "2026-11-18", "2026-11-18", { half_day: true, half_day_part: "am" }), { ...lv("lt-vl", "2026-11-18", "2026-11-18", { half_day: true, half_day_part: "pm" }), id: "lv-pm" },
+  ], leaveTypes }), B0);
+  assert.equal(line(s.deductions, "absent"), 0);
   near(line(s.deductions, "undertime"), 0);
 });
 
