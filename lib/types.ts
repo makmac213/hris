@@ -195,6 +195,20 @@ export interface OvertimeRequest {
   decision_note: string | null;
 }
 
+/**
+ * A decision that time recorded outside the schedule wasn't work (docs/extra-time.md). The other answer, paying it,
+ * is an approved overtime request, so it needs no row here.
+ */
+export interface ExtraTimeReview {
+  id: string;
+  employee_id: string;
+  work_date: string;
+  minutes: number; // the unapproved minutes this decision covers; more time recorded later needs a new decision
+  reason: string;
+  decided_by: string;
+  decided_at: string;
+}
+
 export interface CorrectionRequest {
   id: string;
   employee_id: string;
@@ -1120,6 +1134,7 @@ export interface Database {
   holidays: Holiday[];
   overtime_requests: OvertimeRequest[];
   correction_requests: CorrectionRequest[];
+  extra_time_reviews: ExtraTimeReview[];
   payroll_periods: PayrollPeriod[];
   payslips: IssuedPayslip[];
   payroll_settings: PayrollSettings;

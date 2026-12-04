@@ -52,8 +52,9 @@ export function PayrollView() {
   const cutoffPassed = today > period.end_date;
   const noHolidays = holidayListBlock(db, period);
   const missingYears = missingHolidayYears(db, today);
-  const canFinalize = period.status === "open" && cutoffPassed && pending === 0 && !slips.some((s) => s.belowMinimum) && !noHolidays;
-  const finalizeBlock = period.status !== "open" ? null : !cutoffPassed ? `You can finalize after the cutoff on ${formatDate(period.end_date)}.` : pending ? `Decide the ${pending} pending ${pending === 1 ? "request" : "requests"} first.` : noHolidays ? "Add this year’s holidays first." : null;
+  const extraDays = sum((s) => s.extraToReview ?? 0);
+  const canFinalize = period.status === "open" && cutoffPassed && pending === 0 && extraDays === 0 && !slips.some((s) => s.belowMinimum) && !noHolidays;
+  const finalizeBlock = period.status !== "open" ? null : !cutoffPassed ? `You can finalize after the cutoff on ${formatDate(period.end_date)}.` : pending ? `Decide the ${pending} pending ${pending === 1 ? "request" : "requests"} first.` : extraDays ? `Decide ${extraDays} ${extraDays === 1 ? "day" : "days"} of time outside the schedule in Approvals first.` : noHolidays ? "Add this year’s holidays first." : null;
 
   const year = Number(period.start_date.slice(0, 4));
   const thirteenth = db.compensation.reduce((n, c) => {

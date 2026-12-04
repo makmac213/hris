@@ -6,6 +6,9 @@
 
 import { checkPunch, missingOutNotice } from "./punch";
 import { checkLocation, settingsOf } from "./geofence";
+import { computePayslip } from "./payroll";
+import { canApprove as canApproveFor } from "./approvals";
+import { extraDayOf, notWorkReview, overtimeFromExtra, validateExtraDecision, type ExtraDecision } from "./extratime";
 import { canReview as canReviewPunch, initialFace } from "./face";
 import { actorFor, diffDatabases } from "./audit";
 import { issuePayslips } from "./payslips";
@@ -548,10 +551,25 @@ export function decideRequest(type: "overtime" | "correction", id: string, appro
   }, save);
 }
 
+/** Pays a day's time outside the schedule as overtime, or records why it wasn't work. Returns errors by field. */
+export function decideExtraTime(employeeId: string, date: string, approverId: string, d: ExtraDecision): Record<string, string> {
+  if (!canApproveFor(db, actorById(approverId), employeeId)) return { decision: "Only their direct supervisor, or someone in an approver role, can decide this." };
+  if (isPeriodLocked(db, date)) return { decision: "Payroll for this date is finalized." };
+  const now = new Date().toISOString();
+  const day = extraDayOf(db, employeeId, date, `${today()}${now.slice(10)}`);
+  const e = validateExtraDecision(day, d);
+  if (failed(e)) return e;
+  const body = { employee_id: employeeId, work_date: date, ...d };
+  if (d.decision === "overtime") commit({ ...db, overtime_requests: [...db.overtime_requests, overtimeFromExtra(day!, approverId, now, uid("ot"), d.note)] }, () => api("POST", "/extra-time/decision", body));
+  else commit({ ...db, extra_time_reviews: [...(db.extra_time_reviews ?? []), notWorkReview(day!, approverId, now, uid("xt"), d.reason)] }, () => api("POST", "/extra-time/decision", body));
+  return {};
+}
+
 export function finalizePayroll(periodId: string, byId: string) {
   const now = new Date().toISOString();
   const period = db.payroll_periods.find((p) => p.id === periodId);
   if (!period || period.status !== "open" || holidayListBlock(db, period)) return;
+  if (db.employees.some((e) => (computePayslip(db, e, period, now)?.extraToReview ?? 0) > 0)) return;
   const issued = issuePayslips(db, period, now, ORG_ID);
   commit({
     ...db,

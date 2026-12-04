@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { canApprove, decideLeave, decideRequest, isPeriodLocked, today, updateApprovalSettings, useCurrentUser, useDb } from "@/lib/store";
+import { canApprove, decideExtraTime, decideLeave, decideRequest, isPeriodLocked, today, updateApprovalSettings, useCurrentUser, useDb } from "@/lib/store";
 import { approverRoles } from "@/lib/approvals";
 import type { ApprovalSettings } from "@/lib/types";
 import { displayName, formatDate } from "@/lib/format";
@@ -10,12 +10,13 @@ import { formatDuration, formatInstant } from "@/lib/time";
 import { effectiveInOut } from "@/lib/payroll";
 import type { CorrectionRequest, Employee, LeaveRequest, OvertimeRequest } from "@/lib/types";
 import { leaveBalance, requestDays } from "@/lib/leave";
-import { Button, Dialog, EmptyState, Icon, PersonCell } from "@/components/ui";
+import { Button, Dialog, EmptyState, Field, Icon, PersonCell } from "@/components/ui";
 import { ProofPhoto } from "@/features/time/shared";
 import { RequestStatusBadge } from "./MyRequests";
 import { correctionKindLabel } from "./RequestDialogs";
 import { ClaimApprovals } from "@/features/benefits/Claims";
 import { claimsToDecide } from "@/lib/benefits";
+import { NOT_WORK_REASONS, extraTimeFor, type ExtraDay } from "@/lib/extratime";
 
 type Item =
   | { type: "overtime"; r: OvertimeRequest; e: Employee }
@@ -29,7 +30,7 @@ export function ApprovalsView() {
   const db = useDb();
   const { employee: me, canManage } = useCurrentUser();
   const [rules, setRules] = useState(false);
-  const [tab, setTab] = useState<"pending" | "decided" | "claims">("pending");
+  const [tab, setTab] = useState<"pending" | "extra" | "decided" | "claims">("pending");
   const [rejecting, setRejecting] = useState<string | null>(null);
   const [note, setNote] = useState("");
   const [done, setDone] = useState("");
@@ -57,6 +58,7 @@ export function ApprovalsView() {
   };
 
   const list = tab === "decided" ? decided : pending;
+  const extra = extraTimeFor(db, me, `${today()}${new Date().toISOString().slice(10)}`);
 
   return (
     <div className="page">
@@ -81,11 +83,12 @@ export function ApprovalsView() {
 
       <div className="segmented-tabs" role="tablist" aria-label="Requests">
         <button type="button" role="tab" aria-selected={tab === "pending"} className={tab === "pending" ? "st st-on" : "st"} onClick={() => setTab("pending")}>To review <span className="num">{pending.length}</span></button>
+        <button type="button" role="tab" aria-selected={tab === "extra"} className={tab === "extra" ? "st st-on" : "st"} onClick={() => setTab("extra")}>Outside schedule <span className="num">{extra.length}</span></button>
         <button type="button" role="tab" aria-selected={tab === "decided"} className={tab === "decided" ? "st st-on" : "st"} onClick={() => setTab("decided")}>Decided <span className="num">{decided.length}</span></button>
         <button type="button" role="tab" aria-selected={tab === "claims"} className={tab === "claims" ? "st st-on" : "st"} onClick={() => setTab("claims")}>Claims <span className="num">{claimsToDecide(db, me).length}</span></button>
       </div>
 
-      {tab === "claims" ? <ClaimApprovals onDone={setDone} /> : list.length === 0 ? (
+      {tab === "claims" ? <ClaimApprovals onDone={setDone} /> : tab === "extra" ? <ExtraTimeList days={extra} onDone={setDone} /> : list.length === 0 ? (
         <div className="section">
           <EmptyState title={tab === "pending" ? "You’re all caught up" : "Nothing decided yet"} body={tab === "pending" ? "New leave, overtime and time correction requests from your people will show up here." : "Requests you approve or reject will be listed here."} />
         </div>
@@ -201,6 +204,76 @@ function OvertimeDetail({ r, tz, clockIn, clockOut }: { r: OvertimeRequest; tz: 
               : "No time records cover this period yet. Nothing would be paid unless they do."}
       </p>
     </div>
+  );
+}
+
+/**
+ * Time recorded outside the schedule without approved overtime. Hours the company let someone work are hours worked
+ * (Art. 84), so each day is decided before payroll is finalized: pay it as overtime, or record why it wasn't work.
+ */
+function ExtraTimeList({ days, onDone }: { days: ExtraDay[]; onDone: (m: string) => void }) {
+  const db = useDb();
+  const { employee: me } = useCurrentUser();
+  const [open, setOpen] = useState<string | null>(null);
+  const [reason, setReason] = useState("");
+  const [other, setOther] = useState("");
+  const [err, setErr] = useState("");
+  if (!days.length) return <div className="section"><EmptyState title="Nothing outside the schedule" body="Days when someone recorded 30 minutes or more outside their schedule, without approved overtime, show up here before payroll is finalized." /></div>;
+  const keyOf = (x: ExtraDay) => `${x.employee.id}|${x.date}`;
+  const decide = (x: ExtraDay, overtime: boolean) => {
+    const text = reason === "other" ? other.trim() : reason;
+    const e = overtime ? decideExtraTime(x.employee.id, x.date, me.id, { decision: "overtime" }) : decideExtraTime(x.employee.id, x.date, me.id, { decision: "not_work", reason: text });
+    const msg = Object.values(e)[0];
+    if (msg) { setErr(msg); return; }
+    setOpen(null); setReason(""); setOther(""); setErr("");
+    onDone(overtime ? `${formatDuration(x.minutes)} on ${formatDate(x.date)} approved as overtime for ${displayName(x.employee)}.` : `Recorded that ${displayName(x.employee)}’s time on ${formatDate(x.date)} wasn’t work.`);
+  };
+  return (
+    <>
+      <p className="muted small detail-note">Pay follows the schedule, and time outside it is paid only as approved overtime. Time the company let someone work still counts as hours worked (Labor Code Art. 84), so decide each day before payroll is finalized. The decision stays on the record.</p>
+      <ul className="approvals">
+        {days.map((x) => {
+          const tz = db.shift_codes.find((s) => s.id === x.employee.shift_code_id)?.timezone ?? "Asia/Manila";
+          const { clockIn, clockOut } = effectiveInOut(db.time_records.filter((r) => r.employee_id === x.employee.id && r.work_date === x.date));
+          const k = keyOf(x);
+          return (
+            <li key={k} className="approval">
+              <div className="approval-head">
+                <PersonCell person={x.employee} sub={x.employee.job_title} />
+                <span className="approval-kind">Outside schedule · {formatDate(x.date)}</span>
+              </div>
+              <div className="approval-body">
+                <p className="approval-what"><strong className="num">{formatDuration(x.minutes)}</strong> recorded outside the schedule{x.from && x.to ? <>, <span className="num">{formatInstant(x.from, tz)} to {formatInstant(x.to, tz)}</span></> : null}</p>
+                <p className="evidence-row muted">In {clockIn ? formatInstant(clockIn.recorded_at, tz) : "not recorded"} · out {clockOut ? formatInstant(clockOut.recorded_at, tz) : "not recorded"}. No overtime request was filed for it.</p>
+              </div>
+              {open === k ? (
+                <div className="reject-box">
+                  <Field label="Why it wasn’t work" hint="Saved with the day and shown on their payslip.">{(id, d) => (
+                    <select id={id} aria-describedby={d} value={reason} onChange={(e) => setReason(e.target.value)}>
+                      <option value="">Choose a reason…</option>
+                      {NOT_WORK_REASONS.map((r) => <option key={r} value={r}>{r}</option>)}
+                      <option value="other">Something else</option>
+                    </select>
+                  )}</Field>
+                  {reason === "other" && <Field label="The reason">{(id) => <textarea id={id} rows={2} value={other} onChange={(e) => setOther(e.target.value)} />}</Field>}
+                  {err && <p className="text-danger" role="alert">{err}</p>}
+                  <div className="approval-actions">
+                    <Button variant="ghost" onClick={() => { setOpen(null); setErr(""); }}>Cancel</Button>
+                    <Button variant="primary" disabled={!reason || (reason === "other" && other.trim().length < 5)} onClick={() => decide(x, false)}>Record as not work</Button>
+                  </div>
+                </div>
+              ) : (
+                <div className="approval-actions">
+                  {err && open === null && <p className="text-danger" role="alert">{err}</p>}
+                  <Button onClick={() => { setOpen(k); setReason(""); setErr(""); }}>Not work</Button>
+                  <Button variant="primary" icon="check" disabled={!x.from} title={x.from ? undefined : "Ask them to file an overtime request for this time"} onClick={() => decide(x, true)}>Pay as overtime</Button>
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </>
   );
 }
 

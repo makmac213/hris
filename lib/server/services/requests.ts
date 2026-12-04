@@ -8,6 +8,7 @@ import { requestDays, validateLeave } from "@/lib/leave";
 import { leaveNotifications } from "@/lib/schedule";
 import { type Ctx, canDecide, canSee, deciderId, isPrivileged, requirePrivileged, requireScope, selfId } from "../context";
 import { approversFor, OPTIONAL_APPROVER_ROLES } from "@/lib/approvals";
+import { NOT_WORK_REASONS, extraDayOf, extraTimeFor, notWorkReview, overtimeFromExtra, validateExtraDecision } from "@/lib/extratime";
 import { conflict, forbidden, invalid, notFound } from "../errors";
 import { isoDate, isoInstant, listQuery, paginate, parse } from "../validate";
 
@@ -192,4 +193,35 @@ export async function getApprovers(ctx: Ctx, query: unknown) {
   if (!canSee(ctx, db, q.employee_id, { manager: true }) && !canDecide(ctx, db, q.employee_id)) throw forbidden();
   const a = approversFor(db, q.employee_id);
   return { supervisor_id: a.supervisor?.id ?? null, roles: a.roles, approver_ids: a.people.map((e) => e.id) };
+}
+
+// ---- Time outside the schedule (compliance review M1; docs/extra-time.md) -------------------------
+
+/** Days with unapproved time outside the schedule, for the people the caller approves. */
+export async function listExtraTime(ctx: Ctx) {
+  requireScope(ctx, "requests:read");
+  if (ctx.principal.kind !== "user") throw forbidden("A person reviews time outside the schedule, not an API key.");
+  const db = await ctx.repo.snapshot(ctx.orgId);
+  const data = extraTimeFor(db, ctx.principal.employee, ctx.now).map((x) => ({ employee_id: x.employee.id, work_date: x.date, minutes: x.minutes, from: x.from, to: x.to }));
+  return { data, reasons: NOT_WORK_REASONS };
+}
+
+export const ExtraTimeBody = z.discriminatedUnion("decision", [
+  z.object({ employee_id: z.string(), work_date: isoDate, decision: z.literal("overtime"), note: z.string().trim().max(500).nullable().optional() }).strict(),
+  z.object({ employee_id: z.string(), work_date: isoDate, decision: z.literal("not_work"), reason: z.string().trim().max(500) }).strict(),
+]);
+/** Pays a day's time outside the schedule as overtime (an approved request), or records why it wasn't work. */
+export async function decideExtraTime(ctx: Ctx, body: unknown) {
+  requireScope(ctx, "requests:write");
+  const input = parse(ExtraTimeBody, body);
+  const by = deciderId(ctx);
+  const db = await ctx.repo.snapshot(ctx.orgId);
+  if (!db.employees.some((e) => e.id === input.employee_id)) throw notFound("Employee");
+  if (!canDecide(ctx, db, input.employee_id)) throw forbidden(input.employee_id === by ? "Someone else decides your own time." : "Only their direct supervisor, or someone in an approver role, can decide this.");
+  if (isLocked(db, input.work_date)) throw conflict("Payroll for this date is finalized. Handle it as a payroll adjustment.");
+  const day = extraDayOf(db, input.employee_id, input.work_date, ctx.now);
+  const errors = validateExtraDecision(day, input);
+  if (Object.keys(errors).length) throw invalid(errors);
+  if (input.decision === "overtime") return { overtime_request: await ctx.repo.insert("overtime_requests", overtimeFromExtra(day!, by, ctx.now, ctx.repo.newId("ot"), input.note)) };
+  return { review: await ctx.repo.insert("extra_time_reviews", notWorkReview(day!, by, ctx.now, ctx.repo.newId("xt"), input.reason)) };
 }

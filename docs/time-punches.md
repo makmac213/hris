@@ -34,7 +34,7 @@ Time in and time out alternate. A day can have several in and out pairs ("sessio
 | Queued punch arrives after a later one, and would leave two outs in a row | Refused: "This time out clashes with the time out at 5:00 PM. File a correction instead." | Nothing extra. |
 | Exact retry of the same offline punch | Same punch: returns the original. Postgres also has a unique index on person, kind and time. | Once. |
 | Device clock ahead of the server | Refused when more than 2 minutes ahead. People's own punches always use the server time. | Nothing extra. |
-| Time in at 5:00 for a 9:00 shift, out at 21:00 | Allowed: the record is evidence. | Only the scheduled 9:00 to 18:00 is paid. The 3 hours after the shift are flagged as "outside schedule, not filed" and are paid only with an approved overtime request. Arriving early isn't flagged. |
+| Time in at 5:00 for a 9:00 shift, out at 21:00 | Allowed: the record is evidence. | Only the scheduled 9:00 to 18:00 is paid. The 3 hours after the shift are flagged and go to their approver, who pays them as overtime or records why they weren't work before payroll is finalized ([extra-time.md](extra-time.md)). Arriving early isn't flagged. |
 | More than 12 punches in a day | Refused: "File a time correction instead." | As recorded so far. |
 | Payroll already finalized for that date | Refused: "File a correction or ask HR for an adjustment." | Unchanged. |
 
