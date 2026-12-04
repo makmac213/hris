@@ -38,6 +38,7 @@ All planning and documentation for the project lives here. Start with the roadma
 | [Government filings](filings.md) | SSS, PhilHealth and Pag-IBIG remittance files, BIR 1601-C, alphalist and 2316, the bank file, payslip PDFs, and the government numbers behind them |
 | [Reports and audit trail](reports.md) | HR, executive, payroll and audit reports; who sees which; filters, CSV and PDF export, the API, and the audit log |
 | [PH labor compliance review](ph-labor-compliance-review.md) | December 2026 review against Philippine labor, contribution, tax and privacy rules, with severity, fixes and sources |
+| [Data privacy program](privacy-program.md) | PinoyHRIS's own Data Privacy Act duties: who registers with the NPC, the breach runbook and its clocks, security measures against NPC Circular 2023-06, and the processing agreement |
 | [Security checkpoint](security-audit.md) | Exploits and vulnerabilities found across the whole HRIS, with severity, fixes, Data Privacy Act duties and the order of work |
 | [Web sign-in](web-sign-in.md) | Signing in, which pages need a session, what each person's browser receives, and the plan for saving through the server |
 | [Deployment](deployment.md) | Vercel and Supabase setup, environment variables, auth redirect URLs, and creating the first company |
