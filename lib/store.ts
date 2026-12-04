@@ -37,8 +37,10 @@ import { buildAnnouncement, validateAnnouncement, type AnnouncementInput } from 
 import { buildDocument, probationPatch, returnedNotice, reviewed, validateDocument, validateReview, validateType, type NewDocumentInput, type ReviewInput } from "./documents";
 import { newClaim as newMaternityClaim, validateClaim as validateMaternity, type ClaimInput as MaternityInput } from "./maternity";
 import { cleanRegistration, cleanStatutory, EMPTY_STATUTORY, type StatutoryInput } from "./filings";
-import type { MaternityClaim, EmployerRegistration, Organization, PlanId, ClaimType, HmoPlan, Competency, Goal, PerformanceReview, ReviewCycle, ReviewKind, DisciplinaryCase, OffenseType, DocumentType, Loan, LoanPayment, LoanSettings, ApprovalSettings, Client, Department, Location, ScheduleSettings, LeaveAdjustment, LeaveRequest, LeaveType, SeparationReason, AppRole, Compensation, CorrectionKind, CorrectionRequest, Database, Employee, EmployeePayrollSettings, OnboardingCase, OnboardingTask, OvertimeRequest, PayItem, PayItemType, PayrollSettings, ShiftCode, TimeRecord } from "./types";
-import { type AssignmentInput, assignmentId, checkAssignments, leaveNotifications, lockReason, scheduleFor, toAssignments, workDateFor as workDateForDb } from "./schedule";
+import type { Holiday, ShiftPattern, MaternityClaim, EmployerRegistration, Organization, PlanId, ClaimType, HmoPlan, Competency, Goal, PerformanceReview, ReviewCycle, ReviewKind, DisciplinaryCase, OffenseType, DocumentType, Loan, LoanPayment, LoanSettings, ApprovalSettings, Client, Department, Location, ScheduleSettings, LeaveAdjustment, LeaveRequest, LeaveType, SeparationReason, AppRole, Compensation, CorrectionKind, CorrectionRequest, Database, Employee, EmployeePayrollSettings, OnboardingCase, OnboardingTask, OvertimeRequest, PayItem, PayItemType, PayrollSettings, ShiftCode, TimeRecord } from "./types";
+import { type AssignmentInput, assignmentId, checkAssignments, leaveNotifications, lockReason, normalizeRestDays, scheduleFor, toAssignments, validateRestDays, workDateFor as workDateForDb } from "./schedule";
+import { type ApplyInput, type PatternInput, newPattern, planPattern, validatePattern } from "./patterns";
+import { type HolidayInput, holidayListBlock, cleanHoliday, removeError as holidayRemoveError, validateHoliday } from "./holidays";
 import { buildOnboardingTasks, ORG_ID, seed, TEMPLATE_ID, TODAY } from "./mock-data";
 import { probationEndFor } from "./employment";
 import { api, fetchState, uploadDocument, uploadTimePhoto } from "./web-api";
@@ -493,7 +495,7 @@ export function decideRequest(type: "overtime" | "correction", id: string, appro
 export function finalizePayroll(periodId: string, byId: string) {
   const now = new Date().toISOString();
   const period = db.payroll_periods.find((p) => p.id === periodId);
-  if (!period || period.status !== "open") return;
+  if (!period || period.status !== "open" || holidayListBlock(db, period)) return;
   const issued = issuePayslips(db, period, now, ORG_ID);
   commit({
     ...db,
@@ -752,6 +754,81 @@ export function resetSchedule(cells: { employee_id: string; work_date: string }[
   const sent = cells.filter((c) => ok.has(assignmentId(c.employee_id, c.work_date))).map((c) => ({ employee_id: c.employee_id, date: c.work_date }));
   commit({ ...db, shift_assignments: db.shift_assignments.filter((a) => !ok.has(a.id)) }, sent.length ? () => api("DELETE", "/schedule", { entries: sent }) : async () => null);
   return ok.size;
+}
+
+// ---- Rotations, default rest days, holidays -----------------------------------------------
+
+/** Adds a rotation. Returns errors by field, or the new rotation. */
+export function addShiftPattern(x: PatternInput, byId: string): { errors: Record<string, string>; pattern?: ShiftPattern } {
+  const errors = validatePattern(db, x);
+  if (Object.keys(errors).length) return { errors };
+  const row = newPattern(ORG_ID, x, uid("pat"), byId, new Date().toISOString());
+  commit({ ...db, shift_patterns: [...db.shift_patterns, row] }, () => api("POST", "/shift-patterns", { name: row.name, days: row.days }));
+  return { errors: {}, pattern: row };
+}
+
+export function updateShiftPattern(id: string, patch: Partial<PatternInput> & { archived?: boolean }): Record<string, string> {
+  const old = db.shift_patterns.find((p) => p.id === id);
+  if (!old) return { name: "Not found." };
+  const next = { name: patch.name ?? old.name, days: patch.days ?? old.days };
+  if (patch.name !== undefined || patch.days !== undefined || patch.archived === false) {
+    const errors = validatePattern(db, next, id);
+    if (Object.keys(errors).length) return errors;
+  }
+  const row: ShiftPattern = { ...old, name: next.name.trim(), days: next.days, archived_at: patch.archived === undefined ? old.archived_at : patch.archived ? new Date().toISOString() : null };
+  commit({ ...db, shift_patterns: db.shift_patterns.map((p) => (p.id === id ? row : p)) }, () => api("PATCH", `/shift-patterns/${encodeURIComponent(id)}`, patch));
+  return {};
+}
+
+/** Schedules people on a rotation. Days that can't be scheduled are skipped; the plan says which and why. */
+export function applyShiftPattern(id: string, x: ApplyInput, byId: string) {
+  const p = db.shift_patterns.find((r) => r.id === id);
+  if (!p) return { errors: { pattern: "Not found." }, entries: [], skipped: [], warnings: {} };
+  const plan = planPattern(db, p, x, today());
+  if (Object.keys(plan.errors).length || !plan.entries.length) return plan;
+  const rows = toAssignments(ORG_ID, plan.entries, byId, new Date().toISOString());
+  const keys = new Set(rows.map((r) => r.id));
+  commit({ ...db, shift_assignments: [...db.shift_assignments.filter((a) => !keys.has(a.id)), ...rows] },
+    () => api("POST", `/shift-patterns/${encodeURIComponent(id)}/apply`, { ...x }));
+  return plan;
+}
+
+/** Sets default rest days for people (null: Saturday and Sunday). */
+export function setRestDays(employeeIds: string[], days: number[] | null): string | null {
+  const why = validateRestDays(days);
+  if (why) return why;
+  const ids = new Set(employeeIds);
+  const rest_days = normalizeRestDays(days);
+  commit({ ...db, employees: db.employees.map((e) => (ids.has(e.id) ? { ...e, rest_days } : e)) },
+    () => api("PUT", "/schedule/rest-days", { employee_ids: [...ids], rest_days }));
+  return null;
+}
+
+export function addHoliday(x: HolidayInput): Record<string, string> {
+  const clean = cleanHoliday(x);
+  const errors = validateHoliday(db, clean);
+  if (Object.keys(errors).length) return errors;
+  const row: Holiday = { id: uid("hol"), ...clean };
+  commit({ ...db, holidays: [...db.holidays, row].sort((a, b) => a.date.localeCompare(b.date)) }, () => api("POST", "/holidays", clean));
+  return {};
+}
+
+export function updateHoliday(id: string, x: HolidayInput): Record<string, string> {
+  const clean = cleanHoliday(x);
+  const errors = validateHoliday(db, clean, id);
+  if (Object.keys(errors).length) return errors;
+  commit({ ...db, holidays: db.holidays.map((h) => (h.id === id ? { ...h, ...clean } : h)).sort((a, b) => a.date.localeCompare(b.date)) },
+    () => api("PATCH", `/holidays/${encodeURIComponent(id)}`, clean));
+  return {};
+}
+
+export function removeHoliday(id: string): string | null {
+  const h = db.holidays.find((x) => x.id === id);
+  if (!h) return "Not found.";
+  const why = holidayRemoveError(db, h);
+  if (why) return why;
+  commit({ ...db, holidays: db.holidays.filter((x) => x.id !== id) }, () => api("DELETE", `/holidays/${encodeURIComponent(id)}`));
+  return null;
 }
 
 export function updateApprovalSettings(patch: Partial<ApprovalSettings>) {

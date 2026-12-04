@@ -39,7 +39,7 @@ export function AttendanceView() {
         const shift = sc.shift;
         const lv = leaveOn(db, e.id, date);
         const onLeave = e.status === "on_leave" || (lv?.status === "approved" && !lv.request.half_day);
-        return { e, shift, s: summarizeDay(recs.filter((r) => r.employee_id === e.id), shift, date, nowIso, onLeave, sc.source === "scheduled" ? sc.rest : undefined) };
+        return { e, shift, s: summarizeDay(recs.filter((r) => r.employee_id === e.id), shift, date, nowIso, onLeave, sc.rest) };
       })
       .sort((a, b) => rank(a.s) - rank(b.s) || displayName(a.e).localeCompare(displayName(b.e)));
   }, [db, date, nowIso]);

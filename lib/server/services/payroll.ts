@@ -1,4 +1,5 @@
 import "server-only";
+import { holidayListBlock } from "@/lib/holidays";
 import { z } from "zod";
 import { computePayslip, type Payslip } from "@/lib/payroll";
 import { issuePayslips, payslipId, payslipsOf, slipFor } from "@/lib/payslips";
@@ -39,6 +40,8 @@ export async function finalize(ctx: Ctx, id: string) {
   const pending = [...db.overtime_requests, ...db.correction_requests].filter((r) => r.status === "pending" && inPeriod(r.work_date)).length
     + db.leave_requests.filter((r) => r.status === "pending" && (inPeriod(r.start_date) || inPeriod(r.end_date))).length;
   if (pending) throw conflict(`${pending} request${pending > 1 ? "s are" : " is"} still pending in this period.`);
+  const noHolidays = holidayListBlock(db, p);
+  if (noHolidays) throw conflict(noHolidays);
   const below = db.employees.map((e) => computePayslip(db, e, p, ctx.now)).filter((s) => s?.belowMinimum);
   if (below.length) throw conflict(`${below.length} ${below.length > 1 ? "people are" : "person is"} paid below the minimum wage.`);
   // Postgres: one transaction for the period and its payslips.

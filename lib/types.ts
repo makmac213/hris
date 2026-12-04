@@ -76,6 +76,8 @@ export interface Employee {
   avatar_url: string | null;
   role: AppRole;
   shift_code_id: string | null;
+  /** Default rest days when operations hasn't scheduled the day: 0 Sunday to 6 Saturday. null or missing: Saturday and Sunday. */
+  rest_days?: number[] | null;
   // Philippine employment terms (null for people outside the Philippines)
   employment_status_ph: EmploymentStatusPH | null;
   probation_end_date: string | null; // 6 months (180 days) at most, unless an apprenticeship
@@ -132,9 +134,14 @@ export interface Compensation {
 }
 
 export interface Holiday {
+  id: string;
   date: string;
   name: string;
   kind: HolidayKind;
+  /** The proclamation or ordinance that declared it, e.g. "Proclamation No. 1006, s. 2025". */
+  legal_basis?: string | null;
+  /** Branches it applies to (a local holiday declared for a city or province). null or missing: nationwide. */
+  location_ids?: string[] | null;
 }
 
 export interface OvertimeRequest {
@@ -475,6 +482,18 @@ export interface ShiftAssignment {
   note: string | null;
   assigned_by: string;
   assigned_at: string;
+}
+
+/** A repeating cycle of shifts and rest days that operations applies to people over a date range. */
+export interface ShiftPattern {
+  id: string;
+  organization_id: string;
+  name: string;
+  /** One entry per day of the cycle: a shift code id, or null for a rest day. 1 to 28 days. */
+  days: (string | null)[];
+  created_by: string;
+  created_at: string;
+  archived_at: string | null;
 }
 
 export interface ScheduleSettings {
@@ -1084,6 +1103,7 @@ export interface Database {
   loan_settings: LoanSettings;
   employee_statutory: EmployeeStatutory[];
   maternity_claims: MaternityClaim[];
+  shift_patterns: ShiftPattern[];
   employer_registration: EmployerRegistration;
   offense_types: OffenseType[];
   disciplinary_cases: DisciplinaryCase[];

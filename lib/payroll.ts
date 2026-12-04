@@ -9,7 +9,8 @@ import { isWeekend, localToIso, spanMinutes, zoned } from "./time";
 import { convertibleDays, leaveByDate, SIL_ID } from "./leave";
 import { annualTax, isLastPeriodOfYear, yearToDate } from "./yearend";
 import { wageInRange } from "./regions";
-import { isScheduledWorkday, scheduleFor } from "./schedule";
+import { isDefaultRest, isScheduledWorkday, scheduleFor } from "./schedule";
+import { holidayFor, isDayOff } from "./holidays";
 import { intervals, overlapMs, sessionsOf } from "./sessions";
 
 export const RULES = {
@@ -597,7 +598,7 @@ function presentOnLastWorkday(db: Database, employee: Employee, shift: ShiftCode
   for (let d = addDays(date, -1), i = 0; i < 14; d = addDays(d, -1), i++) {
     if (d < employee.start_date) return true; // no workday before: not held against a new joiner
     if (!isScheduledWorkday(db, employee, d)) continue;
-    const h = db.holidays.find((x) => x.date === d && x.kind !== "special_working");
+    const h = isDayOff(db, employee, d);
     const worked = db.time_records.some((r) => r.employee_id === employee.id && r.work_date === d && r.kind === "clock_in");
     if (h) { if (worked) return true; continue; } // successive holidays: working the earlier one counts
     return worked || !!leave.get(d)?.paid; // paid leave the day before counts as present
@@ -625,7 +626,7 @@ export function computePayslip(db: Database, employee: Employee, period: Payroll
 
   const recs = db.time_records.filter((r) => r.employee_id === employee.id);
   const ot = db.overtime_requests.filter((r) => r.employee_id === employee.id);
-  const holidayOn = (d: string) => db.holidays.find((h) => h.date === d);
+  const holidayOn = (d: string) => holidayFor(db, employee, d); // nationwide, or a local one for their branch
   const leaves = leaveByDate(db, employee.id);
   const leaveOn = (d: string) => leaves.get(d);
   const days: DayCalc[] = [];
@@ -639,7 +640,7 @@ export function computePayslip(db: Database, employee: Employee, period: Payroll
       d, sched.shift ?? shift, dayRecs,
       ot.filter((r) => r.work_date === d && r.status === "approved"),
       ot.filter((r) => r.work_date === d && r.status === "pending"),
-      { holidayOn, leaveOn, suspendedOn: (x) => suspensionOn(db, employee.id, x), prevWorkdayPresent: prevPresent, nowMs, managerial, rest: sched.source === "scheduled" ? sched.rest : undefined },
+      { holidayOn, leaveOn, suspendedOn: (x) => suspensionOn(db, employee.id, x), prevWorkdayPresent: prevPresent, nowMs, managerial, rest: sched.rest },
     );
     days.push(day);
     const worked = dayRecs.some((r) => r.kind === "clock_in") || !!leaves.get(d)?.paid;
@@ -657,7 +658,7 @@ export function computePayslip(db: Database, employee: Employee, period: Payroll
 
   if (comp.pay_basis === "monthly") {
     // Joiners and leavers mid-period are paid for the workdays they were employed.
-    const all = datesIn(period).filter((d) => !isWeekend(d));
+    const all = datesIn(period).filter((d) => !isDefaultRest(employee, d)); // their default workdays
     const employed = all.filter((d) => d >= employee.start_date && (!employee.end_date || d <= employee.end_date));
     const share = all.length ? employed.length / all.length : 1;
     const basic = (rt.monthly / 2) * share;

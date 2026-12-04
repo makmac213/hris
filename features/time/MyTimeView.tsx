@@ -46,7 +46,7 @@ export function MyTimeView() {
   const mine = db.time_records.filter((r) => r.employee_id === me.id);
   const todays = mine.filter((r) => r.work_date === workDate);
   // The schedule decides today's shift and rest day; without one, the default shift on weekdays.
-  const dayOf = (d: string) => { const sc = scheduleFor(db, me, d); return { shift: sc.shift ?? shift, rest: sc.source === "scheduled" ? sc.rest : undefined }; };
+  const dayOf = (d: string) => { const sc = scheduleFor(db, me, d); return { shift: sc.shift ?? shift, rest: sc.rest }; };
   const todayShift = dayOf(workDate);
   const today = summarizeDay(todays, todayShift.shift, workDate, nowIso, false, todayShift.rest);
   const upcoming = datesFrom(workDate, 7).map((d) => cellFor(db, me, d, todayIso()));

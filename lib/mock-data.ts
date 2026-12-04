@@ -34,6 +34,7 @@ import type {
   PayrollOpening,
   Client,
   ShiftAssignment,
+  ShiftPattern,
   AppNotification,
   DisciplinaryCase,
   Application,
@@ -62,7 +63,7 @@ import { issuePayslips } from "./payslips";
 import { buildCase as buildOffboardingCase, clearanceFor, coeText } from "./offboarding";
 import { buildInvoice } from "./saas";
 import { seedAuditLog } from "./audit";
-import { assignmentId, DEFAULT_SCHEDULE_SETTINGS, leaveNotifications } from "./schedule";
+import { assignmentId, DEFAULT_SCHEDULE_SETTINGS, leaveNotifications, normalizeRestDays, restDaysOf } from "./schedule";
 
 // Sample company for the prototype. All people are fictional.
 export const ORG_ID = "org-halden";
@@ -220,6 +221,12 @@ const PH_TERMS: Record<string, Partial<Employee>> = {
   e53: { employment_status_ph: "probationary", regularized_on: null }, // probation ends Dec 11, 2026: final evaluation due
 };
 
+// Client Operations keeps each account's rest days as the people's default rest days:
+// Bluefin Health works Sunday to Thursday, Kestrel Bank Tuesday to Saturday, Northwind Mobile weekdays.
+const REST_DAYS: Record<string, number[]> = {
+  "cl-northwind": [0, 6], "cl-bluefin": [5, 6], "cl-kestrel": [0, 1],
+};
+
 const isPhLocation = (loc: string) => loc === "loc-mnl" || loc === "loc-ceb";
 
 const employees: Employee[] = rows.map(([id, first, last, title, dep, loc, manager, start, status = "active", type = "full_time", pronouns]) => ({
@@ -244,6 +251,7 @@ const employees: Employee[] = rows.map(([id, first, last, title, dep, loc, manag
   avatar_url: null,
   role: (ROLES[id] ?? "employee") as AppRole,
   shift_code_id: SHIFT_ASSIGNMENTS[id] ?? null,
+  rest_days: dep === "dep-ops" && CLIENT_OF[id] ? normalizeRestDays(REST_DAYS[CLIENT_OF[id]] ?? null) : null,
   employment_status_ph: isPhLocation(loc) ? "regular" : null,
   probation_end_date: isPhLocation(loc) ? probationEndFor(start) : null,
   standards_given_on: isPhLocation(loc) ? start : null,
@@ -383,22 +391,39 @@ const onboarding_tasks: OnboardingTask[] = [
   ...buildOnboardingTasks("ob-e36", "2026-12-08", "2026-11-25"),
 ];
 
-// ---- Holidays (Proclamation No. 1006, s. 2025) ------------------------------------
+// ---- Holidays ----------------------------------------------------------------------
+// 2026: Proclamation No. 1006, s. 2025, plus Eid'l Fitr and Eid'l Adha, proclaimed separately. 2027: Proclamation
+// No. 1427 (Eid'l Fitr and Eid'l Adha are added when proclaimed). See docs/scheduling-rotations.md.
 
-const holidays: Holiday[] = [
-  ["2026-01-01", "New Year’s Day", "regular"], ["2026-02-17", "Chinese New Year", "special_non_working"],
-  ["2026-02-25", "EDSA People Power Anniversary", "special_working"], ["2026-04-02", "Maundy Thursday", "regular"],
-  ["2026-04-03", "Good Friday", "regular"], ["2026-04-04", "Black Saturday", "special_non_working"],
-  ["2026-04-09", "Araw ng Kagitingan", "regular"], ["2026-05-01", "Labor Day", "regular"],
-  ["2026-06-12", "Independence Day", "regular"], ["2026-08-21", "Ninoy Aquino Day", "special_non_working"],
-  ["2026-08-31", "National Heroes Day", "regular"], ["2026-11-01", "All Saints’ Day", "special_non_working"],
-  ["2026-11-02", "All Souls’ Day", "special_non_working"], ["2026-11-30", "Bonifacio Day", "regular"],
-  ["2026-12-08", "Feast of the Immaculate Conception", "special_non_working"], ["2026-12-24", "Christmas Eve", "special_non_working"],
-  ["2026-12-25", "Christmas Day", "regular"], ["2026-12-30", "Rizal Day", "regular"],
-  ["2026-12-31", "Last Day of the Year", "special_non_working"],
-].map(([date, name, kind]) => ({ date, name, kind: kind as HolidayKind }));
+const P1006 = "Proclamation No. 1006, s. 2025", P1427 = "Proclamation No. 1427";
+const holidays: Holiday[] = ([
+  ["2026-01-01", "New Year’s Day", "regular", P1006], ["2026-02-17", "Chinese New Year", "special_non_working", P1006],
+  ["2026-02-25", "EDSA People Power Anniversary", "special_working", P1006], ["2026-03-20", "Eid’l Fitr", "regular", "Proclamation No. 1189, s. 2026"],
+  ["2026-04-02", "Maundy Thursday", "regular", P1006], ["2026-04-03", "Good Friday", "regular", P1006],
+  ["2026-04-04", "Black Saturday", "special_non_working", P1006], ["2026-04-09", "Araw ng Kagitingan", "regular", P1006],
+  ["2026-05-01", "Labor Day", "regular", P1006], ["2026-05-27", "Eid’l Adha", "regular", "Proclamation No. 1264, s. 2026"],
+  ["2026-06-12", "Independence Day", "regular", P1006], ["2026-08-21", "Ninoy Aquino Day", "special_non_working", P1006],
+  ["2026-08-31", "National Heroes Day", "regular", P1006], ["2026-11-01", "All Saints’ Day", "special_non_working", P1006],
+  ["2026-11-02", "All Souls’ Day", "special_non_working", P1006], ["2026-11-30", "Bonifacio Day", "regular", P1006],
+  ["2026-12-08", "Feast of the Immaculate Conception", "special_non_working", P1006], ["2026-12-24", "Christmas Eve", "special_non_working", P1006],
+  ["2026-12-25", "Christmas Day", "regular", P1006], ["2026-12-30", "Rizal Day", "regular", P1006],
+  ["2026-12-31", "Last Day of the Year", "special_non_working", P1006],
+  ["2027-01-01", "New Year’s Day", "regular", P1427], ["2027-02-06", "Chinese New Year", "special_non_working", P1427],
+  ["2027-02-25", "EDSA People Power Anniversary", "special_working", P1427], ["2027-03-25", "Maundy Thursday", "regular", P1427],
+  ["2027-03-26", "Good Friday", "regular", P1427], ["2027-03-27", "Black Saturday", "special_non_working", P1427],
+  ["2027-04-09", "Araw ng Kagitingan", "regular", P1427], ["2027-05-01", "Labor Day", "regular", P1427],
+  ["2027-06-12", "Independence Day", "regular", P1427], ["2027-08-21", "Ninoy Aquino Day", "special_non_working", P1427],
+  ["2027-08-30", "National Heroes Day", "regular", P1427], ["2027-11-01", "All Saints’ Day", "special_non_working", P1427],
+  ["2027-11-02", "All Souls’ Day", "special_non_working", P1427], ["2027-11-30", "Bonifacio Day", "regular", P1427],
+  ["2027-12-08", "Feast of the Immaculate Conception", "special_non_working", P1427], ["2027-12-24", "Christmas Eve", "special_non_working", P1427],
+  ["2027-12-25", "Christmas Day", "regular", P1427], ["2027-12-30", "Rizal Day", "regular", P1427],
+  ["2027-12-31", "Last Day of the Year", "special_non_working", P1427],
+] as [string, string, HolidayKind, string][]).map(([date, name, kind, legal_basis]) => ({ id: `hol-${date}`, date, name, kind, legal_basis, location_ids: null as string[] | null }));
+// A local holiday: only the Cebu branch gets it (docs/scheduling-rotations.md).
+holidays.push({ id: "hol-2026-02-24-ceb", date: "2026-02-24", name: "Cebu City Charter Day", kind: "special_non_working", legal_basis: "Local special day (sample)", location_ids: ["loc-ceb"] });
+holidays.sort((a, b) => a.date.localeCompare(b.date));
 
-const isHoliday = (d: string) => holidays.some((h) => h.date === d && h.kind !== "special_working");
+const isHoliday = (d: string) => holidays.some((h) => h.date === d && h.kind !== "special_working" && !h.location_ids);
 
 // ---- Compensation (Philippine payroll: Manila staff) -------------------------------
 
@@ -442,6 +467,11 @@ const PREVIOUS_PERIOD = periodFor(addDays(CURRENT_PERIOD.start_date, -1));
 /** Ordinary workdays (no weekends, no holidays) from the previous period's start through today. */
 const WORKDAYS: string[] = [];
 for (let d = PREVIOUS_PERIOD.start_date; d <= TODAY_LOCAL; d = addDays(d, 1)) if (!isWeekend(d) && !isHoliday(d)) WORKDAYS.push(d);
+const workdaysOf = (rest: number[]) => {
+  const out: string[] = [];
+  for (let d = PREVIOUS_PERIOD.start_date; d <= TODAY_LOCAL; d = addDays(d, 1)) if (!rest.includes(new Date(`${d}T00:00:00Z`).getUTCDay()) && !isHoliday(d)) out.push(d);
+  return out;
+};
 const W = (fromEnd: number) => WORKDAYS[Math.max(0, WORKDAYS.length - 1 - fromEnd)];
 const LAST_SATURDAY = (() => { let d = addDays(TODAY_LOCAL, -1); while (new Date(`${d}T00:00:00Z`).getUTCDay() !== 6) d = addDays(d, -1); return d; })();
 const SPECIAL_DAY_WORKED = holidays.find((h) => h.kind === "special_non_working" && h.date >= PREVIOUS_PERIOD.start_date && h.date < TODAY_LOCAL && !isWeekend(h.date))?.date;
@@ -474,7 +504,8 @@ function buildTimeRecords(nowIso: string): TimeRecord[] {
       device: DEVICES[Math.floor(r("dev") * DEVICES.length)],
     });
 
-    const days = [...WORKDAYS];
+    // Their own default rest days (Client Operations accounts), else weekdays.
+    const days = e.rest_days ? workdaysOf(e.rest_days) : [...WORKDAYS];
     if (e.id === "e29") days.push(...holidays.filter((h) => h.date >= PREVIOUS_PERIOD.start_date && h.date < today && h.kind === "special_non_working" && !isWeekend(h.date)).map((h) => h.date));
     if (e.id === "e10" && SPECIAL_DAY_WORKED) days.push(SPECIAL_DAY_WORKED);
 
@@ -695,13 +726,10 @@ const payroll_openings: PayrollOpening[] = compensation.filter((c) => c.employee
 // Operations has published the next three weeks for Client Operations. Accounts keep their own rest days:
 // Bluefin Health works Sunday to Thursday, Kestrel Bank Tuesday to Saturday, Northwind Mobile weekdays.
 
-const REST_DAYS: Record<string, number[]> = {
-  "cl-northwind": [0, 6], "cl-bluefin": [5, 6], "cl-kestrel": [0, 1],
-};
 const schedule_settings = { ...DEFAULT_SCHEDULE_SETTINGS };
 const shift_assignments: ShiftAssignment[] = [];
 for (const e of employees.filter((x) => x.department_id === "dep-ops" && x.client_id)) {
-  const rest = REST_DAYS[e.client_id!];
+  const rest = restDaysOf(e);
   for (let i = 0; i < 21; i++) {
     const d = addDays(TODAY_LOCAL, i);
     // Ops can't schedule over approved leave, so those days were left alone.
@@ -714,6 +742,14 @@ for (const e of employees.filter((x) => x.department_id === "dep-ops" && x.clien
     });
   }
 }
+
+// Rotations operations keeps for applying to a team over a few weeks.
+const MORNING = "sc-ph-d0700", DAY = "sc-ph-d0900", NIGHT = "sc-ph-d2200";
+const shift_patterns: ShiftPattern[] = [
+  { id: "pat-5-2-mornings", organization_id: ORG_ID, name: "5 mornings, 2 off", days: [MORNING, MORNING, MORNING, MORNING, MORNING, null, null], created_by: "e40", created_at: at("2026-10-05", "10:00"), archived_at: null },
+  { id: "pat-days-nights", organization_id: ORG_ID, name: "Week of days, week of nights", days: [DAY, DAY, DAY, DAY, DAY, null, null, NIGHT, NIGHT, NIGHT, NIGHT, NIGHT, null, null], created_by: "e40", created_at: at("2026-10-05", "10:20"), archived_at: null },
+  { id: "pat-4-3", organization_id: ORG_ID, name: "4 nights, 3 off", days: [NIGHT, NIGHT, NIGHT, NIGHT, null, null, null], created_by: "e39", created_at: at("2026-08-12", "14:00"), archived_at: at("2026-10-01", "09:00") },
+];
 
 // Government numbers and bank accounts for the sample people (fictional). Two are left without them, so the
 // filings page shows what's missing.
@@ -782,6 +818,7 @@ export const seed: Database = {
   employee_statutory,
   employer_registration,
   maternity_claims,
+  shift_patterns,
   offense_types: DEFAULT_OFFENSE_TYPES.map((t) => ({ ...t, organization_id: ORG_ID })),
   disciplinary_cases: [],
   competencies: DEFAULT_COMPETENCIES.map((c) => ({ ...c, organization_id: ORG_ID })),

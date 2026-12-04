@@ -4,6 +4,7 @@ import { slipFor } from "@/lib/payslips";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { finalizePayroll, useCurrentUser, useDb } from "@/lib/store";
+import { holidayListBlock, missingHolidayYears } from "@/lib/holidays";
 import { displayName, formatDate } from "@/lib/format";
 import { zoned } from "@/lib/time";
 import { RULES, SOURCES, peso, thirteenthMonthEstimate, type Payslip as PayslipData } from "@/lib/payroll";
@@ -49,8 +50,10 @@ export function PayrollView() {
   const flagged = slips.filter((s) => s.flags.some((f) => !f.includes("waiting for approval")));
   const notOnPayroll = db.employees.filter((e) => (e.status === "active" || e.status === "onboarding") && !db.compensation.some((c) => c.employee_id === e.id)).length;
   const cutoffPassed = today > period.end_date;
-  const canFinalize = period.status === "open" && cutoffPassed && pending === 0 && !slips.some((s) => s.belowMinimum);
-  const finalizeBlock = period.status !== "open" ? null : !cutoffPassed ? `You can finalize after the cutoff on ${formatDate(period.end_date)}.` : pending ? `Decide the ${pending} pending ${pending === 1 ? "request" : "requests"} first.` : null;
+  const noHolidays = holidayListBlock(db, period);
+  const missingYears = missingHolidayYears(db, today);
+  const canFinalize = period.status === "open" && cutoffPassed && pending === 0 && !slips.some((s) => s.belowMinimum) && !noHolidays;
+  const finalizeBlock = period.status !== "open" ? null : !cutoffPassed ? `You can finalize after the cutoff on ${formatDate(period.end_date)}.` : pending ? `Decide the ${pending} pending ${pending === 1 ? "request" : "requests"} first.` : noHolidays ? "Add this year’s holidays first." : null;
 
   const year = Number(period.start_date.slice(0, 4));
   const thirteenth = db.compensation.reduce((n, c) => {
@@ -87,6 +90,12 @@ export function PayrollView() {
         )}
         </div>
       </header>
+
+      {missingYears.length > 0 && (
+        <p className="callout-warn detail-note" role="note">
+          The {missingYears.join(" and ")} holidays aren’t on file. Without them, regular holiday pay and special day rates aren’t applied, and a period in {missingYears.length > 1 ? "those years" : "that year"} can’t be finalized. <Link href="/time/holidays">Add them from the proclamation</Link>.
+        </p>
+      )}
 
       <div className="segmented-tabs" role="tablist" aria-label="Pay period">
         {periods.map((p) => (

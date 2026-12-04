@@ -5,6 +5,8 @@ import { useMemo, useState } from "react";
 import { today, useCurrentUser, useDb } from "@/lib/store";
 import { displayName, formatDate } from "@/lib/format";
 import { isWeekend } from "@/lib/time";
+import { isDayOff, isNationwide } from "@/lib/holidays";
+import { scheduleFor } from "@/lib/schedule";
 import { awayByDay, calendarPeople, cellLabel, leaveCalendar, monthDays, scopesFor, type CalendarScope } from "@/lib/leave-calendar";
 import { Button, EmptyState, FilterSelect, Icon, PersonCell } from "@/components/ui";
 
@@ -29,7 +31,7 @@ export function LeaveCalendarView() {
   const rows = scope === "everyone" && onlyAway ? all.filter((r) => Object.keys(r.days).length) : all;
   const away = awayByDay(rows, dates);
   const peak = Math.max(0, ...away);
-  const holidays = new Map(db.holidays.map((h) => [h.date, h]));
+  const holidays = new Map(db.holidays.filter(isNationwide).map((h) => [h.date, h])); // the header: nationwide only
   const t = today();
   const anyone = all.some((r) => Object.keys(r.days).length);
 
@@ -82,7 +84,9 @@ export function LeaveCalendarView() {
                     <th scope="row" className="lc-person"><PersonCell person={r.employee} /></th>
                     {dates.map((d) => {
                       const c = r.days[d];
-                      const cls = `lc-cell ${isWeekend(d) ? "lc-weekend" : ""} ${holidays.has(d) ? "lc-holiday" : ""}`;
+                      // Each person's own rest days and holidays (a local one for their branch).
+                      const off = isDayOff(db, r.employee, d);
+                      const cls = `lc-cell ${scheduleFor(db, r.employee, d).rest ? "lc-weekend" : ""} ${off ? "lc-holiday" : ""}`;
                       if (!c) return <td key={d} className={cls} />;
                       const label = `${displayName(r.employee)}, ${formatDate(d)}: ${c.type ?? "away"}${c.half ? (c.part === "am" ? ", morning" : c.part === "pm" ? ", afternoon" : ", half day") : ""}${c.status === "pending" ? ", waiting for approval" : ""}`;
                       return (
@@ -107,7 +111,7 @@ export function LeaveCalendarView() {
             <span><span className="lc-mark lc-pending">VL</span> Waiting for approval</span>
             <span><span className="lc-mark lc-approved lc-half lc-am">VL AM</span> Morning or afternoon only</span>
             <span><span className="lc-swatch lc-holiday" /> Holiday</span>
-            <span><span className="lc-swatch lc-weekend" /> Weekend</span>
+            <span><span className="lc-swatch lc-weekend" /> Weekend or rest day</span>
           </div>
           {!anyone && <p className="muted">Nobody here has leave in {monthLabel(month)}.</p>}
           {peak >= 2 && (() => {

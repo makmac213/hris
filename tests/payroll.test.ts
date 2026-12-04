@@ -59,7 +59,7 @@ function db(o: { employee?: Partial<Employee>; comp?: Partial<Compensation>; rec
   return {
     departments: [], locations: [], employees: [emp(o.employee)], employment_events: [], employee_documents: [], document_types: [], offense_types: [], disciplinary_cases: [], competencies: [], review_cycles: [], goals: [], performance_reviews: [], job_openings: [], candidates: [], applications: [], interviews: [], hmo_plans: [], hmo_enrollments: [], dependents: [], claim_types: [], claims: [], resignations: [], offboarding_cases: [], clearance_items: [], assets: [], coe_requests: [], organization: seed.organization, sso_domains: [], invoices: [], announcements: [], announcement_receipts: [], onboarding_template_tasks: [], onboarding_cases: [], onboarding_tasks: [],
     shift_codes: o.shifts ?? [DAY, NIGHT], time_records: o.records ?? [], compensation: [comp(o.comp)], holidays: o.holidays ?? [], overtime_requests: o.ot ?? [], correction_requests: [], payroll_periods: [], payslips: [],
-    payroll_settings: { ...DEFAULT_SETTINGS, sss_basis: "monthly_rate", ...o.settings }, employee_statutory: [], maternity_claims: [], employer_registration: seed.employer_registration, employee_payroll_settings: o.overrides ?? [], pay_items: o.items ?? [], pay_item_types: o.types ?? [],
+    payroll_settings: { ...DEFAULT_SETTINGS, sss_basis: "monthly_rate", ...o.settings }, employee_statutory: [], maternity_claims: [], shift_patterns: [], employer_registration: seed.employer_registration, employee_payroll_settings: o.overrides ?? [], pay_items: o.items ?? [], pay_item_types: o.types ?? [],
     leave_types: o.leaveTypes ?? [], leave_requests: o.leave ?? [], leave_adjustments: [], payroll_openings: o.openings ?? [],
     clients: [], shift_assignments: o.assignments ?? [], schedule_settings: { horizon_days: 60, short_notice_hours: 48 }, approval_settings: { approver_roles: ["hr"] }, notifications: [], loans: [], loan_payments: [], loan_settings: { allow_requests: true, cash_advance_max_share: 0.5, company_loan_max_months: 2, max_installments: 12, one_open_at_a_time: true }, audit_log: [],
   };
@@ -176,7 +176,7 @@ test("night differential on overtime is 10% of the overtime rate", () => {
 
 // ---- Holidays ---------------------------------------------------------------
 
-const H = (date: string, kind: Holiday["kind"] = "regular"): Holiday => ({ date, name: "Test holiday", kind });
+const H = (date: string, kind: Holiday["kind"] = "regular"): Holiday => ({ id: `h-${date}`, date, name: "Test holiday", kind });
 
 test("unworked regular holiday, present the workday before: paid in the monthly salary", () => {
   const s = slip(db({ records: present(A0, A1, ["2026-11-11"]), holidays: [H("2026-11-11")] }), A0);
@@ -505,7 +505,7 @@ test("a morning and an afternoon half on the same day make a whole paid day", ()
 });
 
 test("paid leave on the workday before a regular holiday keeps the holiday paid (hourly)", () => {
-  const hol: Holiday[] = [{ date: "2026-11-30", name: "Bonifacio Day", kind: "regular" }];
+  const hol: Holiday[] = [{ id: "h-1130", date: "2026-11-30", name: "Bonifacio Day", kind: "regular" }];
   const s = slip(db({ comp: { pay_basis: "hourly", rate: 120 }, records: present(B0, "2026-11-26"), holidays: hol, leave: [lv("lt-vl", "2026-11-27")], leaveTypes }), B0);
   assert.ok(line(s.earnings, "holiday-unworked") > 0, "holiday should be paid");
   assert.ok(line(s.earnings, "leave-paid") > 0, "the leave day is paid");

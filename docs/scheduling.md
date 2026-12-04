@@ -158,7 +158,7 @@ The next three weeks are published. Scripted cases: Paul Ignacio's sick leave to
 
 ## Not yet
 
-- Shift bidding and swaps between agents, and shift templates ("Kestrel week") to paint a pattern in one go.
+- Shift bidding and swaps between agents. Rotations, default rest days and branch holidays are in [scheduling-rotations.md](scheduling-rotations.md).
 - Headcount targets per client and interval (how many agents each hour) and the coverage forecast against them.
 - Email or push for notifications. They're in-app only.
 - Notifying the employee when operations changes their upcoming schedule.

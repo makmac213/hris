@@ -304,7 +304,7 @@ export const preventiveCase = (c: DisciplinaryCase, input: PreventiveInput): Dis
 export interface DecisionInput { finding: CaseFinding; penalty?: PenaltyStep | null; suspension_start?: string | null; reasons: string; effective_date?: string | null }
 
 /** The next `n` scheduled workdays from `start`, inclusive. */
-export function workdaysFrom(db: Database, e: Pick<Employee, "id" | "shift_code_id">, start: string, n: number): string[] {
+export function workdaysFrom(db: Database, e: Pick<Employee, "id" | "shift_code_id" | "rest_days">, start: string, n: number): string[] {
   const out: string[] = [];
   for (let d = start, i = 0; out.length < n && i < n * 3 + 14; d = addDays(d, 1), i++) if (scheduleFor(db, e, d).working) out.push(d);
   return out;

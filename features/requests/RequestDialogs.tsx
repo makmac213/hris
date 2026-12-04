@@ -5,9 +5,10 @@ import { fileCorrection, fileOvertime, isPeriodLocked, useDb } from "@/lib/store
 import { addDays, formatDate } from "@/lib/format";
 import { formatDuration, formatInstant, localToIso, shiftHours, spanMinutes, zoned } from "@/lib/time";
 import type { CorrectionKind, Employee, ShiftCode } from "@/lib/types";
+import { holidayFor, isDayOff } from "@/lib/holidays";
+import { scheduleFor } from "@/lib/schedule";
 import { Button, Dialog, Field } from "@/components/ui";
 
-const isWeekendDate = (d: string) => [0, 6].includes(new Date(`${d}T00:00:00Z`).getUTCDay());
 
 /** Turns a local date + "HH:MM" into an instant; an end time at or before the start rolls to the next day. */
 function windowFor(date: string, start: string, end: string, tz: string) {
@@ -27,8 +28,8 @@ export function OvertimeDialog({ employee, shift, managerial, initialDate, onClo
   const set = (k: keyof typeof f, v: string) => { setF((p) => ({ ...p, [k]: v })); setErrors((e) => ({ ...e, [k]: "", window: "" })); };
 
   const w = windowFor(f.date, f.start, f.end, shift.timezone);
-  const rest = isWeekendDate(f.date);
-  const holiday = db.holidays.find((h) => h.date === f.date && h.kind !== "special_working");
+  const rest = scheduleFor(db, employee, f.date).rest; // their schedule or default rest days
+  const holiday = isDayOff(db, employee, f.date) ? holidayFor(db, employee, f.date) : undefined;
   const schedStart = Date.parse(localToIso(f.date, shift.start_time, shift.timezone));
   const schedEnd = schedStart + spanMinutes(shift) * 60000;
   const overlapsSchedule = !rest && Date.parse(w.start) < schedEnd && Date.parse(w.end) > schedStart;

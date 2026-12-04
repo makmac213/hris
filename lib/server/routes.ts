@@ -24,6 +24,7 @@ import * as off from "./services/offboarding";
 import * as saas from "./services/saas";
 import * as fil from "./services/filings";
 import * as mat from "./services/maternity";
+import * as rot from "./services/rotations";
 
 type Params = Record<string, string>;
 export interface Route {
@@ -200,6 +201,15 @@ export const ROUTES: Route[] = [
   { method: "PUT", path: "/schedule", tag: "Schedule", summary: "Assign shifts or rest days; refused on approved leave, warned on pending leave", who: "Operations, admin, HR", body: sched.PutSchedule, run: (c, _p, _q, b) => sched.putSchedule(c, b) },
   { method: "DELETE", path: "/schedule", tag: "Schedule", summary: "Put days back on each person's default shift", who: "Operations, admin, HR", body: sched.ResetSchedule, run: (c, _p, _q, b) => sched.resetSchedule(c, b) },
   { method: "GET", path: "/schedule/gaps", tag: "Schedule", summary: "Scheduled shifts that approved leave left uncovered", who: "Operations, admin, HR; managers for their team", query: sched.GapsQuery, run: (c, _p, q) => sched.getGaps(c, q) },
+  { method: "GET", path: "/shift-patterns", tag: "Schedule", summary: "Shift rotations: repeating cycles of shifts and rest days", who: "Anyone who can read the schedule", query: rot.PatternQuery, run: (c, _p, q) => rot.listPatterns(c, q) },
+  { method: "POST", path: "/shift-patterns", tag: "Schedule", summary: "Add a rotation: one shift code or null (rest) per day, 1 to 28 days", who: "Operations, admin, HR", body: rot.PatternBody, created: true, run: (c, _p, _q, b) => rot.createPattern(c, b) },
+  { method: "PATCH", path: "/shift-patterns/{id}", tag: "Schedule", summary: "Rename, change the days, archive or restore a rotation", who: "Operations, admin, HR", body: rot.PatternPatch, run: (c, p, _q, b) => rot.patchPattern(c, p.id, b) },
+  { method: "POST", path: "/shift-patterns/{id}/apply", tag: "Schedule", summary: "Schedule people on a rotation over a date range, optionally staggered; days that can't be scheduled are skipped and listed. dry_run previews", who: "Operations, admin, HR", body: rot.ApplyBody, run: (c, p, _q, b) => rot.applyPattern(c, p.id, b) },
+  { method: "PUT", path: "/schedule/rest-days", tag: "Schedule", summary: "Set people's default rest days (0 Sunday to 6 Saturday; null for Saturday and Sunday)", who: "Operations, admin, HR", body: rot.RestDaysBody, run: (c, _p, _q, b) => rot.putRestDays(c, b) },
+  { method: "GET", path: "/holidays", tag: "Time", summary: "Holidays, nationwide and local by branch", who: "Anyone signed in", query: rot.HolidayQuery, run: (c, _p, q) => rot.listHolidays(c, q) },
+  { method: "POST", path: "/holidays", tag: "Time", summary: "Add a holiday: nationwide, or local to some branches (location_ids)", who: "Admin, HR", body: rot.HolidayBody, created: true, run: (c, _p, _q, b) => rot.createHoliday(c, b) },
+  { method: "PATCH", path: "/holidays/{id}", tag: "Time", summary: "Change a holiday; refused when payroll for its date is finalized", who: "Admin, HR", body: rot.HolidayPatch, run: (c, p, _q, b) => rot.patchHoliday(c, p.id, b) },
+  { method: "DELETE", path: "/holidays/{id}", tag: "Time", summary: "Remove a holiday; refused when payroll for its date is finalized", who: "Admin, HR", run: (c, p) => rot.deleteHoliday(c, p.id) },
   { method: "GET", path: "/schedule/settings", tag: "Schedule", summary: "How far ahead shifts can be scheduled, and the short-notice threshold", who: "Anyone", run: (c) => sched.getSettings(c) },
   { method: "PATCH", path: "/schedule/settings", tag: "Schedule", summary: "Change the scheduling window or short-notice threshold", who: "Operations, admin, HR", body: sched.Settings, run: (c, _p, _q, b) => sched.putSettings(c, b) },
   { method: "GET", path: "/notifications", tag: "Notifications", summary: "Your notifications, newest first", who: "The person", query: sched.ListNotifications, run: (c, _p, q) => sched.listNotifications(c, q) },
