@@ -32,7 +32,7 @@ Multipliers are applied to the hourly rate. 2026 holiday rules follow DOLE Labor
 
 "Rest day" in the prototype is Saturday and Sunday. Shift rotations with other rest days are on the roadmap.
 
-Hours are classified by the calendar date they fall on: a 10 PM shift that runs into a regular holiday gets the holiday premium only for the hours after midnight.
+Hours are classified by the calendar date they fall on: a 10 PM shift that runs into a regular holiday gets the holiday premium only for the hours after midnight, and one that runs into the person's rest day is paid at the rest day rate (130%) after midnight. The rest day is the person's own (their rotation or default rest days), not always the weekend. **Verify:** some companies count the whole shift by its start date under a written policy or CBA; the app follows the calendar date.
 
 ## Pay period and rates
 

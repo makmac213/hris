@@ -214,9 +214,9 @@ An HRIS holds sensitive personal information under the Act: government ids, heal
 - **Register with the National Privacy Commission** and appoint a Data Protection Officer.
 - **A data processing agreement** with every customer, covering security, subprocessors (Supabase, Vercel) and deletion at the end of the contract.
 - **Breach notification** to the NPC and the people affected within 72 hours of knowing. Write the incident runbook now.
-- **Privacy notice** inside the app, including why time photos and GPS are collected, and how long they're kept.
+- **Privacy notice** inside the app, including why time photos and GPS are collected, and how long they're kept. Built: [privacy.md](privacy.md).
 - **Data subject rights:** each person can download their own data and ask for corrections. The employee profile and 201 file cover most of it; add an export.
-- **Retention schedules** for each kind of record (payroll at least 3 years under the Labor Code, candidates per the recruitment setting, time photos much shorter), enforced by jobs.
+- **Retention schedules** for each kind of record (payroll at least 3 years under the Labor Code, candidates per the recruitment setting, time photos much shorter), enforced by jobs. Time photos: built, 180 days by default, deleted from Punch rules or the API ([privacy.md](privacy.md)); a scheduled job is still to do.
 - **Where data lives:** pick the Supabase region closest to the Philippines (Singapore) and list it in the processing agreement.
 - **Encryption:** Supabase encrypts disks; also encrypt government id numbers and bank details at the column level (Supabase Vault) once those fields exist.
 

@@ -11,7 +11,8 @@ import {
 import { allAnnouncements, buildAnnouncement, feedFor, inAudience, isLive, receiptOf, receiptSummary, validateAnnouncement, type AnnouncementInput } from "@/lib/announcements";
 import { newTenantDatabase, signupNote, validateSignup } from "@/lib/tenants";
 import type { Announcement, Employee, SsoDomain } from "@/lib/types";
-import { type Ctx, isPrivileged, requirePrivileged, requireScope } from "../context";
+import { privacyNotice } from "@/lib/privacy";
+import { type Ctx, isPrivileged, requirePrivileged, requireScope, selfId } from "../context";
 import { ApiError, conflict, forbidden, invalid, notFound } from "../errors";
 import { dataMode, systemRepo } from "../repo";
 import { serviceClient } from "../repo/supabase";
@@ -141,11 +142,33 @@ export async function getOrganization(ctx: Ctx) {
 
 export const OrganizationBody = z.object({
   name: z.string().min(2).max(120), legal_name: z.string().min(2).max(200).nullable(), tin: z.string().regex(/^\d{3}-\d{3}-\d{3}-\d{3,5}$/, "Like 009-321-457-000.").nullable(), billing_email: z.string().email().nullable(),
+  dpo_name: z.string().trim().min(2).max(120).nullable(), dpo_email: z.string().email().nullable(), privacy_notes: z.string().trim().max(4000).nullable(),
 }).partial().strict();
 export async function updateOrganization(ctx: Ctx, body: unknown) {
   admin(ctx);
   const patch = parse(OrganizationBody, body);
   return ctx.repo.updateOrganization(ctx.orgId, patch);
+}
+
+// ---- Privacy notice (Data Privacy Act, Sec. 16; docs/privacy.md) ----
+
+/** What the company collects about its people, why, who receives it and how long it's kept, with the DPO to contact. */
+export async function getPrivacyNotice(ctx: Ctx) {
+  requireScope(ctx, "employees:read");
+  const db = await ctx.repo.snapshot(ctx.orgId);
+  const me = ctx.principal.kind === "user" ? ctx.principal.employee : null;
+  return { ...privacyNotice(db), acknowledged_at: me ? db.employees.find((e) => e.id === me.id)?.privacy_ack_at ?? null : null };
+}
+
+/** The person says they've read the notice. Recorded once; reading it again changes nothing. */
+export async function acknowledgePrivacy(ctx: Ctx) {
+  if (ctx.principal.kind !== "user") throw forbidden("Only the person can acknowledge the notice.");
+  const db = await ctx.repo.snapshot(ctx.orgId);
+  const emp = db.employees.find((e) => e.id === selfId(ctx));
+  if (!emp) throw notFound("Employee");
+  if (emp.privacy_ack_at) return { privacy_ack_at: emp.privacy_ack_at };
+  const [row] = await ctx.repo.update("employees", "id", emp.id, { privacy_ack_at: ctx.now });
+  return { privacy_ack_at: row.privacy_ack_at ?? ctx.now };
 }
 
 // ---- Single sign-on ----

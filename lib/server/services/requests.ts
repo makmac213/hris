@@ -4,10 +4,11 @@ import "server-only";
 import { z } from "zod";
 import type { CorrectionRequest, Database, LeaveRequest, OvertimeRequest, TimeRecord } from "@/lib/types";
 import { localToIso, spanMinutes } from "@/lib/time";
-import { requestDays, validateLeave } from "@/lib/leave";
+import { isStatutoryType, MATERNITY_ID, requestDays, validateLeave } from "@/lib/leave";
 import { leaveNotifications } from "@/lib/schedule";
 import { type Ctx, canDecide, canSee, deciderId, isPrivileged, requirePrivileged, requireScope, selfId } from "../context";
 import { approversFor, OPTIONAL_APPROVER_ROLES } from "@/lib/approvals";
+import { NOT_WORK_REASONS, extraDayOf, extraTimeFor, notWorkReview, overtimeFromExtra, validateExtraDecision } from "@/lib/extratime";
 import { conflict, forbidden, invalid, notFound } from "../errors";
 import { isoDate, isoInstant, listQuery, paginate, parse } from "../validate";
 
@@ -98,7 +99,9 @@ export async function fileCorrection(ctx: Ctx, body: unknown) {
   return { ...(await ctx.repo.insert("correction_requests", row)), approver_ids: approverIds(db, me) };
 }
 
-export const FileLeave = z.object({ leave_type_id: z.string(), start_date: isoDate, end_date: isoDate, half_day: z.boolean().default(false), half_day_part: z.enum(["am", "pm"]).nullable().optional(), reason: z.string().trim().min(3, "Add a short note for your approver.") });
+export const FileLeave = z.object({ leave_type_id: z.string(), start_date: isoDate, end_date: isoDate, half_day: z.boolean().default(false), half_day_part: z.enum(["am", "pm"]).nullable().optional(), reason: z.string().trim().min(3, "Add a short note for your approver."),
+  // Maternity leave only (RA 11210).
+  maternity_kind: z.enum(["live_birth", "solo_parent", "miscarriage"]).nullable().optional(), allocated_days: z.number().int().min(0).max(7).nullable().optional(), allocated_to: z.string().nullable().optional() });
 export async function fileLeave(ctx: Ctx, body: unknown) {
   requireScope(ctx, "requests:write");
   const input = parse(FileLeave, body);
@@ -108,10 +111,13 @@ export async function fileLeave(ctx: Ctx, body: unknown) {
   const t = db.leave_types.find((x) => x.id === input.leave_type_id && x.active);
   if (!t) throw invalid({ leave_type_id: "Unknown or inactive leave type." });
   const part = input.half_day ? input.half_day_part ?? null : null;
-  const errors = validateLeave(db, emp, t, input.start_date, input.end_date, input.half_day, ctx.now.slice(0, 10), part);
+  const maternity = isStatutoryType(t, MATERNITY_ID)
+    ? { maternity_kind: input.maternity_kind ?? "live_birth", allocated_days: input.allocated_days || null, allocated_to: input.allocated_days ? input.allocated_to ?? null : null }
+    : { maternity_kind: null, allocated_days: null, allocated_to: null };
+  const errors = validateLeave(db, emp, t, input.start_date, input.end_date, input.half_day, ctx.now.slice(0, 10), part, maternity);
   if (isLocked(db, input.start_date)) errors.start_date = "Payroll for this date is finalized. Ask HR to handle it as an adjustment.";
   if (Object.keys(errors).length) throw invalid(errors);
-  const row: LeaveRequest = { ...input, half_day_part: part, id: ctx.repo.newId("lv"), employee_id: me, status: "pending", filed_at: ctx.now, decided_by: null, decided_at: null, decision_note: null };
+  const row: LeaveRequest = { ...input, ...maternity, half_day_part: part, id: ctx.repo.newId("lv"), employee_id: me, status: "pending", filed_at: ctx.now, decided_by: null, decided_at: null, decision_note: null };
   const saved = await ctx.repo.insert("leave_requests", row);
   // Short notice on a scheduled shift: operations hears now, not only at approval.
   const sent = leaveNotifications({ ...db, leave_requests: [...db.leave_requests, row] }, row, "filed", ctx.now.slice(0, 10), ctx.now, (p) => ctx.repo.newId(p), null);
@@ -192,4 +198,35 @@ export async function getApprovers(ctx: Ctx, query: unknown) {
   if (!canSee(ctx, db, q.employee_id, { manager: true }) && !canDecide(ctx, db, q.employee_id)) throw forbidden();
   const a = approversFor(db, q.employee_id);
   return { supervisor_id: a.supervisor?.id ?? null, roles: a.roles, approver_ids: a.people.map((e) => e.id) };
+}
+
+// ---- Time outside the schedule (compliance review M1; docs/extra-time.md) -------------------------
+
+/** Days with unapproved time outside the schedule, for the people the caller approves. */
+export async function listExtraTime(ctx: Ctx) {
+  requireScope(ctx, "requests:read");
+  if (ctx.principal.kind !== "user") throw forbidden("A person reviews time outside the schedule, not an API key.");
+  const db = await ctx.repo.snapshot(ctx.orgId);
+  const data = extraTimeFor(db, ctx.principal.employee, ctx.now).map((x) => ({ employee_id: x.employee.id, work_date: x.date, minutes: x.minutes, from: x.from, to: x.to }));
+  return { data, reasons: NOT_WORK_REASONS };
+}
+
+export const ExtraTimeBody = z.discriminatedUnion("decision", [
+  z.object({ employee_id: z.string(), work_date: isoDate, decision: z.literal("overtime"), note: z.string().trim().max(500).nullable().optional() }).strict(),
+  z.object({ employee_id: z.string(), work_date: isoDate, decision: z.literal("not_work"), reason: z.string().trim().max(500) }).strict(),
+]);
+/** Pays a day's time outside the schedule as overtime (an approved request), or records why it wasn't work. */
+export async function decideExtraTime(ctx: Ctx, body: unknown) {
+  requireScope(ctx, "requests:write");
+  const input = parse(ExtraTimeBody, body);
+  const by = deciderId(ctx);
+  const db = await ctx.repo.snapshot(ctx.orgId);
+  if (!db.employees.some((e) => e.id === input.employee_id)) throw notFound("Employee");
+  if (!canDecide(ctx, db, input.employee_id)) throw forbidden(input.employee_id === by ? "Someone else decides your own time." : "Only their direct supervisor, or someone in an approver role, can decide this.");
+  if (isLocked(db, input.work_date)) throw conflict("Payroll for this date is finalized. Handle it as a payroll adjustment.");
+  const day = extraDayOf(db, input.employee_id, input.work_date, ctx.now);
+  const errors = validateExtraDecision(day, input);
+  if (Object.keys(errors).length) throw invalid(errors);
+  if (input.decision === "overtime") return { overtime_request: await ctx.repo.insert("overtime_requests", overtimeFromExtra(day!, by, ctx.now, ctx.repo.newId("ot"), input.note)) };
+  return { review: await ctx.repo.insert("extra_time_reviews", notWorkReview(day!, by, ctx.now, ctx.repo.newId("xt"), input.reason)) };
 }

@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { setOfficeSite, setPunchAnywhere, updateTimekeeping, useCurrentUser, useDb } from "@/lib/store";
+import { purgeTimePhotos, setOfficeSite, setPunchAnywhere, today, updateTimekeeping, useCurrentUser, useDb } from "@/lib/store";
+import { PHOTO_RETENTION, photoRetentionDays, photosToPurge } from "@/lib/privacy";
 import { displayName } from "@/lib/format";
 import { ACCURACY_LIMITS, RADIUS_LIMITS, hasSite, settingsOf } from "@/lib/geofence";
 import type { Location, TimekeepingSettings } from "@/lib/types";
@@ -18,8 +19,9 @@ const GEO_MODES: { value: TimekeepingSettings["geofence_mode"]; label: string; h
 /** Where and how time can be recorded: the office geofence and face matching. Admin and HR. */
 export function PunchRulesView() {
   const db = useDb();
-  const { canManage } = useCurrentUser();
+  const { canManage, employee: me } = useCurrentUser();
   const s = settingsOf(db);
+  const [retention, setRetention] = useState(String(photoRetentionDays(db)));
   const [radius, setRadius] = useState(String(s.default_radius_m));
   const [accuracy, setAccuracy] = useState(String(s.max_accuracy_m));
   const [threshold, setThreshold] = useState(String(s.face_threshold));
@@ -34,9 +36,11 @@ export function PunchRulesView() {
     if (!Number.isInteger(r) || r < RADIUS_LIMITS.min || r > RADIUS_LIMITS.max) e.radius = `A whole number of metres from ${RADIUS_LIMITS.min} to ${RADIUS_LIMITS.max}.`;
     if (!Number.isInteger(a) || a < ACCURACY_LIMITS.min || a > ACCURACY_LIMITS.max) e.accuracy = `A whole number of metres from ${ACCURACY_LIMITS.min} to ${ACCURACY_LIMITS.max}.`;
     if (!Number.isFinite(t) || t < 50 || t > 99.9) e.threshold = "From 50 to 99.9.";
+    const keep = Number(retention);
+    if (!Number.isInteger(keep) || keep < PHOTO_RETENTION.min || keep > PHOTO_RETENTION.max) e.retention = `A whole number of days from ${PHOTO_RETENTION.min} to ${PHOTO_RETENTION.max.toLocaleString("en-US")}.`;
     setErrs(e);
     if (Object.keys(e).length) return;
-    updateTimekeeping({ default_radius_m: r, max_accuracy_m: a, face_threshold: t });
+    updateTimekeeping({ default_radius_m: r, max_accuracy_m: a, face_threshold: t, photo_retention_days: keep });
     setNote("Punch rules saved. They apply to punches from now on.");
   };
   const physical = db.locations.filter((l) => !l.is_remote);
@@ -107,6 +111,14 @@ export function PunchRulesView() {
           </div>
         )}
       </section>
+      <section className="section">
+        <h2>Keeping punch photos</h2>
+        <p className="muted small">The Data Privacy Act says personal data is kept only as long as it’s needed. A punch photo is needed to settle a dispute about who recorded the time, so it’s deleted after this many days. The time, the position and any flags stay with the record for payroll. Kept longer: reference photos for face matching, flagged punches not yet reviewed, and days with a correction still pending. People see this period in the <Link href="/privacy">privacy notice</Link>.</p>
+        <div className="form-grid detail-note">
+          <Field label="Delete punch photos after (days)" hint={`From ${PHOTO_RETENTION.min} to ${PHOTO_RETENTION.max.toLocaleString("en-US")}. ${PHOTO_RETENTION.default} covers a few pay periods and most disputes.`} error={errs.retention}>{(id, d) => <input id={id} aria-describedby={d} inputMode="numeric" value={retention} onChange={(e) => setRetention(e.target.value)} />}</Field>
+          <PurgeNow actorId={me.id} due={photosToPurge(db, today()).length} onDone={setNote} />
+        </div>
+      </section>
       <div className="head-actions detail-note"><Button variant="primary" onClick={saveNumbers}>Save changes</Button></div>
       {site && <SiteDialog site={site} defaultRadius={s.default_radius_m} onClose={() => setSite(null)} onDone={(t) => { setSite(null); setNote(t); }} />}
     </div>
@@ -150,6 +162,22 @@ function SiteDialog({ site, defaultRadius, onClose, onDone }: { site: Location; 
         <div className="field-end"><Button icon="pin" onClick={here} disabled={locating}>{locating ? "Locating…" : "Use this device’s location"}</Button></div>
       </div>
     </Dialog>
+  );
+}
+
+function PurgeNow({ actorId, due, onDone }: { actorId: string; due: number; onDone: (t: string) => void }) {
+  const [confirm, setConfirm] = useState(false);
+  return (
+    <div className="stack-md">
+      <p className="muted small">{due === 0 ? "No photos are past the period now." : `${due} ${due === 1 ? "photo is" : "photos are"} past the period.`} Delete them at least once a month, or have a scheduled job call the API to do it.</p>
+      <Button style={{ alignSelf: "flex-start" }} disabled={due === 0} onClick={() => setConfirm(true)}>Delete old photos now</Button>
+      {confirm && (
+        <Dialog title={`Delete ${due} punch ${due === 1 ? "photo" : "photos"}?`} description="This can’t be undone. The time, position and flags stay on each record." onClose={() => setConfirm(false)}
+          footer={<><Button variant="ghost" onClick={() => setConfirm(false)}>Cancel</Button><Button variant="primary" onClick={() => { const n = purgeTimePhotos(actorId); setConfirm(false); onDone(`${n} punch ${n === 1 ? "photo" : "photos"} deleted.`); }}>Delete</Button></>}>
+          <p className="muted small">Reference photos, unreviewed flagged punches and days with a pending correction are kept.</p>
+        </Dialog>
+      )}
+    </div>
   );
 }
 

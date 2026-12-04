@@ -202,6 +202,11 @@ export interface DayCalc {
   otMin: number; // approved and actually worked
   nsdMin: number;
   unapprovedExtraMin: number; // time recorded outside the schedule without an approved OT request (not paid)
+  /** The stretch that unapproved time falls in, for approving it as overtime. Null when there's none. */
+  extraFrom: string | null;
+  extraTo: string | null;
+  /** Set when an approver recorded that the time outside the schedule wasn't work: their reason. */
+  extraNotWork?: string;
   pendingOtMin: number;
   incomplete: boolean; // timed in but no time out: unpaid until a correction is approved
   leave: { name: string; paid: boolean; half: boolean; part?: "am" | "pm" | null } | null;
@@ -261,6 +266,8 @@ export interface DayContext {
   managerial: boolean;
   /** The person's rest day per the schedule. Defaults to weekends when there's no schedule. */
   rest?: boolean;
+  /** Whether another date is a rest day for them, for shifts that run past midnight. Defaults to weekends. */
+  restOn?: (date: string) => boolean;
 }
 
 export function computeDay(
@@ -273,6 +280,9 @@ export function computeDay(
 ): DayCalc {
   const tz = shift?.timezone ?? "Asia/Manila";
   const rest = ctx.rest ?? isWeekend(date);
+  // Time past midnight takes the type of the date it falls on: a Friday night shift into a Saturday rest day is
+  // rest day work after midnight (Art. 93), the same way a shift into a holiday is (see docs/payroll-rules.md).
+  const restAt = (d: string) => (d === date ? rest : ctx.restOn ? ctx.restOn(d) : isWeekend(d));
   const holiday = ctx.holidayOn(date);
   const type = dayTypeOf(holiday, rest);
   // Several in-out sessions a day are allowed (breaks, split shifts, a mistaken time out). See lib/punch.ts.
@@ -284,7 +294,7 @@ export function computeDay(
 
   const base: DayCalc = {
     date, type, holiday, future: false, scheduledMin: 0, workedMin: 0, lateMin: 0, undertimeMin: 0, absent: false,
-    holidayPaidUnworked: false, specialUnworked: false, otMin: 0, nsdMin: 0, unapprovedExtraMin: 0, pendingOtMin: 0, incomplete: false, leave: null, suspension: null, segments: [],
+    holidayPaidUnworked: false, specialUnworked: false, otMin: 0, nsdMin: 0, unapprovedExtraMin: 0, extraFrom: null, extraTo: null, pendingOtMin: 0, incomplete: false, leave: null, suspension: null, segments: [],
   };
   const lv = !rest ? ctx.leaveOn?.(date) : undefined;
   if (lv) base.leave = { name: lv.type.name, paid: lv.paid, half: lv.half, part: lv.part ?? null };
@@ -316,7 +326,7 @@ export function computeDay(
       const a = Math.max(x, schedStart), b = Math.min(y, schedEnd);
       if (b <= a) continue;
       for (const piece of splitByDate(a, b, tz)) {
-        const t = dayTypeOf(ctx.holidayOn(piece.date), false);
+        const t = dayTypeOf(ctx.holidayOn(piece.date), restAt(piece.date));
         const min = ((piece.to - piece.from) / 60000) * scale;
         const night = premium ? nightMinutes(piece.from, piece.to, tz) * (shift.start_time >= "18:00" ? scale : 1) : 0;
         base.segments.push({ kind: "regular", dayType: t, date: piece.date, min, nightMin: Math.min(night, min), mult: premium ? dayMultiplier(t) : 1 });
@@ -371,7 +381,7 @@ export function computeDay(
     let unscheduledSoFar = 0;
     for (const p of pieces) {
       for (const piece of splitByDate(p.from, p.to, tz)) {
-        const t = dayTypeOf(ctx.holidayOn(piece.date), rest);
+        const t = dayTypeOf(ctx.holidayOn(piece.date), restAt(piece.date));
         const min = (piece.to - piece.from) / 60000;
         const night = nightMinutes(piece.from, piece.to, tz);
         const dayMult = dayMultiplier(t);
@@ -379,7 +389,7 @@ export function computeDay(
           const first = Math.max(0, Math.min(min, 480 - unscheduledSoFar));
           unscheduledSoFar += min;
           if (first > 0) base.segments.push({ kind: "ot", dayType: t, date: piece.date, min: first, nightMin: night * (first / min), mult: dayMult });
-          if (min - first > 0) base.segments.push({ kind: "ot", dayType: t, date: piece.date, min: min - first, nightMin: night * ((min - first) / min), mult: dayMult * RULES.otOnPremiumDay });
+          if (min - first > 0) base.segments.push({ kind: "ot", dayType: t, date: piece.date, min: min - first, nightMin: night * ((min - first) / min), mult: t === "ordinary" ? RULES.overtime : dayMult * RULES.otOnPremiumDay });
         } else {
           const mult = t === "ordinary" ? RULES.overtime : dayMult * RULES.otOnPremiumDay;
           base.segments.push({ kind: "ot", dayType: t, date: piece.date, min, nightMin: night, mult });
@@ -397,6 +407,13 @@ export function computeDay(
     const early = sched ? Math.round(spans.reduce((n, [x, y]) => n + overlapMs(x, y, -Infinity, schedStart), 0) / 60000) : 0;
     const extra = Math.max(0, outside - base.otMin - base.pendingOtMin - early);
     base.unapprovedExtraMin = extra >= 30 && premium ? extra : 0; // a few minutes past the end of a shift isn't overtime
+    if (base.unapprovedExtraMin && complete) {
+      // After the schedule (or the whole day without one), past any overtime already filed for the day.
+      const filedEnds = [...approvedOt, ...pendingOt].map((r) => Date.parse(r.end_at));
+      const from = Math.max(sched ? schedEnd : spans[0][0], ...filedEnds);
+      const to = spans[spans.length - 1][1];
+      if (to - from >= 60000) { base.extraFrom = new Date(from).toISOString(); base.extraTo = new Date(to).toISOString(); }
+    }
   }
   return base;
 }
@@ -559,6 +576,20 @@ export interface Payslip {
   belowMinimum: boolean;
   flags: string[];
   pendingRequests: number;
+  /** Days with time outside the schedule that nobody has approved as overtime or marked as not work. Blocks finalizing. */
+  extraToReview: number;
+}
+
+/** Has an approver marked this day's time outside the schedule as not work? (docs/extra-time.md) */
+export const extraReviewed = (db: Pick<Database, "extra_time_reviews" | "overtime_requests">, employeeId: string, day: Pick<DayCalc, "date" | "unapprovedExtraMin">) =>
+  !!extraDecisionNote(db, employeeId, day);
+
+/** Why a day's time outside the schedule isn't paid, once decided: the not-work reason, or a rejected overtime request. */
+export function extraDecisionNote(db: Pick<Database, "extra_time_reviews" | "overtime_requests">, employeeId: string, day: Pick<DayCalc, "date" | "unapprovedExtraMin">): string | null {
+  const r = (db.extra_time_reviews ?? []).find((x) => x.employee_id === employeeId && x.work_date === day.date && x.minutes >= day.unapprovedExtraMin);
+  if (r) return r.reason;
+  const ot = db.overtime_requests.find((x) => x.employee_id === employeeId && x.work_date === day.date && x.status === "rejected");
+  return ot ? `overtime request rejected${ot.decision_note ? ` (${ot.decision_note})` : ""}` : null;
 }
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -642,7 +673,7 @@ export function computePayslip(db: Database, employee: Employee, period: Payroll
       d, sched.shift ?? shift, dayRecs,
       ot.filter((r) => r.work_date === d && r.status === "approved"),
       ot.filter((r) => r.work_date === d && r.status === "pending"),
-      { holidayOn, leaveOn, suspendedOn: (x) => suspensionOn(db, employee.id, x), prevWorkdayPresent: prevPresent, nowMs, managerial, rest: sched.rest },
+      { holidayOn, leaveOn, suspendedOn: (x) => suspensionOn(db, employee.id, x), prevWorkdayPresent: prevPresent, nowMs, managerial, rest: sched.rest, restOn: (x) => scheduleFor(db, employee, x).rest },
     );
     days.push(day);
     const worked = dayRecs.some((r) => r.kind === "clock_in") || !!leaves.get(d)?.paid;
@@ -728,10 +759,12 @@ export function computePayslip(db: Database, employee: Employee, period: Payroll
   const nsdAmt = segs.reduce((n, s) => n + s.nightMin * minRate * s.mult * RULES.nightDifferential, 0);
   if (nsdMin >= 1) earnings.push({ key: "nsd", label: "Night shift differential", detail: `${hrs(Math.round(nsdMin))} between 10 PM and 6 AM at +10% of the rate for those hours (Art. 86)`, amount: nsdAmt });
 
-  const unapproved = days.reduce((n, d) => n + d.unapprovedExtraMin, 0);
+  for (const d of days) if (d.unapprovedExtraMin > 0) d.extraNotWork = extraDecisionNote(db, employee.id, d) ?? undefined;
+  const extraDays = days.filter((d) => d.unapprovedExtraMin > 0 && !d.future && !extraReviewed(db, employee.id, d));
+  const unapproved = extraDays.reduce((n, d) => n + d.unapprovedExtraMin, 0);
   const incomplete = days.filter((d) => d.incomplete).length;
   if (incomplete) flags.push(`${incomplete} day${incomplete > 1 ? "s" : ""} with a time in but no time out. Unpaid until a time correction is approved.`);
-  if (unapproved) flags.push(`${hrs(unapproved)} recorded outside the schedule without approved overtime. Not paid unless an overtime request is filed and approved.`);
+  if (unapproved) flags.push(`${hrs(unapproved)} recorded outside the schedule without approved overtime, on ${extraDays.length} day${extraDays.length > 1 ? "s" : ""}. Their approver pays it as overtime or records why it wasn't work, before finalizing.`);
 
   const timePay = sumL(earnings) - sumL(deductions); // basic, premiums, OT and NSD, less time not worked
   const statutoryPay = timePay; // what a minimum wage earner is exempt on
@@ -905,7 +938,7 @@ export function computePayslip(db: Database, employee: Employee, period: Payroll
     earnings: round(earnings), deductions: round(deductions), additions: round(additions),
     contributions: round(contributions), otherDeductions: round(otherDeductions), deferred: round(deferred), employer: round(employer),
     gross: r2(gross), compensationForSss: r2(compensationForSss), nonTaxable: r2(nonTaxable), taxable: r2(taxable), tax: r2(tax), net: r2(net),
-    mwe, minimumWage: minWage, belowMinimum: below, flags, pendingRequests,
+    mwe, minimumWage: minWage, belowMinimum: below, flags, pendingRequests, extraToReview: extraDays.length,
   };
 }
 
