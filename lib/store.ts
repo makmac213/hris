@@ -35,8 +35,9 @@ import {
 import { planChange, validateDomain, validatePlanChange, validateSso, type SsoInput } from "./saas";
 import { buildAnnouncement, validateAnnouncement, type AnnouncementInput } from "./announcements";
 import { buildDocument, probationPatch, returnedNotice, reviewed, validateDocument, validateReview, validateType, type NewDocumentInput, type ReviewInput } from "./documents";
+import { newClaim as newMaternityClaim, validateClaim as validateMaternity, type ClaimInput as MaternityInput } from "./maternity";
 import { cleanRegistration, cleanStatutory, EMPTY_STATUTORY, type StatutoryInput } from "./filings";
-import type { EmployerRegistration, Organization, PlanId, ClaimType, HmoPlan, Competency, Goal, PerformanceReview, ReviewCycle, ReviewKind, DisciplinaryCase, OffenseType, DocumentType, Loan, LoanPayment, LoanSettings, ApprovalSettings, Client, Department, Location, ScheduleSettings, LeaveAdjustment, LeaveRequest, LeaveType, SeparationReason, AppRole, Compensation, CorrectionKind, CorrectionRequest, Database, Employee, EmployeePayrollSettings, OnboardingCase, OnboardingTask, OvertimeRequest, PayItem, PayItemType, PayrollSettings, ShiftCode, TimeRecord } from "./types";
+import type { MaternityClaim, EmployerRegistration, Organization, PlanId, ClaimType, HmoPlan, Competency, Goal, PerformanceReview, ReviewCycle, ReviewKind, DisciplinaryCase, OffenseType, DocumentType, Loan, LoanPayment, LoanSettings, ApprovalSettings, Client, Department, Location, ScheduleSettings, LeaveAdjustment, LeaveRequest, LeaveType, SeparationReason, AppRole, Compensation, CorrectionKind, CorrectionRequest, Database, Employee, EmployeePayrollSettings, OnboardingCase, OnboardingTask, OvertimeRequest, PayItem, PayItemType, PayrollSettings, ShiftCode, TimeRecord } from "./types";
 import { type AssignmentInput, assignmentId, checkAssignments, leaveNotifications, lockReason, scheduleFor, toAssignments, workDateFor as workDateForDb } from "./schedule";
 import { buildOnboardingTasks, ORG_ID, seed, TEMPLATE_ID, TODAY } from "./mock-data";
 import { probationEndFor } from "./employment";
@@ -536,6 +537,26 @@ export function updateEmployerRegistration(patch: Partial<EmployerRegistration>)
   return {};
 }
 
+/** Starts tracking the SSS maternity benefit for an approved maternity leave. Admin and HR. */
+export function startMaternityClaim(leaveRequestId: string): MaternityClaim | null {
+  const leave = db.leave_requests.find((r) => r.id === leaveRequestId);
+  if (!leave) return null;
+  const row = newMaternityClaim(db, leave, uid("mat"), new Date().toISOString());
+  commit({ ...db, maternity_claims: [...db.maternity_claims, row] }, () => api("POST", "/maternity-claims", { leave_request_id: leaveRequestId }));
+  return row;
+}
+
+/** Records a step of the maternity benefit (notification, advance, reimbursement claim, payment). Returns errors by field. */
+export function updateMaternityClaim(id: string, patch: MaternityInput): Record<string, string> {
+  const old = db.maternity_claims.find((c) => c.id === id);
+  if (!old) return { claim: "Not found." };
+  const next = { ...old, ...patch };
+  const errors = validateMaternity(next, today());
+  if (Object.keys(errors).length) return errors;
+  commit({ ...db, maternity_claims: db.maternity_claims.map((c) => (c.id === id ? next : c)) }, () => api("PATCH", `/maternity-claims/${encodeURIComponent(id)}`, patch));
+  return {};
+}
+
 export function updateCompensation(employeeId: string, patch: Partial<Pick<Compensation, "pay_basis" | "rate" | "is_managerial">>) {
   commit({ ...db, compensation: db.compensation.map((c) => (c.employee_id === employeeId ? { ...c, ...patch } : c)) },
     () => api("PATCH", `/employees/${encodeURIComponent(employeeId)}/compensation`, patch));
@@ -565,13 +586,13 @@ export function savePayItemType(row: Omit<PayItemType, "id"> & { id?: string }):
 
 // ---- Leave -----------------------------------------------------------------------
 
-export function fileLeave(input: Pick<LeaveRequest, "employee_id" | "leave_type_id" | "start_date" | "end_date" | "half_day" | "reason">): LeaveRequest {
-  const row: LeaveRequest = { ...input, id: `lv-${Date.now().toString(36)}`, status: "pending", filed_at: new Date().toISOString(), decided_by: null, decided_at: null, decision_note: null };
+export function fileLeave(input: Pick<LeaveRequest, "employee_id" | "leave_type_id" | "start_date" | "end_date" | "half_day" | "half_day_part" | "reason">): LeaveRequest {
+  const row: LeaveRequest = { ...input, half_day_part: input.half_day ? input.half_day_part ?? null : null, id: `lv-${Date.now().toString(36)}`, status: "pending", filed_at: new Date().toISOString(), decided_by: null, decided_at: null, decision_note: null };
   const next = { ...db, leave_requests: [...db.leave_requests, row] };
   // Short-notice leave on a scheduled shift: operations hears about it now, not at approval.
   const { leave_type_id, start_date, end_date, half_day, reason } = input;
   commit({ ...next, notifications: [...next.notifications, ...leaveNotifications(next, row, "filed", today(), row.filed_at, uid, null)] },
-    () => api("POST", "/leave-requests", { leave_type_id, start_date, end_date, half_day, reason }));
+    () => api("POST", "/leave-requests", { leave_type_id, start_date, end_date, half_day, half_day_part: row.half_day_part, reason }));
   return row;
 }
 

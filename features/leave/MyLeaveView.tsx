@@ -1,11 +1,14 @@
 "use client";
 
+import Link from "next/link";
 import { approverText } from "@/lib/approvals";
+import { MyMaternity } from "./MaternityView";
 import { useState, type FormEvent } from "react";
 import { cancelLeave, fileLeave, isPeriodLocked, today, useCurrentUser, useDb } from "@/lib/store";
 import { displayName, formatDate } from "@/lib/format";
 import { SIL_ID, leaveBalance, leaveTypesFor, requestDays, validateLeave, type LeaveBalance } from "@/lib/leave";
-import type { Database, Employee, LeaveType } from "@/lib/types";
+import type { Database, Employee, HalfDayPart, LeaveType } from "@/lib/types";
+import { Choice } from "@/features/payroll/SettingsDialog";
 import { Button, Dialog, EmptyState, Field, Icon, Blank } from "@/components/ui";
 import { RequestStatusBadge } from "@/features/requests/MyRequests";
 
@@ -83,6 +86,7 @@ export function MyLeaveView() {
   const { yearly, perEvent } = balancesFor(db, me, year, today());
   const mine = db.leave_requests.filter((r) => r.employee_id === me.id).sort((a, b) => b.filed_at.localeCompare(a.filed_at));
   const name = (id: string | null) => { const e = db.employees.find((x) => x.id === id); return e ? displayName(e) : ""; };
+  const myClaim = (db.maternity_claims ?? []).find((c) => c.employee_id === me.id && !c.reimbursed_on);
 
   return (
     <div className="page">
@@ -91,7 +95,10 @@ export function MyLeaveView() {
           <h1>My leave</h1>
           <p className="muted">Balances for {year}. Philippine law sets the minimum; Halden’s policies add to it.</p>
         </div>
-        <Button variant="primary" icon="plus" onClick={() => setFiling("pick")}>Request leave</Button>
+        <div className="head-actions">
+          <Link href="/leave-calendar" className="btn btn-secondary btn-md">Leave calendar</Link>
+          <Button variant="primary" icon="plus" onClick={() => setFiling("pick")}>Request leave</Button>
+        </div>
       </header>
 
       {filed && (
@@ -100,6 +107,8 @@ export function MyLeaveView() {
           <button type="button" className="icon-btn" aria-label="Dismiss" onClick={() => setFiled("")}><Icon name="x" size={16} /></button>
         </div>
       )}
+
+      {myClaim && <div className="section"><MyMaternity claim={myClaim} /></div>}
 
       <section className="section">
         <h2>Balances</h2>
@@ -132,7 +141,7 @@ export function MyLeaveView() {
               return (
                 <li key={r.id} className="req">
                   <div className="req-main">
-                    <span className="req-title"><strong>{t?.name ?? "Leave"} · {r.half_day ? "half day" : days(n)}</strong></span>
+                    <span className="req-title"><strong>{t?.name ?? "Leave"} · {r.half_day ? (r.half_day_part === "am" ? "morning" : r.half_day_part === "pm" ? "afternoon" : "half day") : days(n)}</strong></span>
                     <span className="muted">{r.start_date === r.end_date ? formatDate(r.start_date) : `${formatDate(r.start_date)} to ${formatDate(r.end_date)}`} · {r.reason}</span>
                     {r.status !== "pending" && r.decided_by && (
                       <span className={r.status === "rejected" ? "text-danger" : "muted"}>{r.status === "approved" ? "Approved" : "Rejected"} by {name(r.decided_by)}{r.decision_note ? `: “${r.decision_note}”` : ""}</span>
@@ -165,7 +174,7 @@ export function LeaveDialog({ employee, initialType, onClose, onDone }: { employ
   const db = useDb();
   const types = leaveTypesFor(db);
   const first = initialType ?? types.find((t) => t.counts_as_sil) ?? types[0];
-  const [f, setF] = useState({ type: first.id, start: today(), end: today(), half: false, reason: "" });
+  const [f, setF] = useState({ type: first.id, start: today(), end: today(), half: false, part: "full" as "full" | HalfDayPart, reason: "" });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => { setF((p) => ({ ...p, [k]: v, ...(k === "start" && p.end < (v as string) ? { end: v as string } : {}) })); setErrors({}); };
   const t = types.find((x) => x.id === f.type)!;
@@ -175,13 +184,13 @@ export function LeaveDialog({ employee, initialType, onClose, onDone }: { employ
 
   const submit = (ev: FormEvent) => {
     ev.preventDefault();
-    const e = validateLeave(db, employee, t, f.start, f.end, f.half, today());
+    const e = validateLeave(db, employee, t, f.start, f.end, f.half, today(), f.half && f.part !== "full" ? f.part : null);
     if (isPeriodLocked(db, f.start)) e.start = "Payroll for this date is finalized. Ask HR to handle it as an adjustment.";
     if (f.reason.trim().length < 3) e.reason = "Add a short note for your approver.";
     setErrors(e);
     if (Object.keys(e).length) return;
-    fileLeave({ employee_id: employee.id, leave_type_id: t.id, start_date: f.start, end_date: f.end, half_day: f.half, reason: f.reason.trim() });
-    onDone(`${t.name} requested for ${f.half ? "half a day" : days(n)}. It goes to ${approverText(db, employee.id, displayName)}.`);
+    fileLeave({ employee_id: employee.id, leave_type_id: t.id, start_date: f.start, end_date: f.end, half_day: f.half, half_day_part: f.half && f.part !== "full" ? f.part : null, reason: f.reason.trim() });
+    onDone(`${t.name} requested for ${f.half ? (f.part === "am" ? "the morning" : "the afternoon") : days(n)}. It goes to ${approverText(db, employee.id, displayName)}.`);
   };
 
   return (
@@ -207,10 +216,13 @@ export function LeaveDialog({ employee, initialType, onClose, onDone }: { employ
           {(id, d) => <input id={id} type="date" aria-describedby={d} value={f.end} min={f.start} disabled={f.half} onChange={(e) => set("end", e.target.value)} />}
         </Field>
         {t.accrual !== "per_event" && (
-          <label className="toggle-row span-2 toggle-inline">
-            <input type="checkbox" checked={f.half} onChange={(e) => { set("half", e.target.checked); if (e.target.checked) setF((p) => ({ ...p, end: p.start, half: true })); }} />
-            <span>Half day</span>
-          </label>
+          <Choice
+            legend="How long"
+            value={f.half ? f.part : "full"}
+            onChange={(v) => { setErrors({}); setF((p) => (v === "full" ? { ...p, half: false, part: "full" } : { ...p, half: true, part: v, end: p.start })); }}
+            options={[{ value: "full", label: "Whole days" }, { value: "am", label: "Morning only" }, { value: "pm", label: "Afternoon only" }]}
+            hint={errors.half ? <span className="text-danger">{errors.half}</span> : f.half ? (f.part === "am" ? "You come in for the second half of your shift." : "You leave after the first half of your shift.") : undefined}
+          />
         )}
         <div className="span-2">
           <Field label="Note for your approver" error={errors.reason} hint={`Goes to ${approverText(db, employee.id, displayName)}.${t.requires_document ? ` You’ll need: ${t.requires_document}.` : ""}`}>

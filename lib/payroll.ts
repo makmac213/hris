@@ -203,7 +203,7 @@ export interface DayCalc {
   unapprovedExtraMin: number; // time recorded outside the schedule without an approved OT request (not paid)
   pendingOtMin: number;
   incomplete: boolean; // timed in but no time out: unpaid until a correction is approved
-  leave: { name: string; paid: boolean; half: boolean } | null;
+  leave: { name: string; paid: boolean; half: boolean; part?: "am" | "pm" | null } | null;
   suspension: { kind: "penalty" | "preventive"; paid: boolean } | null; // docs/discipline.md
   segments: Segment[];
 }
@@ -253,7 +253,7 @@ export function effectiveInOut(records: TimeRecord[]) {
 
 export interface DayContext {
   holidayOn: (date: string) => Holiday | undefined;
-  leaveOn?: (date: string) => { type: { name: string }; paid: boolean; half: boolean } | undefined;
+  leaveOn?: (date: string) => { type: { name: string }; paid: boolean; half: boolean; part?: "am" | "pm" | null } | undefined;
   suspendedOn?: (date: string) => { kind: "penalty" | "preventive"; paid: boolean } | undefined;
   prevWorkdayPresent: boolean;
   nowMs: number;
@@ -286,7 +286,7 @@ export function computeDay(
     holidayPaidUnworked: false, specialUnworked: false, otMin: 0, nsdMin: 0, unapprovedExtraMin: 0, pendingOtMin: 0, incomplete: false, leave: null, suspension: null, segments: [],
   };
   const lv = !rest ? ctx.leaveOn?.(date) : undefined;
-  if (lv) base.leave = { name: lv.type.name, paid: lv.paid, half: lv.half };
+  if (lv) base.leave = { name: lv.type.name, paid: lv.paid, half: lv.half, part: lv.part ?? null };
 
   let schedStart = 0, schedEnd = 0;
   if (shift && !rest) {
@@ -335,12 +335,21 @@ export function computeDay(
     else if (type === "special") base.specialUnworked = true;
     else if (!lv || !lv.paid || lv.half) base.absent = true; // paid leave isn't an absence; unpaid leave is, and so is the other half of a half day
   }
-  // A paid half-day leave covers half the schedule: take it off undertime first, then late.
+  // A paid half-day leave covers half the schedule. A morning half excuses arriving late first (they come in for the
+  // afternoon); an afternoon half excuses leaving early. One with no part given (older requests) excuses either.
   if (lv?.paid && lv.half && (inMs !== null || base.absent)) {
     let cover = base.scheduledMin / 2;
     if (base.absent) { base.absent = false; base.undertimeMin = base.scheduledMin - cover; cover = 0; }
-    const u = Math.min(cover, base.undertimeMin); base.undertimeMin -= u; cover -= u;
-    base.lateMin = Math.max(0, base.lateMin - cover);
+    if (lv.part === "am") {
+      const l = Math.min(cover, base.lateMin); base.lateMin -= l; cover -= l;
+      if (shift && base.lateMin <= shift.grace_minutes) base.lateMin = 0; // the grace period applies from the afternoon start
+      // Arriving at the afternoon start leaves undertime for the morning as well; the leave covers that too.
+      base.undertimeMin = Math.max(0, base.undertimeMin - cover);
+    } else {
+      const u = Math.min(cover, base.undertimeMin); base.undertimeMin -= u; cover -= u;
+      // An afternoon half is for leaving early, so arriving late is still late. Without a part (older requests), either.
+      if (lv.part !== "pm") base.lateMin = Math.max(0, base.lateMin - cover);
+    }
   }
 
   // Overtime: only approved requests, and only the minutes the time records show were worked (Art. 87).
