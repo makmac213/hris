@@ -3,7 +3,7 @@
 
 import type { AppNotification, Database, Employee, LeaveRequest, LeaveType, ShiftAssignment, ShiftCode } from "./types";
 import { addDays, displayName, formatShortDate } from "./format";
-import { isWeekend, localToIso, zoned } from "./time";
+import { localToIso, zoned } from "./time";
 
 export const DEFAULT_SCHEDULE_SETTINGS = { horizon_days: 60, short_notice_hours: 48 };
 export const HORIZON_LIMITS = { min: 7, max: 180 };
@@ -32,22 +32,57 @@ function assignmentsIndex(db: Database) {
   return m;
 }
 
-/** The person's shift on a date: what operations scheduled, or their default shift code (weekdays) and weekend rest. */
-export function scheduleFor(db: Database, e: Pick<Employee, "id" | "shift_code_id">, date: string): DaySchedule {
+// ---- Default rest days ----------------------------------------------------------------------
+
+export const WEEKEND = [0, 6];
+export const WEEKDAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+/** Monday first, the way schedules read. */
+export const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
+export const weekdayOf = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay();
+
+/** The person's default rest days: their own, or Saturday and Sunday. */
+export const restDaysOf = (e: Pick<Employee, "rest_days">) => (e.rest_days && e.rest_days.length ? e.rest_days : WEEKEND);
+export const isDefaultRest = (e: Pick<Employee, "rest_days">, date: string) => restDaysOf(e).includes(weekdayOf(date));
+
+/** "Sat and Sun", "Fri and Sat", "Sun, Mon and Tue", in week order. */
+export function restDaysText(days: number[] | null | undefined, short = true) {
+  const list = WEEK_ORDER.filter((d) => (days && days.length ? days : WEEKEND).includes(d)).map((d) => (short ? WEEKDAY_NAMES[d].slice(0, 3) : WEEKDAY_NAMES[d]));
+  return list.length < 2 ? list.join("") : `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}`;
+}
+
+/** Errors for a set of default rest days: one to six distinct weekdays. */
+export function validateRestDays(days: unknown): string | null {
+  if (days === null) return null;
+  if (!Array.isArray(days) || days.some((d) => !Number.isInteger(d) || d < 0 || d > 6)) return "Pick weekdays.";
+  if (new Set(days).size !== days.length) return "A day is listed twice.";
+  if (days.length < 1) return "Pick at least one rest day. The Labor Code gives a rest day after six workdays (Art. 91).";
+  if (days.length > 6) return "Leave at least one workday.";
+  return null;
+}
+
+/** null when it's the weekend default, else sorted. */
+export const normalizeRestDays = (days: number[] | null) => {
+  if (!days) return null;
+  const s = [...days].sort((a, b) => a - b);
+  return s.length === 2 && s[0] === 0 && s[1] === 6 ? null : s;
+};
+
+/** The person's shift on a date: what operations scheduled, or their default shift code and default rest days. */
+export function scheduleFor(db: Database, e: Pick<Employee, "id" | "shift_code_id" | "rest_days">, date: string): DaySchedule {
   const base = db.shift_codes.find((s) => s.id === e.shift_code_id);
   const a = assignmentsIndex(db).get(assignmentId(e.id, date));
   if (a) {
     const shift = a.shift_code_id ? db.shift_codes.find((s) => s.id === a.shift_code_id) : undefined;
     return { shift: shift ?? base, rest: !a.shift_code_id, working: !!shift, source: "scheduled", assignment: a };
   }
-  const rest = isWeekend(date);
+  const rest = isDefaultRest(e, date);
   return { shift: base, rest, working: !rest && !!base, source: "default", assignment: undefined };
 }
 
 /** Is this a scheduled workday (a shift, and not a holiday the person is off for)? Used to count leave days. */
-export function isScheduledWorkday(db: Database, e: Pick<Employee, "id" | "shift_code_id">, date: string) {
+export function isScheduledWorkday(db: Database, e: Pick<Employee, "id" | "shift_code_id" | "rest_days">, date: string) {
   const s = scheduleFor(db, e, date);
-  if (s.source === "default") return !s.rest; // no shift code: weekdays, as before scheduling existed
+  if (s.source === "default") return !s.rest; // no shift code: the default workdays, as before scheduling existed
   return s.working;
 }
 
@@ -192,7 +227,7 @@ export function checkAssignments(db: Database, entries: AssignmentInput[], today
 }
 
 /** The run of consecutive working days through a date. */
-export function consecutiveWorkdays(db: Database, e: Pick<Employee, "id" | "shift_code_id">, date: string): number {
+export function consecutiveWorkdays(db: Database, e: Pick<Employee, "id" | "shift_code_id" | "rest_days">, date: string): number {
   if (!scheduleFor(db, e, date).working) return 0;
   let n = 1;
   for (let d = addDays(date, -1); n < 14 && scheduleFor(db, e, d).working; d = addDays(d, -1)) n++;
@@ -290,7 +325,7 @@ export function coverageGaps(db: Database, people: Employee[], dates: string[], 
  * The work date a time record belongs to. Overnight shifts belong to the day they started: a 2 AM time out
  * on a 10 PM shift counts for the day before, when that day's shift was overnight and has an open record.
  */
-export function workDateFor(db: Database, emp: Pick<Employee, "id" | "shift_code_id">, iso: string, kind?: "clock_in" | "clock_out"): string {
+export function workDateFor(db: Database, emp: Pick<Employee, "id" | "shift_code_id" | "rest_days">, iso: string, kind?: "clock_in" | "clock_out"): string {
   const base = db.shift_codes.find((s) => s.id === emp.shift_code_id);
   const z0 = zoned(iso, base?.timezone);
   const prev = addDays(z0.date, -1);

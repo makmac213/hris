@@ -17,7 +17,7 @@ import type { Application, Database, DisciplinaryCase, Employee, JobOpening, Org
 /** Directory fields everyone sees, plus what the screens need to work (role for approvals, shift for the schedule). */
 const DIRECTORY = new Set<string>([
   "id", "organization_id", "employee_number", "first_name", "last_name", "preferred_name", "pronouns", "work_email", "phone", "job_title",
-  "department_id", "location_id", "client_id", "manager_id", "employment_type", "status", "start_date", "end_date", "avatar_url", "role", "shift_code_id",
+  "department_id", "location_id", "client_id", "manager_id", "employment_type", "status", "start_date", "end_date", "avatar_url", "role", "shift_code_id", "rest_days",
 ]);
 
 const isHr = (v: Pick<Employee, "role">) => v.role === "admin" || v.role === "hr";
@@ -99,6 +99,7 @@ export function visibleTo(db: Database, me: Employee, nowIso: string): Database 
     leave_requests: db.leave_requests.filter((r) => team(r.employee_id) || (r.status === "approved" && (scheduler || peers.has(r.employee_id))))
       .map((r) => (team(r.employee_id) ? r : scheduler ? { ...r, reason: "" } : { ...r, reason: "", leave_type_id: "", decision_note: null, decided_by: null })),
     maternity_claims: own(db.maternity_claims ?? []),
+    shift_patterns: scheduler ? db.shift_patterns ?? [] : [],
     leave_adjustments: db.leave_adjustments.filter((r) => team(r.employee_id)),
     payroll_openings: own(db.payroll_openings),
     shift_assignments: db.shift_assignments.filter((a) => scheduler || self(a.employee_id) || reports.has(a.employee_id)),

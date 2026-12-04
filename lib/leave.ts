@@ -3,6 +3,7 @@
 import type { Database, Employee, HalfDayPart, LeaveRequest, LeaveType } from "./types";
 import { addDays } from "./format";
 import { isWeekend } from "./time";
+import { isDayOff } from "./holidays";
 import { monthsOfService } from "./employment";
 import { isScheduledWorkday } from "./schedule";
 
@@ -43,13 +44,12 @@ export const STATUTORY_LEAVES: LeaveType[] = [
   },
 ];
 
-/** Workdays in a range: the person's scheduled shift days when given (rotating rest days), else Monday to Friday. Holidays don't count. */
-export function workdaysBetween(db: Database, start: string, end: string, employee?: Pick<Employee, "id" | "shift_code_id">): string[] {
+/** Workdays in a range: the person's scheduled shift days when given (rotating rest days), else Monday to Friday. Holidays that apply to them (nationwide, or their branch's) don't count. */
+export function workdaysBetween(db: Database, start: string, end: string, employee?: Pick<Employee, "id" | "shift_code_id" | "rest_days" | "location_id">): string[] {
   const out: string[] = [];
   for (let d = start; d <= end; d = addDays(d, 1)) {
     if (employee ? !isScheduledWorkday(db, employee, d) : isWeekend(d)) continue;
-    const h = db.holidays.find((x) => x.date === d && x.kind !== "special_working");
-    if (h) continue;
+    if (isDayOff(db, employee?.location_id ?? null, d)) continue;
     out.push(d);
   }
   return out;

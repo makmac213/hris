@@ -79,7 +79,8 @@ export function AppShell({ children }: { children: ReactNode }) {
           ...(me.role === "admin" ? [{ href: "/settings", label: "Company settings", icon: "settings" as IconName }] : []),
         ] },
         { title: "Time and pay", items: [
-          { href: "/schedule", label: "Schedule", icon: "shift", count: openGaps },
+          { href: "/schedule", label: "Schedule", icon: "shift", count: openGaps, exact: true },
+          { href: "/schedule/rotations", label: "Rotations", icon: "repeat" },
           { href: "/time", label: "Attendance", icon: "calendar", exact: true },
           { href: "/approvals", label: "Approvals", icon: "check", count: pendingForMe },
           { href: "/payroll", label: "Payroll", icon: "wallet" },
@@ -89,6 +90,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           { href: "/leave/maternity", label: "Maternity benefits", icon: "heart", count: maternityDue },
           { href: "/leave", label: "Leave policies", icon: "sun", exact: true },
           { href: "/time/shift-codes", label: "Shift codes", icon: "clock" },
+          { href: "/time/holidays", label: "Holidays", icon: "flag" },
         ] },
         { title: "Me", items: [
           { href: "/my-time", label: "My time", icon: "clock" },
@@ -104,7 +106,8 @@ export function AppShell({ children }: { children: ReactNode }) {
       ]
     : [
         ...(canSchedule ? [{ title: "Operations", items: [
-          { href: "/schedule", label: "Schedule", icon: "shift" as IconName, count: openGaps },
+          { href: "/schedule", label: "Schedule", icon: "shift" as IconName, count: openGaps, exact: true },
+          { href: "/schedule/rotations", label: "Rotations", icon: "repeat" as IconName },
           ...(roleApproves ? [{ href: "/approvals", label: "Approvals", icon: "check" as IconName, count: pendingForMe }] : []),
         ] }] : []),
         ...(seesReports ? [{ title: "Insights", items: [reportsItem] }] : []),

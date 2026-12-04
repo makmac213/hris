@@ -3,6 +3,7 @@
 import type { Database, Employee } from "../types";
 import { addDays, formatDate } from "../format";
 import { leaveOn, scheduleFor } from "../schedule";
+import { holidayFor } from "../holidays";
 import { summarizeDay } from "../time";
 import type { GroupBy, ReportParams } from "./types";
 
@@ -51,7 +52,7 @@ export interface AttendanceDay {
 export function attendanceDay(db: Database, e: Employee, date: string, recs: Map<string, import("../types").TimeRecord[]>, nowIso: string): AttendanceDay | null {
   if (!employedOn(e, date) || !e.shift_code_id || e.status === "onboarding") return null;
   const sc = scheduleFor(db, e, date);
-  const holiday = db.holidays.some((h) => h.date === date && h.kind === "regular");
+  const holiday = holidayFor(db, e, date)?.kind === "regular";
   const lv = leaveOn(db, e.id, date);
   const onLeave = lv?.status === "approved" && !lv.request.half_day;
   const records = recs.get(`${e.id}|${date}`) ?? [];

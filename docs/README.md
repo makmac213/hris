@@ -29,6 +29,7 @@ All planning and documentation for the project lives here. Start with the roadma
 | [Recruitment](recruitment.md) | Openings, applicants, interviews and feedback, offers, hiring into onboarding, referrals, applicant data retention |
 | [Leave calendar and half days](leave-calendar.md) | Morning or afternoon half days, and who's away each day by team, reports or everyone |
 | [Maternity benefits](maternity.md) | The SSS maternity benefit: notification, advance, reimbursement and the salary differential |
+| [Rotations, rest days and branch holidays](scheduling-rotations.md) | Default rest days per person, shift rotations applied to a team, and local holidays by branch |
 | [Government filings](filings.md) | SSS, PhilHealth and Pag-IBIG remittance files, BIR 1601-C, alphalist and 2316, the bank file, payslip PDFs, and the government numbers behind them |
 | [Reports and audit trail](reports.md) | HR, executive, payroll and audit reports; who sees which; filters, CSV and PDF export, the API, and the audit log |
 | [Security checkpoint](security-audit.md) | Exploits and vulnerabilities found across the whole HRIS, with severity, fixes, Data Privacy Act duties and the order of work |
@@ -56,5 +57,6 @@ Modules:
 | [SaaS basics](saas.md) | Built |
 | [Government filings](filings.md) | Built |
 | [Leave calendar](leave-calendar.md) and [maternity benefits](maternity.md) | Built |
+| [Rotations, rest days and branch holidays](scheduling-rotations.md) | Built |
 
 Write new planning docs here too: one file per topic, linked from this page.

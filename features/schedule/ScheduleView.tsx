@@ -7,6 +7,7 @@ import { assignSchedule, directReports, resetSchedule, today, updateScheduleSett
 import { addDays, displayName, formatDate, formatShortDate } from "@/lib/format";
 import { cellFor, coverCandidates, coverageGaps, datesFrom, HORIZON_LIMITS, scheduledPeople, scheduleFor, scheduleWindow, type ScheduleCell } from "@/lib/schedule";
 import { shiftHours } from "@/lib/time";
+import { appliesTo, holidayFor, holidaysOn, isNationwide, whereText } from "@/lib/holidays";
 import type { Database, Employee, ShiftCode } from "@/lib/types";
 import { Button, Dialog, EmptyState, Field, FilterSelect, Icon, SearchInput } from "@/components/ui";
 
@@ -93,7 +94,11 @@ export function ScheduleView() {
   const depts = [...db.departments].sort((a, b) => a.name.localeCompare(b.name));
   const branches = db.locations;
   const clients = db.clients.filter((c) => !c.archived_at);
-  const holidayOn = (d: string) => db.holidays.find((h) => h.date === d && h.kind !== "special_working");
+  // Nationwide first; a local holiday shows when it applies to the branch filtered, or to anyone shown.
+  const holidayOn = (d: string) => {
+    const off = holidaysOn(db, d).filter((h) => h.kind !== "special_working");
+    return off.find(isNationwide) ?? off.find((h) => (branch ? appliesTo(h, branch) : people.some((e) => appliesTo(h, e.location_id))));
+  };
 
   return (
     <div className="page page-wide">
@@ -102,11 +107,16 @@ export function ScheduleView() {
           <h1>Schedule</h1>
           <p className="muted">
             {canSchedule
-              ? <>You can schedule from today through {formatDate(win.last)}. Days you haven’t scheduled follow each person’s default shift.</>
+              ? <>You can schedule from today through {formatDate(win.last)}. Days you haven’t scheduled follow each person’s default shift and rest days.</>
               : <>Your team’s shifts. Operations schedules them.</>}
           </p>
         </div>
-        {canSchedule && <Button icon="settings" onClick={() => setSettings(true)}>Scheduling rules</Button>}
+        {canSchedule && (
+          <div className="head-actions">
+            <Link href="/schedule/rotations" className="btn btn-secondary btn-md"><Icon name="repeat" size={18} />Rotations and rest days</Link>
+            <Button icon="settings" onClick={() => setSettings(true)}>Scheduling rules</Button>
+          </div>
+        )}
       </header>
 
       {note && (
@@ -184,9 +194,9 @@ export function ScheduleView() {
                 {dates.map((d) => {
                   const h = holidayOn(d);
                   const cls = ["sched-day", d === now ? "sched-today" : "", d < now || d > win.last ? "sched-off" : ""].join(" ");
-                  const body = <><span className="sched-wd">{weekday.format(new Date(`${d}T00:00:00Z`))}</span><span className="sched-dn">{dayNum.format(new Date(`${d}T00:00:00Z`))}</span>{h && <span className="sched-hol" title={h.name}>Holiday</span>}</>;
+                  const body = <><span className="sched-wd">{weekday.format(new Date(`${d}T00:00:00Z`))}</span><span className="sched-dn">{dayNum.format(new Date(`${d}T00:00:00Z`))}</span>{h && <span className="sched-hol" title={isNationwide(h) ? h.name : `${h.name}, ${whereText(db, h)} only`}>{isNationwide(h) ? "Holiday" : "Local holiday"}</span>}</>;
                   return (
-                    <th key={d} scope="col" className={cls} aria-label={`${formatDate(d)}${h ? `, ${h.name}` : ""}`}>
+                    <th key={d} scope="col" className={cls} aria-label={`${formatDate(d)}${h ? `, ${h.name}${isNationwide(h) ? "" : `, ${whereText(db, h)} only`}` : ""}`}>
                       {canSchedule && d >= now && d <= win.last
                         ? <button type="button" className="sched-colbtn" onClick={() => selectMany(editableKeys((_, c) => c.date === d))} title="Select this day for everyone shown">{body}</button>
                         : body}
@@ -237,6 +247,8 @@ export function ScheduleView() {
 function Cell({ db, e, c, interactive, selected, onToggle, onLocked, onCover }: { db: Database; e: Employee; c: ScheduleCell; interactive: boolean; selected: boolean; onToggle: () => void; onLocked: () => void; onCover: () => void }) {
   const s = c.sched;
   const lv = c.leave;
+  const hol = holidayFor(db, e, c.date);
+  const local = hol && !isNationwide(hol) && hol.kind !== "special_working" ? hol : undefined;
   const tone = c.gap ? (c.coveredBy ? "covered" : "gap") : lv?.status === "approved" && !lv.request.half_day ? "leave" : s.working ? (s.source === "scheduled" ? "shift" : "default") : "rest";
   const main = tone === "gap" || tone === "covered" || tone === "leave"
     ? leaveAbbr(lv?.type?.name)
@@ -246,6 +258,7 @@ function Cell({ db, e, c, interactive, selected, onToggle, onLocked, onCover }: 
     : tone === "leave" ? "On leave"
     : lv?.status === "pending" ? `${leaveAbbr(lv.type?.name)} pending`
     : lv?.request.half_day ? `½ ${leaveAbbr(lv.type?.name)}${lv.request.half_day_part ? ` ${lv.request.half_day_part.toUpperCase()}` : ""}`
+    : local ? "Local holiday"
     : s.working && s.shift ? s.shift.code : "";
   const label = [
     displayName(e), formatDate(c.date),
@@ -255,11 +268,11 @@ function Cell({ db, e, c, interactive, selected, onToggle, onLocked, onCover }: 
       : s.working && s.shift ? `${s.source === "default" ? "default shift" : "scheduled"} ${s.shift.code}, ${shiftHours(s.shift)}` : "rest day",
     lv?.status === "pending" ? `${lv.type?.name ?? "leave"} pending` : "",
     c.shortNotice && lv ? "short notice" : "",
+    local ? `${local.name}, a local holiday` : "",
   ].filter(Boolean).join(", ");
   const flagged = c.shortNotice && !!lv;
   const cls = `sc sc-${tone} ${lv?.status === "pending" ? "sc-pending" : ""} ${selected ? "sc-sel" : ""} ${!c.editable ? "sc-locked" : ""} ${c.date < today() ? "sc-past" : ""} ${flagged ? "sc-flagged" : ""}`;
   const inner = <><span className="sc-main num">{main}</span>{sub && <span className="sc-sub">{sub}</span>}{flagged && <span className="sc-flag" aria-hidden="true">!</span>}</>;
-  void db;
   return (
     <td className="sched-cell">
       {interactive ? (
