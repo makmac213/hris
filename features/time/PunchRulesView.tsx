@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { setOfficeSite, updateTimekeeping, useCurrentUser, useDb } from "@/lib/store";
+import { setOfficeSite, setPunchAnywhere, updateTimekeeping, useCurrentUser, useDb } from "@/lib/store";
+import { displayName } from "@/lib/format";
 import { ACCURACY_LIMITS, RADIUS_LIMITS, hasSite, settingsOf } from "@/lib/geofence";
 import type { Location, TimekeepingSettings } from "@/lib/types";
 import { Button, Dialog, EmptyState, Field, Icon } from "@/components/ui";
@@ -87,6 +88,10 @@ export function PunchRulesView() {
             </tbody>
           </table>
         </div>
+
+        <h3 className="section-title detail-note">Working anywhere</h3>
+        <p className="muted small">Field staff, client-site work or work from home. Their punches still carry GPS, but aren’t checked against the office.</p>
+        <Anywhere />
       </section>
 
       <section className="section">
@@ -145,5 +150,33 @@ function SiteDialog({ site, defaultRadius, onClose, onDone }: { site: Location; 
         <div className="field-end"><Button icon="pin" onClick={here} disabled={locating}>{locating ? "Locating…" : "Use this device’s location"}</Button></div>
       </div>
     </Dialog>
+  );
+}
+
+function Anywhere() {
+  const db = useDb();
+  const [pick, setPick] = useState("");
+  const people = db.employees.filter((e) => e.status !== "offboarded");
+  const on = people.filter((e) => e.punch_anywhere).sort((a, b) => displayName(a).localeCompare(displayName(b)));
+  const off = people.filter((e) => !e.punch_anywhere && e.shift_code_id).sort((a, b) => displayName(a).localeCompare(displayName(b)));
+  return (
+    <div className="stack-md">
+      {on.length > 0 && (
+        <ul className="chips" aria-label="People who can record time anywhere">
+          {on.map((e) => <li key={e.id}><button type="button" className="chip" aria-label={`Check ${displayName(e)} against the office again`} onClick={() => setPunchAnywhere(e.id, false)}>{displayName(e)} <Icon name="x" size={12} /></button></li>)}
+        </ul>
+      )}
+      <div className="inline-form">
+        <label className="filter">
+          <span className="sr-only">Person</span>
+          <select value={pick} onChange={(e) => setPick(e.target.value)}>
+            <option value="">Add a person…</option>
+            {off.map((e) => <option key={e.id} value={e.id}>{displayName(e)} · {e.job_title}</option>)}
+          </select>
+          <Icon name="chevronDown" size={16} />
+        </label>
+        <Button size="sm" disabled={!pick} onClick={() => { setPunchAnywhere(pick, true); setPick(""); }}>Allow anywhere</Button>
+      </div>
+    </div>
   );
 }

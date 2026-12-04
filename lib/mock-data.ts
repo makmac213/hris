@@ -252,6 +252,7 @@ const employees: Employee[] = rows.map(([id, first, last, title, dep, loc, manag
   avatar_url: null,
   role: (ROLES[id] ?? "employee") as AppRole,
   shift_code_id: SHIFT_ASSIGNMENTS[id] ?? null,
+  punch_anywhere: id === "e29", // visits client sites
   face_consent_at: ["e13", "e41", "e42", "e43", "e44", "e45", "e46", "e47", "e48", "e53"].includes(id) ? "2026-10-01T01:00:00.000Z" : null,
   face_reference_path: ["e13", "e41", "e42", "e43", "e44", "e45", "e46", "e47", "e48", "e53"].includes(id) ? `mock:${id}` : null,
   rest_days: dep === "dep-ops" && CLIENT_OF[id] ? normalizeRestDays(REST_DAYS[CLIENT_OF[id]] ?? null) : null,

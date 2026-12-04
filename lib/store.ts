@@ -475,6 +475,11 @@ export function updateTimekeeping(patch: Partial<TimekeepingSettings>) {
   commit({ ...db, timekeeping_settings: { ...settingsOf(db), ...patch } }, () => api("PATCH", "/timekeeping-settings", patch));
 }
 
+/** Lets someone record time anywhere (field work, work from home), or puts them back on the office check. */
+export function setPunchAnywhere(employeeId: string, anywhere: boolean) {
+  commit({ ...db, employees: db.employees.map((e) => (e.id === employeeId ? { ...e, punch_anywhere: anywhere } : e)) }, () => api("PATCH", `/employees/${enc(employeeId)}`, { punch_anywhere: anywhere }));
+}
+
 /** The office's position and radius for a branch. null clears it. */
 export function setOfficeSite(locationId: string, site: { latitude: number | null; longitude: number | null; geofence_radius_m: number | null }) {
   commit({ ...db, locations: db.locations.map((l) => (l.id === locationId ? { ...l, ...site } : l)) }, () => api("PATCH", `/branches/${enc(locationId)}`, site));
