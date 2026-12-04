@@ -148,13 +148,13 @@ export function AppShell({ children }: { children: ReactNode }) {
         <button type="button" className="icon-btn" aria-label="Open navigation" aria-expanded={open} onClick={() => setOpen(!open)}>
           <Icon name="menu" />
         </button>
-        <span className="brand-name">Halden</span>
+        <span className="brand-name">PinoyHRIS</span>
         <Notifications />
       </header>
       <aside className={`sidebar ${open ? "sidebar-open" : ""}`}>
         <div className="brand">
-          <span className="brand-mark" aria-hidden="true">H</span>
-          <span className="brand-name">Halden</span>
+          <span className="brand-mark" aria-hidden="true">P</span>
+          <span className="brand-name">PinoyHRIS</span>
           <Notifications />
         </div>
         <nav aria-label="Main">

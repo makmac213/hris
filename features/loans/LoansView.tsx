@@ -314,7 +314,7 @@ function NewLoanDialog({ onClose, onSaved }: { onClose: () => void; onSaved: (id
     onSaved(r.loan.id);
   };
   return (
-    <Dialog wide title="Add a loan" description={info.agency ? `Copy the figures from the ${info.agency} loan billing. Halden deducts them and lists them for remittance.` : "Interest-free unless the signed authorization says otherwise. Put any interest in the amount to repay."} onClose={onClose}
+    <Dialog wide title="Add a loan" description={info.agency ? `Copy the figures from the ${info.agency} loan billing. PinoyHRIS deducts them and lists them for remittance.` : "Interest-free unless the signed authorization says otherwise. Put any interest in the amount to repay."} onClose={onClose}
       footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" onClick={save}>Add loan</Button></>}>
       <div className="form-grid">
         <Field label="Employee" error={errors.employee_id}>
@@ -326,7 +326,7 @@ function NewLoanDialog({ onClose, onSaved }: { onClose: () => void; onSaved: (id
         <Field label="Amount to repay" hint={info.agency ? "The total in the amortization schedule, interest included." : "The amount released."} error={errors.principal}>
           {(id, d) => <input id={id} aria-describedby={d} inputMode="decimal" value={principal} onChange={(ev) => setPrincipal(ev.target.value)} />}
         </Field>
-        <Field label="Repaid before Halden" hint="Leave empty for a new loan." error={errors.paid_before}>
+        <Field label="Repaid before PinoyHRIS" hint="Leave empty for a new loan." error={errors.paid_before}>
           {(id, d) => <input id={id} aria-describedby={d} inputMode="decimal" value={before} onChange={(ev) => setBefore(ev.target.value)} />}
         </Field>
         <Field label="Monthly amortization" hint={Number.isFinite(m) && m > 0 ? `${peso(perCutoff({ monthly_amortization: m, schedule }))} per deduction` : undefined} error={errors.monthly_amortization}>

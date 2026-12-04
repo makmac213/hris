@@ -8,7 +8,7 @@ import { addDays } from "./format";
 import { isWeekend, localToIso, spanMinutes, zoned } from "./time";
 import { convertibleDays, leaveByDate, SIL_ID } from "./leave";
 import { annualTax, isLastPeriodOfYear, yearToDate } from "./yearend";
-import { wageFor } from "./regions";
+import { wageInRange } from "./regions";
 import { isDefaultRest, isScheduledWorkday, scheduleFor } from "./schedule";
 import { holidayFor, isDayOff } from "./holidays";
 import { intervals, overlapMs, sessionsOf } from "./sessions";
@@ -575,13 +575,19 @@ function employeeSettings(db: Database, employeeId: string, s: PayrollSettings) 
   };
 }
 
-/** The minimum wage that applies to this person: their work location's region, or the company figure. */
-export function minimumWageFor(db: Database, employee: Employee): { daily: number; label: string } {
+/**
+ * The minimum wage that applies to this person from `start` to `end`: their work location's region and wage
+ * category, or the company figure. When a new tranche starts inside the range, the higher rate applies.
+ */
+export function minimumWageFor(db: Database, employee: Employee, start: string, end: string = start): { daily: number; label: string } {
   const s = db.payroll_settings ?? DEFAULT_SETTINGS;
   if (s.use_regional_minimum_wage) {
     const loc = db.locations.find((l) => l.id === employee.location_id);
-    const w = wageFor(loc?.ph_region);
-    if (w) return { daily: w.daily, label: `${w.name}, Wage Order No. ${w.wageOrder}` };
+    const w = wageInRange(loc?.ph_region, start, end, loc?.wage_category);
+    if (w) {
+      const cat = w.category !== "standard" ? `, ${w.categoryLabel}` : "";
+      return { daily: w.daily, label: `${w.name}${cat}, Wage Order No. ${w.wageOrder} from ${w.effective}` };
+    }
   }
   return { daily: s.minimum_wage_daily, label: s.minimum_wage_label };
 }
@@ -610,7 +616,7 @@ export function computePayslip(db: Database, employee: Employee, period: Payroll
   const rt = rates(comp, shift, settings);
   const nowMs = Date.parse(nowIso);
   const flags: string[] = [];
-  const minWage = minimumWageFor(db, employee);
+  const minWage = minimumWageFor(db, employee, period.start_date, period.end_date);
   const wageSettings = { ...settings, minimum_wage_daily: minWage.daily };
   const mwe = isMinimumWageEarner(comp, shift, wageSettings);
   const below = belowMinimumWage(comp, shift, wageSettings);

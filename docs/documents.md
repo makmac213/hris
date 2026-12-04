@@ -4,7 +4,7 @@ Every employee's personnel file: the documents the company needs from them, whic
 
 ## Document types
 
-The company keeps a list of document types. Each one says whether it's required, when it's due, whether it expires, and who can see it. Halden ships with the usual Philippine list, and HR can change it under **Documents, Document types**.
+The company keeps a list of document types. Each one says whether it's required, when it's due, whether it expires, and who can see it. PinoyHRIS ships with the usual Philippine list, and HR can change it under **Documents, Document types**.
 
 | Type | Category | Required | Due | Expires | Private |
 | --- | --- | --- | --- | --- | --- |
@@ -49,7 +49,7 @@ Uploading a new version keeps the old one as history. The newest one that wasn't
 
 ### Probation standards
 
-Labor Code Art. 296 says the standards for becoming regular must be made known at the start, or the employee is regular from day one. When HR verifies the signed probation standards, Halden fills in the date the standards were given on the employee's terms, if it was empty. The probation alerts on the Employment tab use that date.
+Labor Code Art. 296 says the standards for becoming regular must be made known at the start, or the employee is regular from day one. When HR verifies the signed probation standards, PinoyHRIS fills in the date the standards were given on the employee's terms, if it was empty. The probation alerts on the Employment tab use that date.
 
 ## Who does what
 

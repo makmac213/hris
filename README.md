@@ -1,4 +1,4 @@
-# Halden HRIS prototype
+# PinoyHRIS prototype
 
 A clickable prototype of the HRIS: employee management, timekeeping and Philippine payroll with overtime and correction requests. Built in Next.js (App Router) on in-memory mock data shaped like the planned Supabase schema.
 

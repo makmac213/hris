@@ -1,6 +1,6 @@
 # Organization and scheduling
 
-How Halden groups people (departments, branches, clients) and how operations plans shifts around leave. Written for a BPO: client accounts, rotating rest days, night shifts, and leave that lands on a shift someone else now has to cover.
+How PinoyHRIS groups people (departments, branches, clients) and how operations plans shifts around leave. Written for a BPO: client accounts, rotating rest days, night shifts, and leave that lands on a shift someone else now has to cover.
 
 ## What Mark asked for
 
@@ -88,7 +88,7 @@ Notifications appear under the bell in the sidebar, with an unread count, and li
 
 Leave on days nobody scheduled (staff on the default schedule) sends nothing new; their manager already approves it in the usual queue.
 
-Halden adds **Emergency leave** (3 days a year, everyone) as a company leave type, since BPOs commonly have one. Like every company leave type, HR can change or turn it off on Leave policies.
+PinoyHRIS adds **Emergency leave** (3 days a year, everyone) as a company leave type, since BPOs commonly have one. Like every company leave type, HR can change or turn it off on Leave policies.
 
 ## How the schedule reaches time and pay
 

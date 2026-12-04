@@ -676,7 +676,7 @@ export function saveDepartment(row: Pick<Department, "name" | "head_id"> & { id?
 export function saveBranch(row: Omit<Location, "id" | "organization_id"> & { id?: string }): Location {
   const saved: Location = { ...row, id: row.id ?? uid("loc"), organization_id: ORG_ID, name: row.name.trim() };
   const exists = db.locations.some((l) => l.id === saved.id);
-  const body = pick(saved, ["name", "city", "country_code", "timezone", "is_remote", "ph_region"]);
+  const body = pick(saved, ["name", "city", "country_code", "timezone", "is_remote", "ph_region", "wage_category"]);
   commit({ ...db, locations: exists ? db.locations.map((l) => (l.id === saved.id ? saved : l)) : [...db.locations, saved] },
     () => (exists ? api("PATCH", `/branches/${enc(saved.id)}`, body) : api("POST", "/branches", body)));
   return saved;

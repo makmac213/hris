@@ -1,10 +1,10 @@
 # Discipline and incidents
 
-How Halden handles a breach of the code of conduct, from the first incident report to the decision, so that every penalty follows due process. Philippine law calls this the two-notice rule: a notice to explain (NTE), a real chance to be heard, then a written notice of decision.
+How PinoyHRIS handles a breach of the code of conduct, from the first incident report to the decision, so that every penalty follows due process. Philippine law calls this the two-notice rule: a notice to explain (NTE), a real chance to be heard, then a written notice of decision.
 
 ## Code of conduct
 
-The company keeps a list of offenses. Each one has a gravity and a penalty ladder: what the first, second and later offenses lead to. Halden ships with a common Philippine list, and HR changes it under **Discipline, Code of conduct**.
+The company keeps a list of offenses. Each one has a gravity and a penalty ladder: what the first, second and later offenses lead to. PinoyHRIS ships with a common Philippine list, and HR changes it under **Discipline, Code of conduct**.
 
 | Code | Offense | Gravity | 1st | 2nd | 3rd | 4th | Just cause (Art. 297) |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -27,12 +27,12 @@ The company keeps a list of offenses. Each one has a gravity and a penalty ladde
 
 ## A case, step by step
 
-| Step | Who | What Halden checks |
+| Step | Who | What PinoyHRIS checks |
 | --- | --- | --- |
 | 1. Report | The person's manager (anyone up the line), admin or HR | Who, which offense, when, what happened, witnesses. The employee isn't told yet. |
 | 2. Notice to explain | Admin or HR | The specific acts, the rule broken, and the heaviest penalty it can lead to, including dismissal if it can. At least 5 calendar days to answer (King of Kings Transport v. Mamac, G.R. 166208, 2007). The employee gets a notification. |
 | 3. Explanation | The employee, or HR records a paper one | Written answer, and whether they want a hearing. After the due date with no answer, HR can go on to a decision, and the record says no explanation came in. HR can extend the due date. |
-| 4. Hearing | Admin or HR | Required when the employee asks for one (Perez v. PT&T, G.R. 152048, 2009). Halden suggests one whenever dismissal is possible. Date, place, who attended, notes. |
+| 4. Hearing | Admin or HR | Required when the employee asks for one (Perez v. PT&T, G.R. 152048, 2009). PinoyHRIS suggests one whenever dismissal is possible. Date, place, who attended, notes. |
 | 5. Decision | Admin or HR | Not before the explanation is in or its due date has passed, and not before a requested hearing is held. Either cleared, or liable with a penalty no heavier than the ladder allows, and the reasons. The employee gets the notice of decision. |
 
 HR can also close a case before the decision ("Dropped") with a reason, for example when the report turns out to be a misunderstanding.
@@ -55,10 +55,10 @@ A suspension covers the person's next scheduled workdays from its start date: a 
 
 ### Preventive suspension
 
-While a case is open, HR can keep the person away from work when their presence is a serious and imminent threat to the life or property of the company or co-workers, for example in a theft or data breach case (Omnibus Rules, Book V, Rule XIV, Secs. 8 and 9). Halden asks for the reason.
+While a case is open, HR can keep the person away from work when their presence is a serious and imminent threat to the life or property of the company or co-workers, for example in a theft or data breach case (Omnibus Rules, Book V, Rule XIV, Secs. 8 and 9). PinoyHRIS asks for the reason.
 
 - Up to 30 calendar days are unpaid.
-- Days past the 30th are paid: the law lets the company extend it only if it pays the person. Halden pays them automatically.
+- Days past the 30th are paid: the law lets the company extend it only if it pays the person. PinoyHRIS pays them automatically.
 - Preventive suspension isn't a penalty, and it ends when the case is decided or dropped. HR can weigh the days already served when choosing the penalty.
 
 ### Dismissal

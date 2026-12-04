@@ -34,7 +34,7 @@ export function openApiSpec(origin = "") {
   }
   return {
     openapi: "3.1.0",
-    info: { title: "Halden HRIS API", version: "1.0.0", description: "Employees, time, requests, leave and Philippine payroll. See docs/api.md." },
+    info: { title: "PinoyHRIS API", version: "1.0.0", description: "Employees, time, requests, leave and Philippine payroll. See docs/api.md." },
     servers: [{ url: `${origin}/api/v1` }],
     security: [{ bearer: [] }],
     components: {

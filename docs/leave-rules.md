@@ -1,6 +1,6 @@
 # Leave rules
 
-Philippine law sets the minimum leave every employer must give. Halden's own policies sit on top of it. The app enforces both. A company can give more days or better terms than the law. It can never give fewer.
+Philippine law sets the minimum leave every employer must give. PinoyHRIS's own policies sit on top of it. The app enforces both. A company can give more days or better terms than the law. It can never give fewer.
 
 Code: `lib/leave.ts`. Screens: **My leave**, **Leave policies** (admin and HR), the **Leave** tab on a profile, and leave requests in **Approvals**.
 
@@ -17,7 +17,7 @@ Code: `lib/leave.ts`. Screens: **My leave**, **Leave policies** (admin and HR), 
 
 Statutory leave is a yearly entitlement once the person is eligible. It is not prorated.
 
-## Company leave (Halden's seed policies)
+## Company leave (PinoyHRIS's seed policies)
 
 | Leave | Days | Earned | Rules |
 | --- | --- | --- | --- |

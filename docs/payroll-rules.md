@@ -1,6 +1,6 @@
 # Philippine payroll rules
 
-> **Verify before go-live.** This is research for a prototype, compiled in November 2026. Rates change (wage orders, SSS schedules, holiday proclamations) and several items have exceptions not modelled here. Before Halden runs real payroll, have a Philippine payroll accountant or labor lawyer confirm every rule below, and re-check DOLE, BIR, SSS, PhilHealth and Pag-IBIG for updates. Every constant lives in one place, `RULES` in `lib/payroll.ts`, so a change is a one-line edit.
+> **Verify before go-live.** This is research for a prototype, compiled in November 2026. Rates change (wage orders, SSS schedules, holiday proclamations) and several items have exceptions not modelled here. Before PinoyHRIS runs real payroll, have a Philippine payroll accountant or labor lawyer confirm every rule below, and re-check DOLE, BIR, SSS, PhilHealth and Pag-IBIG for updates. Every constant lives in one place, `RULES` in `lib/payroll.ts`, so a change is a one-line edit.
 
 ## The principle Mark set
 
@@ -40,7 +40,7 @@ Hours are classified by the calendar date they fall on: a 10 PM shift that runs 
 | --- | --- | --- |
 | Pay at least twice a month, no more than 16 days apart (Art. 103). | Semi-monthly: the 1st–15th is paid on the 20th; the 16th to month end is paid on the 5th. | Art. 103 |
 | Daily rate for monthly-paid staff. | Monthly × 12 ÷ 261 (5-day week), 313 (6-day week) or 365, set per company. Hourly = daily ÷ 8. | DOLE Handbook on Workers' Statutory Monetary Benefits |
-| Minimum wage, NCR: ₱755 a day from Sept 26, 2026. | Set per company. Payroll flags anyone below it and blocks finalizing. Minimum wage earners are exempt on the wage, holiday pay, overtime and NSD; other taxable income is still taxed. | Wage Order No. NCR-28; RR 11-2018 |
+| Minimum wage, NCR: ₱755 a day from Sept 26, 2026. Other regions by wage order and category, in tranches. | Regional rates with start dates and categories per branch ([minimum wage](minimum-wage.md)), or one company figure. Payroll flags anyone below it and blocks finalizing. Minimum wage earners are exempt on the wage, holiday pay, overtime and NSD; other taxable income is still taxed. | Wage Order No. NCR-28; RR 11-2018 |
 | Joiners and leavers. | Monthly basic is prorated by the workdays they were employed in the period. Time-not-worked deductions never take basic pay below zero. | Prototype policy |
 
 ## Government contributions (2026)

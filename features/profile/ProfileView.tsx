@@ -360,7 +360,7 @@ function EditDialog({ employee, onClose }: { employee: Employee; onClose: () => 
             )}
           </Field>
         </div>
-        <Field label="Preferred name" hint="Shown across Halden instead of their first name.">
+        <Field label="Preferred name" hint="Shown across PinoyHRIS instead of their first name.">
           {(id, d) => <input id={id} aria-describedby={d} value={f.preferred_name} onChange={(e) => set("preferred_name", e.target.value)} />}
         </Field>
         <Field label="Pronouns">

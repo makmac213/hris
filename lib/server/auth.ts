@@ -23,7 +23,7 @@ export function generateApiKey(orgId: string, name: string, scopes: ApiScope[], 
   };
 }
 
-export const devTokensAllowed = () => dataMode() === "memory" && process.env.NODE_ENV !== "production" && process.env.HALDEN_DEV_TOKENS !== "0";
+export const devTokensAllowed = () => dataMode() === "memory" && process.env.NODE_ENV !== "production" && (process.env.PINOYHRIS_DEV_TOKENS ?? process.env.HALDEN_DEV_TOKENS) !== "0";
 
 export interface Authenticated { principal: Principal; orgId: string; repo: Repository }
 

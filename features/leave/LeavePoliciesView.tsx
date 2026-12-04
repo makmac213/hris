@@ -38,7 +38,7 @@ export function LeavePoliciesView() {
               <td>
                 <span className="cell-2">
                   <span>{t.name}{!t.active && <span className="muted"> · inactive</span>}{t.id === SIL_ID && silReplaced && <span className="muted"> · replaced by {replacing?.name}</span>}</span>
-                  <span className="muted">{t.legal_basis ?? "Halden policy"}{t.who ? ` · ${t.who}` : ""}</span>
+                  <span className="muted">{t.legal_basis ?? "Company policy"}{t.who ? ` · ${t.who}` : ""}</span>
                 </span>
               </td>
               <td className="num r">
@@ -62,7 +62,7 @@ export function LeavePoliciesView() {
       <header className="page-head">
         <div>
           <h1>Leave policies</h1>
-          <p className="muted">Leave required by Philippine law is the floor: you can give more days or better terms, never less. Add Halden’s own leave on top.</p>
+          <p className="muted">Leave required by Philippine law is the floor: you can give more days or better terms, never less. Add the company’s own leave on top.</p>
         </div>
         <div className="head-actions">
           <Link href="/leave-calendar" className="btn btn-secondary btn-md">Leave calendar</Link>
@@ -72,7 +72,7 @@ export function LeavePoliciesView() {
       </header>
 
       <section className="section">
-        <h2>Halden’s leave</h2>
+        <h2>Company leave</h2>
         {table(db.leave_types.filter((t) => !t.statutory))}
         {silReplaced && replacing && (
           <p className="check check-ok small">{replacing.name} gives at least 5 paid days a year, so it replaces service incentive leave (Labor Code Art. 95). Keep at least 5 days of it convertible to cash.</p>
@@ -81,7 +81,7 @@ export function LeavePoliciesView() {
       <section className="section">
         <h2>Required by law</h2>
         {table(db.leave_types.filter((t) => t.statutory))}
-        <p className="muted small">Maternity leave is advanced by Halden and reimbursed by SSS. Solo parent, VAWC and special leave for women apply only to people who qualify; HR checks the documents when approving.</p>
+        <p className="muted small">Maternity leave is advanced by the company and reimbursed by SSS. Solo parent, VAWC and special leave for women apply only to people who qualify; HR checks the documents when approving.</p>
       </section>
 
       {editing && <LeaveTypeDialog initial={editing === "new" ? null : editing} onClose={() => setEditing(null)} />}
@@ -121,7 +121,7 @@ function LeaveTypeDialog({ initial, onClose }: { initial: LeaveType | null; onCl
   return (
     <Dialog
       title={initial ? `Edit ${initial.name}` : "Add leave type"}
-      description={legal ? `Required by ${initial!.legal_basis}. You can make it more generous; the legal minimum stays.` : "A Halden policy, on top of what the law requires."}
+      description={legal ? `Required by ${initial!.legal_basis}. You can make it more generous; the legal minimum stays.` : "A company policy, on top of what the law requires."}
       onClose={onClose}
       wide
       footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" onClick={save}>Save</Button></>}

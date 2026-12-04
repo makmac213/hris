@@ -50,7 +50,7 @@ function ProfileTab() {
       {saved && <p className="callout-info">Saved.</p>}
       <div className="form-grid">
         {errors.body && <p className="callout-warn span-2">{errors.body}</p>}
-        <Field label="Name" hint="What people see in Halden." error={errors.name}>{(id, d) => <input id={id} aria-describedby={d} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />}</Field>
+        <Field label="Name" hint="What people see in PinoyHRIS." error={errors.name}>{(id, d) => <input id={id} aria-describedby={d} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />}</Field>
         <Field label="Registered name" hint="As registered with the SEC or DTI. On certificates of employment." error={errors.legal_name}>{(id, d) => <input id={id} aria-describedby={d} value={f.legal_name} onChange={(e) => setF({ ...f, legal_name: e.target.value })} />}</Field>
         <Field label="TIN" error={errors.tin}>{(id, d) => <input id={id} aria-describedby={d} value={f.tin} placeholder="009-321-457-000" onChange={(e) => setF({ ...f, tin: e.target.value })} />}</Field>
         <Field label="Billing email" hint="Where invoices go." error={errors.billing_email}>{(id, d) => <input id={id} aria-describedby={d} type="email" value={f.billing_email} onChange={(e) => setF({ ...f, billing_email: e.target.value })} />}</Field>
@@ -94,7 +94,7 @@ function SignInTab() {
           </div>
         )}
         <div className="inline-form">
-          <Field label="Add a domain" error={domainError}>{(id, d) => <input id={id} aria-describedby={d} value={domain} placeholder="halden.ph" onChange={(e) => setDomain(e.target.value)} />}</Field>
+          <Field label="Add a domain" error={domainError}>{(id, d) => <input id={id} aria-describedby={d} value={domain} placeholder="yourcompany.ph" onChange={(e) => setDomain(e.target.value)} />}</Field>
           <Button onClick={add}>Add</Button>
         </div>
         <p className="muted small">In this prototype, Check now marks the domain verified. The live app looks up the record.</p>
@@ -108,10 +108,10 @@ function SignInTab() {
           <div className="span-2"><Choice<SsoProvider> legend="Provider" value={f.provider} onChange={(v) => setF({ ...f, provider: v, required: v === "password" ? false : f.required })} options={(Object.keys(PROVIDER_LABEL) as SsoProvider[]).map((p) => ({ value: p, label: PROVIDER_LABEL[p] }))} hint={errors.provider} /></div>
           {f.provider === "saml" && <div className="span-2"><Field label="Metadata URL" hint="From your identity provider: Okta, OneLogin, JumpCloud and others." error={errors.saml_metadata_url}>{(id, d) => <input id={id} aria-describedby={d} value={f.saml_metadata_url ?? ""} placeholder="https://" onChange={(e) => setF({ ...f, saml_metadata_url: e.target.value })} />}</Field></div>}
           {f.provider === "microsoft" && <div className="span-2"><Field label="Tenant ID" hint="From the Microsoft Entra admin center, Overview. Only accounts from this tenant can sign in." error={errors.tenant_id}>{(id, d) => <input id={id} aria-describedby={d} value={f.tenant_id ?? ""} placeholder="00000000-0000-0000-0000-000000000000" onChange={(e) => setF({ ...f, tenant_id: e.target.value })} />}</Field></div>}
-          {f.provider === "saml" && o.sso_provider === "saml" && !o.sso_idp_id && <p className="span-2 muted small">Halden support registers your metadata and turns SAML on. Until then people keep signing in the way they do now.</p>}
+          {f.provider === "saml" && o.sso_provider === "saml" && !o.sso_idp_id && <p className="span-2 muted small">PinoyHRIS support registers your metadata and turns SAML on. Until then people keep signing in the way they do now.</p>}
                     {f.provider !== "password" && <Toggle label="Require single sign-on" checked={!!f.required} onChange={(v) => setF({ ...f, required: v })} hint={errors.required ?? `Turns off passwords for ${verified.length ? verified.map((d) => `@${d}`).join(", ") : "your verified domains"}. Plus plan.${verified.includes(domainOf(me.work_email)) ? "" : " You need to be signed in with an email on one of them."}`} />}
         </div>
-        <p className="muted small">The first time someone signs in this way, Halden links them to the employee with the same work email. It never creates people, and people who've left can't sign in.</p>
+        <p className="muted small">The first time someone signs in this way, PinoyHRIS links them to the employee with the same work email. It never creates people, and people who've left can't sign in.</p>
         <div className="btn-row"><Button variant="primary" onClick={save}>Save</Button></div>
       </section>
     </div>

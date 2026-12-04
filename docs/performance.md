@@ -1,6 +1,6 @@
 # Performance and probation reviews
 
-How Halden runs performance reviews: goals for the year, a self review, the manager's review, and the conversation after. And how it handles the probationary evaluation that decides whether someone becomes regular, which Philippine law makes time-bound.
+How PinoyHRIS runs performance reviews: goals for the year, a self review, the manager's review, and the conversation after. And how it handles the probationary evaluation that decides whether someone becomes regular, which Philippine law makes time-bound.
 
 ## Rating scale
 
@@ -14,9 +14,9 @@ How Halden runs performance reviews: goals for the year, a self review, the mana
 
 ## What's rated
 
-- **Competencies:** the company's list, the same for everyone. Halden ships with Quality of work, Productivity, Teamwork, Communication, Initiative and Reliability. HR changes them under **Performance, Standards**.
+- **Competencies:** the company's list, the same for everyone. PinoyHRIS ships with Quality of work, Productivity, Teamwork, Communication, Initiative and Reliability. HR changes them under **Performance, Standards**.
 - **Goals:** each person's goals for the review period, with a weight. Weights add up to 100. The person or their manager adds them; both see them. Each goal has a due date and progress.
-- **Probation standards:** a separate list used only for probationary evaluations. These are the standards the person signed on day one (see [documents.md](documents.md#probation-standards)). Halden ships with Attendance and punctuality, Quality of work, Meets targets, Follows company policies, and Completes training.
+- **Probation standards:** a separate list used only for probationary evaluations. These are the standards the person signed on day one (see [documents.md](documents.md#probation-standards)). PinoyHRIS ships with Attendance and punctuality, Quality of work, Meets targets, Follows company policies, and Completes training.
 
 The overall rating is a weighted average: goals count for the cycle's goal weight (60% by default) and competencies for the rest. If the person has no goals, competencies count for everything. A probationary evaluation is the plain average of the standards.
 
@@ -39,7 +39,7 @@ The manager can submit without the self review once its due date has passed.
 
 ## Probationary evaluations
 
-Labor Code Art. 296: a probationary employee becomes regular if they meet the reasonable standards made known at hiring, and probation can't go past six months. If they work past the end of probation without a decision, they're regular. So Halden schedules two evaluations for each probationary employee in a Philippine office:
+Labor Code Art. 296: a probationary employee becomes regular if they meet the reasonable standards made known at hiring, and probation can't go past six months. If they work past the end of probation without a decision, they're regular. So PinoyHRIS schedules two evaluations for each probationary employee in a Philippine office:
 
 | Evaluation | Due |
 | --- | --- |
@@ -51,9 +51,9 @@ The manager rates each probation standard and recommends: **regularize** or **do
 Then admin or HR decides:
 
 - **Regularize:** they become regular the day after probation ends, or an earlier date HR picks. Their employment terms change and the history shows it.
-- **Don't regularize:** Halden sets their last day, no later than the probation end date, with the separation reason "Didn't meet the standards for regularization", and records the date of the written notice. It refuses if the standards weren't given in writing at hiring, because then the person is already regular (Art. 296), and if the last day is after the probation end.
+- **Don't regularize:** PinoyHRIS sets their last day, no later than the probation end date, with the separation reason "Didn't meet the standards for regularization", and records the date of the written notice. It refuses if the standards weren't given in writing at hiring, because then the person is already regular (Art. 296), and if the last day is after the probation end.
 
-Halden shows the people on probation, their evaluation dates and what's overdue under **Performance, Probation**.
+PinoyHRIS shows the people on probation, their evaluation dates and what's overdue under **Performance, Probation**.
 
 ## Alerts
 

@@ -24,7 +24,7 @@ export interface SignupInput {
 
 const email = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-/** `emails` is every work email already in Halden, lowercase. */
+/** `emails` is every work email already in PinoyHRIS, lowercase. */
 export function validateSignup(input: SignupInput, emails: Set<string>): Record<string, string> {
   const e: Record<string, string> = {};
   if ((input.company_name ?? "").trim().length < 2) e.company_name = "The company's name.";
@@ -33,7 +33,7 @@ export function validateSignup(input: SignupInput, emails: Set<string>): Record<
   if (!input.admin?.job_title?.trim()) e.job_title = "Your job title.";
   const w = (input.admin?.work_email ?? "").trim().toLowerCase();
   if (!email.test(w)) e.work_email = "Your work email.";
-  else if (emails.has(w)) e.work_email = "This email already belongs to someone in Halden. Sign in instead, or use another.";
+  else if (emails.has(w)) e.work_email = "This email already belongs to someone in PinoyHRIS. Sign in instead, or use another.";
   return e;
 }
 
