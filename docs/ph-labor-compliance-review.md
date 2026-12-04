@@ -139,6 +139,8 @@ NCR is correct: **₱755 under Wage Order No. NCR-28, from September 26, 2026**.
 
 ### M4. Data privacy duties still open
 
+**Status: documented** in [data privacy program](privacy-program.md): the breach runbook with the 24-hour, 72-hour and 5-day clocks, who registers with the NPC, the Circular 2023-06 measures with what's built and what's left, and the processing agreement outline. Still for people to do: appoint the DPO, register, and have a lawyer review the agreement.
+
 - **Breach notification.** NPC Circular 16-03: notify the NPC and affected people within 72 hours of knowing about a breach involving sensitive personal information, with the full report within 5 days. NPC Advisory No. 2026-02 (May 2026) makes the 5-day full report unconditional: a pending request to the NPC doesn't stop the clock, and silence from the NPC isn't approval. Update [security-audit.md](security-audit.md#data-privacy-act-ra-10173) and write the incident runbook with these clocks.
 - **Registration and DPO.** NPC Circular 2022-04: register with the NPC and name a DPO. As a processor of sensitive personal information for many employers, PinoyHRIS should register, and so should each customer that meets the thresholds.
 - **Security measures.** NPC Circular 2023-06 sets minimum organizational, physical and technical measures. Map the security checkpoint items against it.
