@@ -26,6 +26,7 @@ All planning and documentation for the project lives here. Start with the roadma
 | [Discipline and incidents](discipline.md) | Code of conduct, notice to explain, hearing, decision, suspensions in payroll, dismissal |
 | [Performance and probation reviews](performance.md) | Review cycles, goals, self and manager reviews, probationary evaluations and the regularization decision |
 | [Benefits and claims](benefits.md) | HMO plans, enrollment and dependents, expense claims paid through payroll, allowances in one place |
+| [Demo company](demo-company.md) | The sample company on Supabase, the nine people to sign in as, `/demo`, and `npm run demo` to create or reset it |
 | [SaaS basics](saas.md) | Companies and sign-up, single sign-on, plans and invoices, announcements |
 | [Offboarding](offboarding.md) | Resignations, clearance by area, asset returns, final pay and 2316 deadlines, certificates of employment |
 | [Recruitment](recruitment.md) | Openings, applicants, interviews and feedback, offers, hiring into onboarding, referrals, applicant data retention |
@@ -61,6 +62,7 @@ Modules:
 | [Recruitment](recruitment.md) | Built |
 | [Benefits and claims](benefits.md) | Built |
 | [Offboarding](offboarding.md) | Built |
+| [Demo company](demo-company.md) | The sample company on Supabase, the nine people to sign in as, `/demo`, and `npm run demo` to create or reset it |
 | [SaaS basics](saas.md) | Built |
 | [Government filings](filings.md) | Built |
 | [Leave calendar](leave-calendar.md) and [maternity benefits](maternity.md) | Built |

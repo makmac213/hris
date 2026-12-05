@@ -21,6 +21,7 @@ Set for Production and Preview.
 | `SUPABASE_SERVICE_ROLE_KEY` | Supabase, Project Settings, API Keys, `service_role` | Secret. Added by hand as a Sensitive variable, never committed or pasted in chat |
 | `PINOYHRIS_APP_URL` | The production address, for example `https://halden-hris.vercel.app` | Used in sign-up emails |
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Not set yet | Without them, rate limits are counted per server instance. Add an Upstash Redis database before real customers |
+| `PINOYHRIS_DEMO_DOMAIN`, `PINOYHRIS_DEMO_PASSWORD` | Optional | Turn on `/demo`, the demo company's sign-in. See [Demo company](demo-company.md) |
 | `TURNSTILE_SECRET_KEY` | Not set yet | Without it, sign-up has no captcha |
 
 The app still reads the older `HALDEN_DATA`, `HALDEN_APP_URL` and `HALDEN_DEV_TOKENS` names when the `PINOYHRIS_` ones aren't set, so an existing deployment keeps working. Rename them on Vercel when convenient.

@@ -12,7 +12,7 @@ type Discover = { method: "sso"; provider: "google" | "microsoft" | "saml" } | {
 /** Only paths inside the app, so the link can't send someone to another site after signing in. */
 export const safeNext = (next: string) => (/^\/(?!\/)[\w\-/?=&%.]*$/.test(next) ? next : "/");
 
-export function SignInForm({ next, error }: { next: string; error: string | null }) {
+export function SignInForm({ next, error, demo = false }: { next: string; error: string | null; demo?: boolean }) {
   const [email, setEmail] = useState("");
   const [state, setState] = useState<{ kind: "idle" } | { kind: "busy" } | { kind: "sent" } | { kind: "error"; message: string }>(error ? { kind: "error", message: "That link didn't work. It may have expired. Try again." } : { kind: "idle" });
 
@@ -54,6 +54,9 @@ export function SignInForm({ next, error }: { next: string; error: string | null
             <Button variant="primary" type="submit" disabled={state.kind === "busy"}>{state.kind === "busy" ? "Checking" : "Continue"}</Button>
             <p className="muted small">Your company may send you to its own sign-in, like Google or Microsoft.</p>
           </form>
+        )}
+        {demo && (
+          <p className="muted small">Just looking? <a className="demo-link" href="/demo">Explore the demo company</a> without an account.</p>
         )}
       </div>
     </main>

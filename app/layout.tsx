@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 };
 
 /** Pages that work without a session: they render on their own, without the app's navigation. */
-const BARE = [/^\/sign-in(\/|$)/, /^\/auth\//, /^\/signup\/confirm(\/|$)/];
+const BARE = [/^\/sign-in(\/|$)/, /^\/demo(\/|$)/,/^\/auth\//, /^\/signup\/confirm(\/|$)/];
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
   const session = await webSession();

@@ -49,6 +49,7 @@ import { type ApplyInput, type PatternInput, newPattern, planPattern, validatePa
 import { applyChangeset, changesetFor, importSummary, planImport, type ImportPlan } from "./import";
 import { type HolidayInput, holidayListBlock, cleanHoliday, removeError as holidayRemoveError, validateHoliday } from "./holidays";
 import { buildOnboardingTasks, ORG_ID, seed, TEMPLATE_ID, TODAY } from "./mock-data";
+import { DEMO_PEOPLE } from "./demo-people";
 import { probationEndFor } from "./employment";
 import { api, fetchState, uploadDocument, uploadTimePhoto } from "./web-api";
 import { buildLoan, buildRequest, decidedLoan, patchedLoan, validateDecision, validateLoan, validateLoanPatch, validateLoanRequest, validatePayment, type DecisionInput, type LoanInput, type LoanPatch, type LoanRequestInput } from "./loans";
@@ -197,17 +198,7 @@ export function useCurrentUser(): { employee: Employee; role: AppRole; canManage
   return { employee, role: employee.role, canManage: employee.role === "admin" || employee.role === "hr", canSchedule: canSchedule(employee) };
 }
 
-export const PROTOTYPE_USERS = [
-  { id: "e04", label: "Marisol Dela Cruz", sub: "Admin" },
-  { id: "e01", label: "Amara Okafor", sub: "Executive" },
-  { id: "e10", label: "Leah Santos", sub: "HR" },
-  { id: "e40", label: "Jerome Tolentino", sub: "Operations" },
-  { id: "e41", label: "Angelica Santiago", sub: "Team lead" },
-  { id: "e06", label: "Priya Raman", sub: "Manager" },
-  { id: "e16", label: "Miguel Ramos", sub: "Employee" },
-  { id: "e25", label: "Paolo Mendoza", sub: "Employee, half-day" },
-  { id: "e48", label: "Noel Pascual", sub: "Employee, with a notice to explain" },
-];
+export const PROTOTYPE_USERS = DEMO_PEOPLE.map(({ id, label, sub }) => ({ id, label, sub }));
 
 // ---- Queries -------------------------------------------------------------
 
