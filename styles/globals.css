@@ -1222,3 +1222,17 @@ td.rot-skip { background: transparent; color: var(--ink-3); font-style: italic; 
 .import-notes { margin: 0; padding-left: var(--s5); display: flex; flex-direction: column; gap: var(--s1); color: var(--ink-2); }
 .import-table td { vertical-align: top; }
 .policy-list { list-style: disc; padding-left: var(--s5); display: flex; flex-direction: column; gap: var(--s2); margin-top: var(--s2); }
+
+/* Demo company (docs/demo-company.md) */
+.demo-card { max-width: 440px; }
+.stack-tight { display: flex; flex-direction: column; gap: var(--s2); }
+.stack-tight p { margin: 0; }
+.demo-people { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
+.demo-people li + li { border-top: 1px solid var(--line); }
+.demo-person { width: 100%; display: flex; align-items: baseline; justify-content: space-between; gap: var(--s3); padding: var(--s3) var(--s4); border: 0; background: var(--bg); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.demo-person:hover { background: var(--bg-subtle); }
+.demo-person:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.demo-person-name { font-weight: 500; }
+.demo-person .small { text-align: right; }
+.demo-link { color: var(--accent-text); text-decoration: underline; text-underline-offset: 2px; }
+.demo-link:hover { color: var(--ink); }

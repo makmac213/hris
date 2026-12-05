@@ -5,7 +5,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { contentSecurityPolicy, newNonce } from "@/lib/security-headers";
 
-const PUBLIC = [/^\/sign-in(\/|$)/, /^\/auth\//, /^\/signup\/confirm(\/|$)/, /^\/api\//];
+const PUBLIC = [/^\/sign-in(\/|$)/, /^\/demo(\/|$)/, /^\/auth\//, /^\/signup\/confirm(\/|$)/, /^\/api\//];
 
 export async function middleware(req: NextRequest) {
   const headers = new Headers(req.headers);
